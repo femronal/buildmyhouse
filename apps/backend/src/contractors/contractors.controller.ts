@@ -1,15 +1,27 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Patch,
-  Delete,
+  BadRequestException,
   Body,
+  Catch,
+  Controller,
+  Delete,
+  Get,
+  HttpException,
   Param,
-  UseGuards,
+  Patch,
+  Post,
   Request,
+  UploadedFile,
+  UseFilters,
+  UseGuards,
+  UseInterceptors,
+  type ArgumentsHost,
+  type ExceptionFilter,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { MulterError } from 'multer';
+import { FILE_TOO_LARGE_MESSAGE, MAX_DOC_BYTES } from '../upload/upload-types';
 import { ContractorsService } from './contractors.service';
+import { GCDocumentAdminUploadService } from './gc-document-admin-upload.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard, Roles } from '../auth/rbac.guard';
 import { PermissionsGuard } from '../hr/permissions/permissions.guard';
@@ -19,9 +31,36 @@ import { CreateBankAccountDto } from './dto/create-bank-account.dto';
 import { UpsertVerificationDocumentDto } from './dto/upsert-verification-document.dto';
 import { SetGCVerificationDto } from './dto/set-gc-verification.dto';
 
+@Catch()
+class VerificationUploadExceptionFilter implements ExceptionFilter {
+  catch(exception: unknown, host: ArgumentsHost) {
+    const response = host.switchToHttp().getResponse();
+    const code = exception instanceof MulterError ? exception.code : (exception as { code?: string } | null)?.code;
+    if (code === 'LIMIT_FILE_SIZE') {
+      response.status(413).json({
+        statusCode: 413,
+        message: FILE_TOO_LARGE_MESSAGE,
+        error: 'Payload Too Large',
+      });
+      return;
+    }
+    if (exception instanceof HttpException) {
+      const status = exception.getStatus();
+      const body = exception.getResponse();
+      response.status(status).json(typeof body === 'string' ? { statusCode: status, message: body } : body);
+      return;
+    }
+    const message = exception instanceof Error ? exception.message : 'Upload failed';
+    response.status(500).json({ statusCode: 500, message });
+  }
+}
+
 @Controller('contractors')
 export class ContractorsController {
-  constructor(private readonly contractorsService: ContractorsService) {}
+  constructor(
+    private readonly contractorsService: ContractorsService,
+    private readonly gcDocumentAdminUploadService: GCDocumentAdminUploadService,
+  ) {}
 
   @Get('public/:contractorId')
   async getPublicContractorSummary(@Param('contractorId') contractorId: string) {
@@ -424,6 +463,34 @@ export class ContractorsController {
       body.status,
       req.user.sub,
     );
+  }
+
+  @Get('admin/:userId/verification-documents/:documentType/history')
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
+  @Roles('admin')
+  @RequirePermissions('contractors.verify')
+  async verificationDocumentHistory(
+    @Param('userId') userId: string,
+    @Param('documentType') documentType: string,
+  ) {
+    return this.contractorsService.adminVerificationDocumentHistory(userId, documentType);
+  }
+
+  @Post('admin/:userId/verification-documents/:documentType/upload')
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
+  @Roles('admin')
+  @RequirePermissions('contractors.verify')
+  @UseFilters(VerificationUploadExceptionFilter)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_DOC_BYTES } }))
+  async adminUploadVerificationDocument(
+    @Request() req: any,
+    @Param('userId') userId: string,
+    @Param('documentType') documentType: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Body() body: { uploadSource?: string; uploadSourceNote?: string; receivedOn?: string; expiryYear?: string },
+  ) {
+    if (!file) throw new BadRequestException('No file uploaded');
+    return this.gcDocumentAdminUploadService.upload(userId, documentType, file, body, req.user.sub);
   }
 
   @Patch('admin/:userId/verification')

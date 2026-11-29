@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Download, Search, ShieldCheck, X } from 'lucide-react';
-import { useUnverifiedGCs, useVerifyGC, useReviewVerificationDocument } from '@/hooks/useUnverifiedGCs';
+import { useAdminUploadVerificationDocument, useReviewVerificationDocument, useUnverifiedGCs, useVerificationDocumentHistory, useVerifyGC, type UnverifiedGC, type VerificationHistoryRow } from '@/hooks/useUnverifiedGCs';
+import { useMyPermissions } from '@/hooks/useMyPermissions';
+import AdminUploadDocumentModal from '@/components/verification/AdminUploadDocumentModal';
 import {
   useGoLiveDesignPlan,
   usePendingProjectDocs,
@@ -12,6 +14,44 @@ import {
 } from '@/hooks/useProjectDocsVerification';
 import { api } from '@/lib/api';
 import { useReviewStageChangeRequest, useStageChangeRequests } from '@/hooks/useStageChangeRequests';
+
+function formatDocDate(value?: string | null) {
+  if (!value) return '';
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' }).format(new Date(value));
+}
+
+function historyCheckLabel(status?: string | null) {
+  if (status === 'passed') return 'Checked';
+  if (status === 'failed') return "Didn't pass";
+  return 'Received · not checked';
+}
+
+function DocumentHistory({ userId, documentType, count, assetUrl }: { userId: string; documentType: string; count: number; assetUrl: (path?: string | null) => string }) {
+  const [open, setOpen] = useState(false);
+  const query = useVerificationDocumentHistory(userId, documentType, open);
+  return (
+    <div className="mt-2">
+      <button type="button" className="underline" onClick={() => setOpen((value) => !value)}>History ({count})</button>
+      {open ? (
+        <div className="mt-1 space-y-1">
+          {(query.data || []).map((row: VerificationHistoryRow) => (
+            <p key={row.id} className="text-[11px] text-gray-600">
+              <a className="underline" href={assetUrl(row.fileUrl)}>Download</a>
+              {' · '}
+              {row.uploaderKind === 'admin' ? `Uploaded by admin ${row.uploadedByAdmin?.name || 'an admin'}` : 'Uploaded by the GC'}
+              {row.uploadSource ? ` · ${row.uploadSource}` : ''}
+              {` · ${historyCheckLabel(row.reviewStatus)}`}
+              {row.reviewedByAdmin ? ` · Reviewed by ${row.reviewedByAdmin.name || 'an admin'}` : ''}
+              {row.endedAt ? ` · ${formatDocDate(row.endedAt)}` : ''}
+              {row.endedReason ? ` · ${row.endedReason}` : ''}
+            </p>
+          ))}
+          {query.isLoading ? <p className="text-[11px] text-gray-500">Loading history</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function proofLabel(status?: string | null, uploaded?: boolean) {
   if (status === 'checked') return 'Checked';
@@ -191,6 +231,11 @@ export default function VerificationPage() {
   const { data: gcs = [], isLoading } = useUnverifiedGCs();
   const verifyGC = useVerifyGC();
   const reviewDoc = useReviewVerificationDocument();
+  const adminUpload = useAdminUploadVerificationDocument();
+  const { hasPermission } = useMyPermissions();
+  const canVerify = hasPermission('contractors.verify');
+  const [uploadTarget, setUploadTarget] = useState<{ gc: UnverifiedGC; doc: UnverifiedGC['verificationDocuments'][number] } | null>(null);
+  const [uploadError, setUploadError] = useState('');
   const { data: pendingProjectDocs = [], isLoading: loadingProjectDocs } = usePendingProjectDocs();
   const { data: stageChangeRequests = [], isLoading: loadingStageChanges } = useStageChangeRequests(stageChangeFilter);
   const reviewStageChangeRequest = useReviewStageChangeRequest();
@@ -725,18 +770,38 @@ export default function VerificationPage() {
                               <span className="truncate">{doc.title}</span>
                               <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px]">{label}</span>
                             </div>
+                            {doc.uploaded ? (
+                              <p className="mt-1 text-[11px] text-gray-500">
+                                {doc.uploaderKind === 'admin'
+                                  ? `Uploaded by admin ${doc.uploadedByAdmin?.name || 'an admin'}`
+                                  : 'Uploaded by the GC'}
+                                {doc.uploadSource ? ` · ${doc.uploadSource}` : ''}
+                                {doc.uploadedAt ? ` · ${formatDocDate(doc.uploadedAt)}` : ''}
+                                {doc.receivedOn ? ` · received ${formatDocDate(doc.receivedOn)}` : ''}
+                              </p>
+                            ) : null}
+                            {doc.reviewedAt ? (
+                              <p className="mt-1 text-[11px] text-gray-500">Reviewed by {doc.reviewedByAdmin?.name || 'an admin'} · {formatDocDate(doc.reviewedAt)}</p>
+                            ) : null}
                             <div className="mt-2 flex flex-wrap gap-1">
                               {doc.uploaded && doc.fileUrl ? (
                                 <a href={getAssetUrl(doc.fileUrl)} className="underline">Download</a>
                               ) : null}
-                              {doc.uploaded ? (
+                              {canVerify && !doc.uploaded ? (
+                                <button type="button" className="underline" onClick={() => { setUploadError(''); setUploadTarget({ gc: item, doc }); }}>Upload</button>
+                              ) : null}
+                              {canVerify && doc.uploaded ? (
                                 <>
                                   <button type="button" className="underline" onClick={() => reviewDoc.mutate({ userId: item.userId, documentType: doc.type, status: 'passed' })}>Mark checked</button>
                                   <button type="button" className="underline" onClick={() => reviewDoc.mutate({ userId: item.userId, documentType: doc.type, status: 'failed' })}>Didn&apos;t pass</button>
                                   <button type="button" className="underline" onClick={() => reviewDoc.mutate({ userId: item.userId, documentType: doc.type, status: 'unchecked' })}>Reset</button>
+                                  <button type="button" className="underline" onClick={() => { setUploadError(''); setUploadTarget({ gc: item, doc }); }}>Replace</button>
                                 </>
                               ) : null}
                             </div>
+                            {(doc.historyCount || 0) > 0 ? (
+                              <DocumentHistory userId={item.userId} documentType={doc.type} count={doc.historyCount || 0} assetUrl={getAssetUrl} />
+                            ) : null}
                           </div>
                         );
                       })}
@@ -1512,6 +1577,29 @@ export default function VerificationPage() {
           </div>
         </div>
       )}
+      {uploadTarget ? (
+        <AdminUploadDocumentModal
+          gcName={uploadTarget.gc.name}
+          docTitle={uploadTarget.doc.title}
+          replacing={!!uploadTarget.doc.uploaded}
+          pending={adminUpload.isPending}
+          error={uploadError}
+          onClose={() => { if (!adminUpload.isPending) setUploadTarget(null); }}
+          onUpload={async (input) => {
+            setUploadError('');
+            try {
+              await adminUpload.mutateAsync({
+                userId: uploadTarget.gc.userId,
+                documentType: uploadTarget.doc.type,
+                ...input,
+              });
+              setUploadTarget(null);
+            } catch (error) {
+              setUploadError(error instanceof Error ? error.message : 'Could not upload.');
+            }
+          }}
+        />
+      ) : null}
     </div>
   );
 }

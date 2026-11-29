@@ -987,6 +987,11 @@ export default function GCProfileScreen() {
                       <Text className="text-slate-300 text-sm mt-1" style={{ fontFamily: 'Poppins_400Regular' }}>
                         {doc.description}
                       </Text>
+                      {doc.uploaded && doc.uploaderKind === 'admin' ? (
+                        <Text className="text-slate-400 text-sm mt-1" style={{ fontFamily: 'Poppins_400Regular' }}>
+                          Added by BuildMyHouse from a file you sent us.
+                        </Text>
+                      ) : null}
                     </View>
                     <View className={`rounded-full px-2 py-1 ${doc.status === 'checked' ? 'bg-green-600/20' : 'bg-gray-700'}`}>
                       <Text

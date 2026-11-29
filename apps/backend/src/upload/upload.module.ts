@@ -9,7 +9,7 @@ import { ImageCompressionService } from './image-compression.service';
   imports: [AuthModule, ConfigModule],
   controllers: [UploadController],
   providers: [S3UploadService, ImageCompressionService],
-  exports: [S3UploadService],
+  exports: [S3UploadService, ImageCompressionService],
 })
 export class UploadModule {}
 

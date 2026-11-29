@@ -150,6 +150,27 @@ export const api = {
     return response.json();
   },
   
+  postForm: async <T>(endpoint: string, formData: FormData): Promise<T> => {
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE_URL}${endpoint}`, {
+        method: 'POST',
+        headers: getHeadersForFormData(),
+        body: formData,
+      });
+    } catch (error) {
+      throw new Error(friendlyUploadError(error));
+    }
+    if (response.status === 401) {
+      return handleUnauthorized(response, endpoint);
+    }
+    if (!response.ok) {
+      const message = await getErrorMessage(response, `Upload failed: ${response.statusText}`);
+      throw new Error(friendlyUploadError(new Error(message)));
+    }
+    return response.json();
+  },
+
   uploadFile: async (
     file: File,
     options?: { endpoint?: '/upload/image' | '/upload/file' | '/upload/document' },

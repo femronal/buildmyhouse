@@ -2547,7 +2547,7 @@ export class ContractorsService {
       throw new NotFoundException('User not found');
     }
 
-    const verification = await this.getVerificationDocumentStatus(contractor?.id);
+    const verification = this.stripAdminIdentity(await this.getVerificationDocumentStatus(contractor?.id));
 
     const activeProjects = earnings.filter((p: any) => p.status === 'active');
     const completedProjects = earnings.filter((p: any) => p.status === 'completed');
@@ -2758,7 +2758,7 @@ export class ContractorsService {
     if (contractor.type !== 'general_contractor') {
       throw new ForbiddenException('Only general contractors can manage verification documents');
     }
-    return this.getVerificationDocumentStatus(contractor.id);
+    return this.stripAdminIdentity(await this.getVerificationDocumentStatus(contractor.id));
   }
 
   async upsertGCVerificationDocument(userId: string, data: UpsertVerificationDocumentDto) {
@@ -2779,24 +2779,12 @@ export class ContractorsService {
       throw new BadRequestException('fileUrl is required');
     }
 
-    const normalizedUrl = this.normalizeAssetUrl(fileUrl);
-    await this.prisma.contractorCertification.deleteMany({
-      where: {
-        contractorId: contractor.id,
-        documentType: data.documentType,
-      },
-    });
-
-    const created = await this.prisma.contractorCertification.create({
-      data: {
-        contractorId: contractor.id,
-        name: definition.title,
-        documentType: data.documentType,
-        fileUrl: normalizedUrl,
-        expiryYear: data.expiryYear?.trim() || null,
-      },
-    });
-    await this.upsertDocumentAnswer(contractor.id, data.documentType, 'added');
+    const created = await this.putVerificationDocument(
+      contractor.id,
+      data.documentType,
+      { fileUrl, expiryYear: data.expiryYear, uploaderKind: 'contractor' },
+      { kind: 'contractor', userId },
+    );
 
     const status = await this.getVerificationDocumentStatus(contractor.id);
     return {
@@ -2852,6 +2840,12 @@ export class ContractorsService {
     });
     if (!cert) {
       throw new NotFoundException('Certification not found');
+    }
+    if (cert.documentType) {
+      await this.prisma.$transaction(async (tx: any) => {
+        await this.archiveCertificationRows(tx, contractor.id, cert.documentType, 'deleted', 'contractor', userId);
+      });
+      return;
     }
     await this.prisma.contractorCertification.delete({
       where: { id: certificationId },
@@ -2917,9 +2911,39 @@ export class ContractorsService {
       },
       orderBy: { createdAt: 'desc' },
     });
-    const documentsByContractor = await this.getVerificationDocumentsByContractor(
-      contractors.map((c: any) => c.id),
+    const contractorIds = contractors.map((c: any) => c.id);
+    const documentsByContractor = await this.getVerificationDocumentsByContractor(contractorIds);
+    const adminIds = new Set<string>();
+    for (const status of Object.values(documentsByContractor) as any[]) {
+      for (const doc of status?.requiredDocuments || []) {
+        if (doc.uploadedByAdmin?.id) adminIds.add(doc.uploadedByAdmin.id);
+        if (doc.reviewedByAdmin?.id) adminIds.add(doc.reviewedByAdmin.id);
+      }
+    }
+    const admins = adminIds.size
+      ? await this.prisma.user.findMany({
+          where: { id: { in: [...adminIds] } },
+          select: { id: true, fullName: true, email: true },
+        })
+      : [];
+    const adminNames = new Map(admins.map((admin: any) => [admin.id, admin.fullName || admin.email || null]));
+    const historyRows = contractorIds.length && this.prisma.contractorCertificationHistory?.groupBy
+      ? await this.prisma.contractorCertificationHistory.groupBy({
+          by: ['contractorId', 'documentType'],
+          where: { contractorId: { in: contractorIds } },
+          _count: { _all: true },
+        })
+      : [];
+    const historyCounts = new Map(
+      historyRows.map((row: any) => [`${row.contractorId}:${row.documentType}`, row._count?._all || row._count || 0]),
     );
+    for (const [contractorId, status] of Object.entries(documentsByContractor) as [string, any][]) {
+      for (const doc of status?.requiredDocuments || []) {
+        if (doc.uploadedByAdmin?.id) doc.uploadedByAdmin.name = adminNames.get(doc.uploadedByAdmin.id) || null;
+        if (doc.reviewedByAdmin?.id) doc.reviewedByAdmin.name = adminNames.get(doc.reviewedByAdmin.id) || null;
+        doc.historyCount = historyCounts.get(`${contractorId}:${doc.type}`) || 0;
+      }
+    }
     return contractors.map((c: any) => ({
       id: c.id,
       userId: c.userId,
@@ -2961,7 +2985,14 @@ export class ContractorsService {
           documentType: true,
           createdAt: true,
           reviewStatus: true,
+          uploaderKind: true,
+          uploadedByAdminId: true,
+          uploadSource: true,
+          receivedOn: true,
+          reviewedAt: true,
+          reviewedByAdminId: true,
         },
+        orderBy: { createdAt: 'desc' },
       });
       const answers = await this.prisma.contractorDocumentAnswer.findMany({
         where: { contractorId: { in: contractorIds } },
@@ -3133,7 +3164,7 @@ export class ContractorsService {
   ) {
     const byType = new Map<GCVerificationDocumentType, any>();
     for (const record of records) {
-      if (record.documentType) {
+      if (record.documentType && !byType.has(record.documentType)) {
         byType.set(record.documentType as GCVerificationDocumentType, record);
       }
     }
@@ -3153,6 +3184,12 @@ export class ContractorsService {
         uploadedAt: uploaded?.createdAt ?? null,
         answer,
         reviewStatus: uploaded ? reviewStatus : (answer ? 'unchecked' : null),
+        uploaderKind: uploaded?.uploaderKind ?? null,
+        uploadSource: uploaded?.uploadSource ?? null,
+        receivedOn: uploaded?.receivedOn ?? null,
+        reviewedAt: uploaded?.reviewedAt ?? null,
+        uploadedByAdmin: uploaded?.uploadedByAdminId ? { id: uploaded.uploadedByAdminId } : null,
+        reviewedByAdmin: uploaded?.reviewedByAdminId ? { id: uploaded.reviewedByAdminId } : null,
         // legacy field: a file is not a sign anything was checked, and it is not a gate.
         status: deriveProofStatus({
           answer,
@@ -3181,6 +3218,8 @@ export class ContractorsService {
         fileUrl: record.fileUrl,
         expiryYear: record.expiryYear ?? null,
         createdAt: record.createdAt,
+        uploaderKind: record.uploaderKind ?? null,
+        uploadSource: record.uploadSource ?? null,
       })),
     };
   }
@@ -3248,6 +3287,191 @@ export class ContractorsService {
       },
     });
     return this.getVerificationDocumentStatus(contractor.id);
+  }
+
+  async assertAdminCanAttach(userId: string, documentType: string) {
+    const contractor = await this.prisma.contractor.findFirst({ where: { userId } });
+    if (!contractor) throw new NotFoundException('Contractor not found');
+    if (contractor.type !== 'general_contractor') {
+      throw new BadRequestException('Only general contractors have verification document slots');
+    }
+    if (!GC_VERIFICATION_REQUIRED_DOCUMENTS.some((doc) => doc.type === documentType)) {
+      throw new BadRequestException('Invalid verification document type');
+    }
+    return contractor;
+  }
+
+  async adminAttachVerificationDocument(
+    userId: string,
+    documentType: string,
+    data: { fileUrl: string; uploadSource: string; uploadSourceNote?: string; receivedOn?: string; expiryYear?: string },
+    adminId: string,
+  ) {
+    const contractor = await this.assertAdminCanAttach(userId, documentType);
+    const uploadSource = String(data.uploadSource || '').trim();
+    if (!uploadSource) throw new BadRequestException('Say where this file came from');
+    if (uploadSource.length > 120) throw new BadRequestException('Say where this file came from in 120 characters or less');
+    const uploadSourceNote = String(data.uploadSourceNote || '').trim();
+    if (uploadSourceNote.length > 500) throw new BadRequestException('Keep the note to 500 characters');
+    let receivedOn: string | undefined;
+    if (String(data.receivedOn || '').trim()) {
+      const parsed = new Date(String(data.receivedOn).trim());
+      if (Number.isNaN(parsed.getTime())) throw new BadRequestException('Enter the date we received it');
+      if (parsed.getTime() > Date.now()) throw new BadRequestException('The date we received it cannot be in the future');
+      receivedOn = parsed.toISOString();
+    }
+    const created = await this.putVerificationDocument(
+      contractor.id,
+      documentType,
+      {
+        fileUrl: data.fileUrl,
+        expiryYear: data.expiryYear,
+        uploaderKind: 'admin',
+        uploadedByAdminId: adminId,
+        uploadSource,
+        uploadSourceNote: uploadSourceNote || undefined,
+        receivedOn,
+      },
+      { kind: 'admin', userId: adminId },
+    );
+    const status = await this.getVerificationDocumentStatus(contractor.id);
+    return {
+      uploadedDocument: {
+        id: created.id,
+        name: created.name,
+        documentType: created.documentType,
+        fileUrl: created.fileUrl,
+        expiryYear: created.expiryYear,
+      },
+      ...status,
+    };
+  }
+
+  async adminVerificationDocumentHistory(userId: string, documentType: string) {
+    const contractor = await this.prisma.contractor.findFirst({ where: { userId } });
+    if (!contractor) throw new NotFoundException('Contractor not found');
+    const rows = await this.prisma.contractorCertificationHistory.findMany({
+      where: { contractorId: contractor.id, documentType },
+      orderBy: { endedAt: 'desc' },
+    });
+    const adminIds = [...new Set(rows.flatMap((row: any) => [row.uploadedByAdminId, row.reviewedByAdminId].filter(Boolean)))];
+    const admins = adminIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: adminIds } },
+          select: { id: true, fullName: true, email: true },
+        })
+      : [];
+    const names = new Map(admins.map((admin: any) => [admin.id, admin.fullName || admin.email || null]));
+    return rows.map((row: any) => ({
+      id: row.id,
+      fileUrl: row.fileUrl,
+      name: row.name,
+      documentType: row.documentType,
+      uploaderKind: row.uploaderKind,
+      uploadSource: row.uploadSource,
+      uploadSourceNote: row.uploadSourceNote,
+      receivedOn: row.receivedOn,
+      uploadedByAdmin: row.uploadedByAdminId ? { id: row.uploadedByAdminId, name: names.get(row.uploadedByAdminId) || null } : null,
+      reviewStatus: row.reviewStatus,
+      reviewedAt: row.reviewedAt,
+      reviewedByAdmin: row.reviewedByAdminId ? { id: row.reviewedByAdminId, name: names.get(row.reviewedByAdminId) || null } : null,
+      originalCreatedAt: row.originalCreatedAt,
+      endedAt: row.endedAt,
+      endedReason: row.endedReason,
+      endedByKind: row.endedByKind,
+    }));
+  }
+
+  private async archiveCertificationRows(
+    tx: any,
+    contractorId: string,
+    documentType: string,
+    endedReason: string,
+    endedByKind: 'contractor' | 'admin',
+    endedByUserId?: string,
+  ) {
+    const rows = await tx.contractorCertification.findMany({
+      where: { contractorId, documentType },
+    });
+    for (const row of rows) {
+      await tx.contractorCertificationHistory.create({
+        data: {
+          certificationId: row.id,
+          contractorId: row.contractorId,
+          documentType: row.documentType,
+          name: row.name,
+          fileUrl: row.fileUrl,
+          expiryYear: row.expiryYear ?? null,
+          reviewStatus: row.reviewStatus || 'unchecked',
+          reviewedByAdminId: row.reviewedByAdminId ?? null,
+          reviewedAt: row.reviewedAt ?? null,
+          uploaderKind: row.uploaderKind || 'contractor',
+          uploadedByAdminId: row.uploadedByAdminId ?? null,
+          uploadSource: row.uploadSource ?? null,
+          uploadSourceNote: row.uploadSourceNote ?? null,
+          receivedOn: row.receivedOn ?? null,
+          originalCreatedAt: row.createdAt,
+          endedReason,
+          endedByKind,
+          endedByUserId: endedByUserId || null,
+        },
+      });
+    }
+    if (rows.length) {
+      await tx.contractorCertification.deleteMany({
+        where: { contractorId, documentType },
+      });
+    }
+  }
+
+  private async putVerificationDocument(
+    contractorId: string,
+    documentType: string,
+    data: {
+      fileUrl: string;
+      expiryYear?: string | null;
+      uploaderKind: 'contractor' | 'admin';
+      uploadedByAdminId?: string;
+      uploadSource?: string;
+      uploadSourceNote?: string;
+      receivedOn?: string;
+    },
+    actor: { kind: 'contractor' | 'admin'; userId: string },
+  ) {
+    const definition = GC_VERIFICATION_REQUIRED_DOCUMENTS.find((doc) => doc.type === documentType);
+    if (!definition) throw new BadRequestException('Invalid verification document type');
+    const created = await this.prisma.$transaction(async (tx: any) => {
+      await this.archiveCertificationRows(tx, contractorId, documentType, 'replaced', actor.kind, actor.userId);
+      return tx.contractorCertification.create({
+        data: {
+          contractorId,
+          name: definition.title,
+          documentType,
+          fileUrl: this.normalizeAssetUrl(data.fileUrl),
+          expiryYear: data.expiryYear?.trim() || null,
+          uploaderKind: data.uploaderKind,
+          uploadedByAdminId: data.uploadedByAdminId || null,
+          uploadSource: data.uploadSource?.trim() || null,
+          uploadSourceNote: data.uploadSourceNote?.trim() || null,
+          receivedOn: data.receivedOn ? new Date(data.receivedOn) : null,
+        },
+      });
+    });
+    await this.upsertDocumentAnswer(contractorId, documentType, 'added');
+    return created;
+  }
+
+  private stripAdminIdentity(status: any) {
+    const hide = (doc: any) => {
+      if (!doc || typeof doc !== 'object') return doc;
+      const { uploadedByAdmin, reviewedByAdmin, historyCount, ...rest } = doc;
+      return rest;
+    };
+    return {
+      ...status,
+      requiredDocuments: (status?.requiredDocuments || []).map(hide),
+      uploadedDocuments: (status?.uploadedDocuments || []).map(hide),
+    };
   }
 
   async listBankAccounts(userId: string) {

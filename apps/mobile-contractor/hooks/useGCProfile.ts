@@ -46,6 +46,8 @@ export interface GCProfile {
     answer?: string | null;
     reviewStatus?: string | null;
     status?: string | null;
+    uploaderKind?: 'contractor' | 'admin' | null;
+    uploadSource?: string | null;
   }>;
   verificationUploadedDocuments?: ContractorCertification[];
   verificationUploadedCount?: number;

@@ -232,7 +232,7 @@ model User {
   /// Set when the post-claim "Manage your listings" intro has been opened or dismissed.
   listingManagementIntroSeenAt DateTime?
   /// Set when the post-claim "Invite your client" prompt has been opened or dismissed.
-  inviteClientPromptSeenAt DateTime?
+  inviteClientPromptSeenAt     DateTime?
   accessClaimedAt              DateTime?
   adminDashboardAccess         Boolean   @default(false)
   /// Bumped on suspend/revoke/session revoke so existing JWTs stop working.
@@ -249,65 +249,65 @@ model User {
   updatedAt                    DateTime  @updatedAt
 
   // Relations
-  homeownerProjects            Project[]               @relation("HomeownerProjects")
-  contractorProjects           Project[]               @relation("ContractorProjects")
-  stagesApproved               Stage[]                 @relation("StageApprovedBy")
-  projectsAccepted             Project[]               @relation("ProjectAcceptedBy")
-  sentMessages                 Message[]               @relation("SentMessages")
-  receivedConversations        Conversation[]          @relation("Participants")
-  vendorMaterials              Material[]              @relation("VendorMaterials")
-  vendorProfile                VendorProfile?          @relation("UserVendorProfile")
-  vendorProfilesCreated        VendorProfile[]         @relation("VendorProfileCreatedByAdmin")
-  vendorProfilesApproved       VendorProfile[]         @relation("VendorProfileApprovedByAdmin")
-  vendorProfilesVerified       VendorProfile[]         @relation("VendorProfileVerifiedByAdmin")
-  vendorDocumentsReviewed      VendorDocument[]        @relation("VendorDocumentReviewer")
-  vendorVerificationChecks     VendorVerificationCheck[] @relation("VendorVerificationCheckReviewer")
-  vendorAdminNotesAuthored     VendorAdminNote[]       @relation("VendorAdminNoteAuthor")
-  vendorActivitiesAuthored     VendorActivity[]        @relation("VendorActivityActor")
-  vendorClaimInvitesCreated    VendorClaimInvite[]     @relation("VendorClaimInviteCreator")
-  vendorChangeRequests         VendorProfileChangeRequest[] @relation("VendorChangeRequestRequester")
-  vendorChangeRequestsReviewed VendorProfileChangeRequest[] @relation("VendorChangeRequestReviewer")
-  professionalListing          ProfessionalListing?    @relation("UserProfessionalListing")
-  professionalListingClaimed   ProfessionalListing?    @relation("ProfessionalListingClaimedBy")
-  professionalListingsCreated  ProfessionalListing[]   @relation("ProfessionalListingCreatedByAdmin")
-  professionalClaimInvitesCreated ProfessionalClaimInvite[] @relation("ProfessionalClaimInviteCreator")
-  professionalDocumentsReviewed ProfessionalDocument[]  @relation("ProfessionalDocumentReviewer")
-  professionalCredentialsVerified ProfessionalCredential[] @relation("ProfessionalCredentialVerifier")
-  professionalApplicationsReviewed ProfessionalApplication[] @relation("ProfessionalApplicationReviewer")
-  professionalClaimsReviewed   ProfessionalClaimRequest[] @relation("ProfessionalClaimReviewer")
-  professionalEngagementsCreated ProfessionalEngagement[] @relation("ProfessionalEngagementCreator")
-  contractorProfile            Contractor?             @relation("UserContractor")
-  artisanListingsOwned         ArtisanListing[]        @relation("ArtisanListingOwner")
-  artisanListingsCreated       ArtisanListing[]        @relation("ArtisanListingCreatedBy")
-  artisanMediaReviewed         ArtisanMedia[]          @relation("ArtisanMediaReviewer")
-  artisanChecksReviewed        ArtisanVerificationCheck[] @relation("ArtisanCheckReviewer")
-  artisanClaimInvitesCreated   ArtisanClaimInvite[]    @relation("ArtisanClaimInviteCreator")
-  artisanClaimRequests         ArtisanClaimRequest[]   @relation("ArtisanClaimRequester")
-  artisanClaimRequestsReviewed ArtisanClaimRequest[]   @relation("ArtisanClaimReviewer")
-  orders                       Order[]                 @relation("UserOrders")
-  reviews                      Review[]                @relation("UserReviews")
-  paymentMethods               PaymentMethod[]
-  referrerProfile              Referrer?               @relation("ReferrerUser")
-  referrersCreated             Referrer[]              @relation("ReferrerCreatedByAdmin")
-  customerAttribution          CustomerAttribution?    @relation("AttributedHomeowner")
-  commissionsAsHomeowner       PartnerCommission[]     @relation("CommissionHomeowner")
-  commissionsApproved          PartnerCommission[]     @relation("CommissionApprovedBy")
-  createdDesigns               Design[]                @relation("DesignCreatedBy")
-  reviewedDesigns              Design[]                @relation("DesignReviewedByAdmin")
-  contractorProjectRequests    ProjectRequest[]        @relation("ProjectRequestContractor")
-  sentProjectRequests          ProjectRequest[]        @relation("ProjectRequestSender")
-  houseViewingInterests        HouseViewingInterest[]  @relation("HomeownerViewingInterests")
-  landViewingInterests         LandViewingInterest[]   @relation("HomeownerLandViewingInterests")
-  rentalViewingInterests       RentalViewingInterest[] @relation("HomeownerRentalViewingInterests")
-  homeownerDisputes            ProjectStageDispute[]   @relation("HomeownerDisputes")
-  gcDisputes                   ProjectStageDispute[]   @relation("GeneralContractorDisputes")
-  pushTokens                   PushToken[]
-  notifications                Notification[]
-  passwordResetTokens          PasswordResetToken[]
-  projectAccessLinks           ProjectAccessLink[]     @relation("ProjectAccessParticipant")
-  claimedAccessLinks           ProjectAccessLink[]     @relation("ProjectAccessClaimed")
-  stageChangeRequestsSubmitted StageChangeRequest[]    @relation("StageChangeRequestedBy")
-  stageChangeRequestsReviewed  StageChangeRequest[]    @relation("StageChangeReviewedBy")
+  homeownerProjects                Project[]                    @relation("HomeownerProjects")
+  contractorProjects               Project[]                    @relation("ContractorProjects")
+  stagesApproved                   Stage[]                      @relation("StageApprovedBy")
+  projectsAccepted                 Project[]                    @relation("ProjectAcceptedBy")
+  sentMessages                     Message[]                    @relation("SentMessages")
+  receivedConversations            Conversation[]               @relation("Participants")
+  vendorMaterials                  Material[]                   @relation("VendorMaterials")
+  vendorProfile                    VendorProfile?               @relation("UserVendorProfile")
+  vendorProfilesCreated            VendorProfile[]              @relation("VendorProfileCreatedByAdmin")
+  vendorProfilesApproved           VendorProfile[]              @relation("VendorProfileApprovedByAdmin")
+  vendorProfilesVerified           VendorProfile[]              @relation("VendorProfileVerifiedByAdmin")
+  vendorDocumentsReviewed          VendorDocument[]             @relation("VendorDocumentReviewer")
+  vendorVerificationChecks         VendorVerificationCheck[]    @relation("VendorVerificationCheckReviewer")
+  vendorAdminNotesAuthored         VendorAdminNote[]            @relation("VendorAdminNoteAuthor")
+  vendorActivitiesAuthored         VendorActivity[]             @relation("VendorActivityActor")
+  vendorClaimInvitesCreated        VendorClaimInvite[]          @relation("VendorClaimInviteCreator")
+  vendorChangeRequests             VendorProfileChangeRequest[] @relation("VendorChangeRequestRequester")
+  vendorChangeRequestsReviewed     VendorProfileChangeRequest[] @relation("VendorChangeRequestReviewer")
+  professionalListing              ProfessionalListing?         @relation("UserProfessionalListing")
+  professionalListingClaimed       ProfessionalListing?         @relation("ProfessionalListingClaimedBy")
+  professionalListingsCreated      ProfessionalListing[]        @relation("ProfessionalListingCreatedByAdmin")
+  professionalClaimInvitesCreated  ProfessionalClaimInvite[]    @relation("ProfessionalClaimInviteCreator")
+  professionalDocumentsReviewed    ProfessionalDocument[]       @relation("ProfessionalDocumentReviewer")
+  professionalCredentialsVerified  ProfessionalCredential[]     @relation("ProfessionalCredentialVerifier")
+  professionalApplicationsReviewed ProfessionalApplication[]    @relation("ProfessionalApplicationReviewer")
+  professionalClaimsReviewed       ProfessionalClaimRequest[]   @relation("ProfessionalClaimReviewer")
+  professionalEngagementsCreated   ProfessionalEngagement[]     @relation("ProfessionalEngagementCreator")
+  contractorProfile                Contractor?                  @relation("UserContractor")
+  artisanListingsOwned             ArtisanListing[]             @relation("ArtisanListingOwner")
+  artisanListingsCreated           ArtisanListing[]             @relation("ArtisanListingCreatedBy")
+  artisanMediaReviewed             ArtisanMedia[]               @relation("ArtisanMediaReviewer")
+  artisanChecksReviewed            ArtisanVerificationCheck[]   @relation("ArtisanCheckReviewer")
+  artisanClaimInvitesCreated       ArtisanClaimInvite[]         @relation("ArtisanClaimInviteCreator")
+  artisanClaimRequests             ArtisanClaimRequest[]        @relation("ArtisanClaimRequester")
+  artisanClaimRequestsReviewed     ArtisanClaimRequest[]        @relation("ArtisanClaimReviewer")
+  orders                           Order[]                      @relation("UserOrders")
+  reviews                          Review[]                     @relation("UserReviews")
+  paymentMethods                   PaymentMethod[]
+  referrerProfile                  Referrer?                    @relation("ReferrerUser")
+  referrersCreated                 Referrer[]                   @relation("ReferrerCreatedByAdmin")
+  customerAttribution              CustomerAttribution?         @relation("AttributedHomeowner")
+  commissionsAsHomeowner           PartnerCommission[]          @relation("CommissionHomeowner")
+  commissionsApproved              PartnerCommission[]          @relation("CommissionApprovedBy")
+  createdDesigns                   Design[]                     @relation("DesignCreatedBy")
+  reviewedDesigns                  Design[]                     @relation("DesignReviewedByAdmin")
+  contractorProjectRequests        ProjectRequest[]             @relation("ProjectRequestContractor")
+  sentProjectRequests              ProjectRequest[]             @relation("ProjectRequestSender")
+  houseViewingInterests            HouseViewingInterest[]       @relation("HomeownerViewingInterests")
+  landViewingInterests             LandViewingInterest[]        @relation("HomeownerLandViewingInterests")
+  rentalViewingInterests           RentalViewingInterest[]      @relation("HomeownerRentalViewingInterests")
+  homeownerDisputes                ProjectStageDispute[]        @relation("HomeownerDisputes")
+  gcDisputes                       ProjectStageDispute[]        @relation("GeneralContractorDisputes")
+  pushTokens                       PushToken[]
+  notifications                    Notification[]
+  passwordResetTokens              PasswordResetToken[]
+  projectAccessLinks               ProjectAccessLink[]          @relation("ProjectAccessParticipant")
+  claimedAccessLinks               ProjectAccessLink[]          @relation("ProjectAccessClaimed")
+  stageChangeRequestsSubmitted     StageChangeRequest[]         @relation("StageChangeRequestedBy")
+  stageChangeRequestsReviewed      StageChangeRequest[]         @relation("StageChangeReviewedBy")
 
   // Price intelligence (Stage 3)
   priceQueries           PriceQuery[]                 @relation("PriceQueries")
@@ -346,28 +346,28 @@ model User {
   hiringManagerCandidates     Candidate[]           @relation("CandidateHiringManager")
 
   // Admin Access Control
-  adminAccessProfile              AdminAccessProfile?           @relation("AdminAccessProfileUser")
-  adminAccessProfilesCreated      AdminAccessProfile[]          @relation("AdminAccessProfileCreator")
-  adminAccessProfilesSponsored    AdminAccessProfile[]          @relation("AdminAccessProfileSponsor")
-  adminUserRolesGranted           AdminUserRoleAssignment[]     @relation("AdminUserRoleGranter")
-  adminPermissionOverridesGranted AdminPermissionOverride[]     @relation("AdminPermissionOverrideGranter")
-  adminInvitationsCreated         AdminInvitation[]             @relation("AdminInvitationCreator")
-  adminAccessRequestsSubmitted    AdminAccessRequest[]          @relation("AdminAccessRequestSubmitter")
-  adminAccessRequestsReviewed     AdminAccessRequest[]          @relation("AdminAccessRequestReviewer")
-  adminAccessAuditActorEntries    AdminAccessAuditLog[]         @relation("AdminAccessAuditActor")
-  adminAccessAuditTargetEntries   AdminAccessAuditLog[]         @relation("AdminAccessAuditTarget")
+  adminAccessProfile              AdminAccessProfile?       @relation("AdminAccessProfileUser")
+  adminAccessProfilesCreated      AdminAccessProfile[]      @relation("AdminAccessProfileCreator")
+  adminAccessProfilesSponsored    AdminAccessProfile[]      @relation("AdminAccessProfileSponsor")
+  adminUserRolesGranted           AdminUserRoleAssignment[] @relation("AdminUserRoleGranter")
+  adminPermissionOverridesGranted AdminPermissionOverride[] @relation("AdminPermissionOverrideGranter")
+  adminInvitationsCreated         AdminInvitation[]         @relation("AdminInvitationCreator")
+  adminAccessRequestsSubmitted    AdminAccessRequest[]      @relation("AdminAccessRequestSubmitter")
+  adminAccessRequestsReviewed     AdminAccessRequest[]      @relation("AdminAccessRequestReviewer")
+  adminAccessAuditActorEntries    AdminAccessAuditLog[]     @relation("AdminAccessAuditActor")
+  adminAccessAuditTargetEntries   AdminAccessAuditLog[]     @relation("AdminAccessAuditTarget")
   listingReviews                  ListingReview[]
   scamReports                     ScamReport[]
-  uploadedStageMedia              StageMedia[]                 @relation("StageMediaUploader")
-  paymentsConfirmed               Payment[]                    @relation("PaymentConfirmedBy")
-  contractorPayoutsReceived       ContractorPayout[]           @relation("ContractorPayoutGc")
-  contractorPayoutsSent           ContractorPayout[]           @relation("ContractorPayoutSentBy")
-  contractorPayoutsVoided         ContractorPayout[]           @relation("ContractorPayoutVoidedBy")
-  ownedPartnershipLeads           PartnershipLead[]            @relation("PartnershipLeadOwner")
-  createdPartnershipLeads         PartnershipLead[]            @relation("PartnershipLeadCreator")
-  loggedPartnershipTouches        PartnershipTouch[]           @relation("PartnershipTouchLogger")
-  bookedPartnershipMeetings       PartnershipMeeting[]         @relation("PartnershipMeetingBooker")
-  partnershipStageChanges         PartnershipStageChange[]     @relation("PartnershipStageChanger")
+  uploadedStageMedia              StageMedia[]              @relation("StageMediaUploader")
+  paymentsConfirmed               Payment[]                 @relation("PaymentConfirmedBy")
+  contractorPayoutsReceived       ContractorPayout[]        @relation("ContractorPayoutGc")
+  contractorPayoutsSent           ContractorPayout[]        @relation("ContractorPayoutSentBy")
+  contractorPayoutsVoided         ContractorPayout[]        @relation("ContractorPayoutVoidedBy")
+  ownedPartnershipLeads           PartnershipLead[]         @relation("PartnershipLeadOwner")
+  createdPartnershipLeads         PartnershipLead[]         @relation("PartnershipLeadCreator")
+  loggedPartnershipTouches        PartnershipTouch[]        @relation("PartnershipTouchLogger")
+  bookedPartnershipMeetings       PartnershipMeeting[]      @relation("PartnershipMeetingBooker")
+  partnershipStageChanges         PartnershipStageChange[]  @relation("PartnershipStageChanger")
 
   @@map("users")
 }
@@ -530,24 +530,24 @@ model Project {
   updatedAt                 DateTime                  @updatedAt
 
   // Relations
-  homeowner           User                  @relation("HomeownerProjects", fields: [homeownerId], references: [id])
-  design              Design?               @relation(fields: [designId], references: [id], onDelete: SetNull)
-  referrer            Referrer?             @relation(fields: [referrerId], references: [id], onDelete: SetNull)
-  generalContractor   User?                 @relation("ContractorProjects", fields: [generalContractorId], references: [id])
-  acceptedBy          User?                 @relation("ProjectAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
-  stages              Stage[]
-  payments            Payment[]
-  projectRequests     ProjectRequest[]
-  orders              Order[]               @relation("ProjectOrders")
-  disputes            ProjectStageDispute[]
-  stageChangeRequests StageChangeRequest[]
-  reviews             Review[]
-  accessLinks              ProjectAccessLink[]
-  vendorActivities         VendorActivity[]
-  professionalEngagements  ProfessionalEngagement[]
-  listingReviews           ListingReview[]
-  partnerCommission        PartnerCommission?
-  contractorPayouts        ContractorPayout[]
+  homeowner               User                     @relation("HomeownerProjects", fields: [homeownerId], references: [id])
+  design                  Design?                  @relation(fields: [designId], references: [id], onDelete: SetNull)
+  referrer                Referrer?                @relation(fields: [referrerId], references: [id], onDelete: SetNull)
+  generalContractor       User?                    @relation("ContractorProjects", fields: [generalContractorId], references: [id])
+  acceptedBy              User?                    @relation("ProjectAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+  stages                  Stage[]
+  payments                Payment[]
+  projectRequests         ProjectRequest[]
+  orders                  Order[]                  @relation("ProjectOrders")
+  disputes                ProjectStageDispute[]
+  stageChangeRequests     StageChangeRequest[]
+  reviews                 Review[]
+  accessLinks             ProjectAccessLink[]
+  vendorActivities        VendorActivity[]
+  professionalEngagements ProfessionalEngagement[]
+  listingReviews          ListingReview[]
+  partnerCommission       PartnerCommission?
+  contractorPayouts       ContractorPayout[]
 
   @@index([needsExtraMonitoring])
   @@index([referrerId])
@@ -556,42 +556,42 @@ model Project {
 }
 
 model Stage {
-  id                String    @id @default(uuid())
-  projectId         String
-  name              String
-  status            String    @default("not_started") // 'not_started' | 'in_progress' | 'pending_homeowner_approval' | 'completed' | 'blocked'
-  order             Int
-  estimatedCost     Float
+  id                     String    @id @default(uuid())
+  projectId              String
+  name                   String
+  status                 String    @default("not_started") // 'not_started' | 'in_progress' | 'pending_homeowner_approval' | 'completed' | 'blocked'
+  order                  Int
+  estimatedCost          Float
   /// Homeowner deposit for this stage: contractor price plus its share of the fees.
-  depositDue        Float?
-  actualCost        Float?
-  estimatedDuration String
-  startDate         DateTime?
-  completionDate    DateTime?
+  depositDue             Float?
+  actualCost             Float?
+  estimatedDuration      String
+  startDate              DateTime?
+  completionDate         DateTime?
   submittedForApprovalAt DateTime?
-  approvedById      String?
-  approvedAt        DateTime?
-  approvalMethod    String?
-  approvalNote      String?   @db.Text
-  approvalEvidenceUrl String?
+  approvedById           String?
+  approvedAt             DateTime?
+  approvalMethod         String?
+  approvalNote           String?   @db.Text
+  approvalEvidenceUrl    String?
   lastApprovalReminderAt DateTime?
-  approvalReminderCount Int     @default(0)
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  approvalReminderCount  Int       @default(0)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
   // Relations
-  project         Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  approvedBy      User?                 @relation("StageApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
-  payments        Payment[]
-  projectRequests ProjectRequest[]
-  teamMembers     StageTeamMember[]
-  materials       StageMaterial[]
-  media           StageMedia[]
-  documents       StageDocument[]
-  disputes                 ProjectStageDispute[]
-  changeRequests           StageChangeRequest[]
-  professionalEngagements  ProfessionalEngagement[]
-  contractorPayouts        ContractorPayout[]
+  project                 Project                  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  approvedBy              User?                    @relation("StageApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  payments                Payment[]
+  projectRequests         ProjectRequest[]
+  teamMembers             StageTeamMember[]
+  materials               StageMaterial[]
+  media                   StageMedia[]
+  documents               StageDocument[]
+  disputes                ProjectStageDispute[]
+  changeRequests          StageChangeRequest[]
+  professionalEngagements ProfessionalEngagement[]
+  contractorPayouts       ContractorPayout[]
 
   @@index([status])
   @@map("stages")
@@ -731,12 +731,12 @@ model Material {
 }
 
 model Contractor {
-  id                              String   @id @default(uuid())
-  userId                          String   @unique
+  id                              String    @id @default(uuid())
+  userId                          String    @unique
   name                            String
   specialty                       String
   specialtyCategory               String?
-  specialtyTags                   String[] @default([])
+  specialtyTags                   String[]  @default([])
   description                     String?
   location                        String?
   /// Canonical Nigerian state label (e.g. Lagos, FCT) for catalog filters.
@@ -744,48 +744,82 @@ model Contractor {
   /// Canonical LGA / area council label within stateLabel.
   lgaLabel                        String?
   experienceYears                 Int? // Years of experience (e.g. 15)
-  rating                          Float    @default(0)
-  reviews                         Int      @default(0)
-  projects                        Int      @default(0)
+  rating                          Float     @default(0)
+  reviews                         Int       @default(0)
+  projects                        Int       @default(0)
   verified                        Boolean   @default(false)
   verifiedAt                      DateTime?
   imageUrl                        String?
   hiringFee                       Float
   type                            String // 'general_contractor' | 'subcontractor'
   /// general_contractor | artisan | both. Artisan claim does not create a new auth role.
-  platformKind                    String   @default("general_contractor")
+  platformKind                    String    @default("general_contractor")
   connectAccountId                String?
-  professionalOnboardingCompleted Boolean  @default(false)
-  professionalOnboardingSkipped   Boolean  @default(false)
-  createdAt                       DateTime @default(now())
-  updatedAt                       DateTime @updatedAt
+  professionalOnboardingCompleted Boolean   @default(false)
+  professionalOnboardingSkipped   Boolean   @default(false)
+  createdAt                       DateTime  @default(now())
+  updatedAt                       DateTime  @updatedAt
 
   // Relations
-  user              User                      @relation("UserContractor", fields: [userId], references: [id], onDelete: Cascade)
-  contractorReviews Review[]                  @relation("ContractorReviews")
-  bankAccounts      BankAccount[]             @relation("ContractorBankAccounts")
-  certifications    ContractorCertification[] @relation("ContractorCertifications")
-  documentAnswers   ContractorDocumentAnswer[] @relation("ContractorDocumentAnswers")
-  artisanListings   ArtisanListing[]          @relation("ArtisanListingContractor")
+  user                 User                             @relation("UserContractor", fields: [userId], references: [id], onDelete: Cascade)
+  contractorReviews    Review[]                         @relation("ContractorReviews")
+  bankAccounts         BankAccount[]                    @relation("ContractorBankAccounts")
+  certifications       ContractorCertification[]        @relation("ContractorCertifications")
+  certificationHistory ContractorCertificationHistory[] @relation("ContractorCertificationHistory")
+  documentAnswers      ContractorDocumentAnswer[]       @relation("ContractorDocumentAnswers")
+  artisanListings      ArtisanListing[]                 @relation("ArtisanListingContractor")
 
   @@map("contractors")
 }
 
 model ContractorCertification {
-  id           String   @id @default(uuid())
-  contractorId String
-  name         String // Display name (user-renamed)
-  documentType String? // Optional required-verification document key
-  fileUrl      String // Path to uploaded PDF/DOCX
-  expiryYear   String? // Optional expiry year, e.g. "2026"
-  reviewStatus ProofReviewStatus @default(unchecked)
+  id                String            @id @default(uuid())
+  contractorId      String
+  name              String // Display name (user-renamed)
+  documentType      String? // Optional required-verification document key
+  fileUrl           String // Path to uploaded PDF/DOCX
+  expiryYear        String? // Optional expiry year, e.g. "2026"
+  reviewStatus      ProofReviewStatus @default(unchecked)
   reviewedByAdminId String?
-  reviewedAt   DateTime?
-  createdAt    DateTime @default(now())
+  reviewedAt        DateTime?
+  uploaderKind      ProofUploaderKind @default(contractor)
+  uploadedByAdminId String?
+  uploadSource      String? // free text, e.g. "Received by email"
+  uploadSourceNote  String? // optional admin note, e.g. which inbox or message
+  receivedOn        DateTime? // optional date the GC sent it to us
+  createdAt         DateTime          @default(now())
 
   contractor Contractor @relation("ContractorCertifications", fields: [contractorId], references: [id], onDelete: Cascade)
 
   @@map("contractor_certifications")
+}
+
+model ContractorCertificationHistory {
+  id                String            @id @default(uuid())
+  certificationId   String // id of the row that was replaced or deleted
+  contractorId      String
+  documentType      String?
+  name              String
+  fileUrl           String
+  expiryYear        String?
+  reviewStatus      ProofReviewStatus
+  reviewedByAdminId String?
+  reviewedAt        DateTime?
+  uploaderKind      ProofUploaderKind
+  uploadedByAdminId String?
+  uploadSource      String?
+  uploadSourceNote  String?
+  receivedOn        DateTime?
+  originalCreatedAt DateTime
+  endedAt           DateTime          @default(now())
+  endedReason       String // "replaced" or "deleted"
+  endedByKind       ProofUploaderKind
+  endedByUserId     String?
+
+  contractor Contractor @relation("ContractorCertificationHistory", fields: [contractorId], references: [id], onDelete: Cascade)
+
+  @@index([contractorId, documentType, endedAt], map: "contractor_cert_history_slot_idx")
+  @@map("contractor_certification_history")
 }
 
 enum ProofAnswer {
@@ -798,6 +832,11 @@ enum ProofReviewStatus {
   unchecked
   passed
   failed
+}
+
+enum ProofUploaderKind {
+  contractor
+  admin
 }
 
 model ContractorDocumentAnswer {
@@ -863,7 +902,7 @@ model BankAccount {
   updatedAt        DateTime @updatedAt
 
   // Relations
-  contractor Contractor @relation("ContractorBankAccounts", fields: [contractorId], references: [id], onDelete: Cascade)
+  contractor        Contractor         @relation("ContractorBankAccounts", fields: [contractorId], references: [id], onDelete: Cascade)
   contractorPayouts ContractorPayout[]
 
   @@map("bank_accounts")
@@ -1239,41 +1278,41 @@ model RentalViewingInterest {
 }
 
 model ProjectRequest {
-  id                    String    @id @default(uuid())
-  projectId             String
-  contractorId          String
-  senderId              String?
-  stageId               String?
-  status                String    @default("pending") // 'pending' | 'accepted' | 'rejected'
-  estimatedBudget       Float?
-  monitoringFeeAmount   Float?
-  coordinationFeeAmount Float?
-  contingencyFeeAmount  Float?
-  totalQuoteAmount      Float?
-  estimatedDuration     String?
-  estimatedStartDate    DateTime?
-  gcNotes               String?
-  quoteGeneratedAt      DateTime?
-  sentAt                DateTime  @default(now())
-  respondedAt           DateTime?
-  contactedAt           DateTime?
-  inspectionDate        DateTime?
-  inspectionFee         Decimal?  @db.Decimal(12, 2)
-  inspectedAt           DateTime?
-  inspectionPhotoIds    String[]  @default([])
-  homeownerConfirmedContactAt DateTime?
+  id                             String    @id @default(uuid())
+  projectId                      String
+  contractorId                   String
+  senderId                       String?
+  stageId                        String?
+  status                         String    @default("pending") // 'pending' | 'accepted' | 'rejected'
+  estimatedBudget                Float?
+  monitoringFeeAmount            Float?
+  coordinationFeeAmount          Float?
+  contingencyFeeAmount           Float?
+  totalQuoteAmount               Float?
+  estimatedDuration              String?
+  estimatedStartDate             DateTime?
+  gcNotes                        String?
+  quoteGeneratedAt               DateTime?
+  sentAt                         DateTime  @default(now())
+  respondedAt                    DateTime?
+  contactedAt                    DateTime?
+  inspectionDate                 DateTime?
+  inspectionFee                  Decimal?  @db.Decimal(12, 2)
+  inspectedAt                    DateTime?
+  inspectionPhotoIds             String[]  @default([])
+  homeownerConfirmedContactAt    DateTime?
   homeownerConfirmedInspectionAt DateTime?
-  quoteFileId           String?
-  homeownerAcceptedQuoteAt DateTime?
+  quoteFileId                    String?
+  homeownerAcceptedQuoteAt       DateTime?
   /// fair | too_high | too_low
-  bmhCheckResult        String?
-  bmhCheckNote          String?
-  bmhCheckAt            DateTime?
-  declineReason         String?
-  homeownerDisputedStep Int?
-  lateNotifiedStep      Int?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  bmhCheckResult                 String?
+  bmhCheckNote                   String?
+  bmhCheckAt                     DateTime?
+  declineReason                  String?
+  homeownerDisputedStep          Int?
+  lateNotifiedStep               Int?
+  createdAt                      DateTime  @default(now())
+  updatedAt                      DateTime  @updatedAt
 
   project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   contractor User    @relation("ProjectRequestContractor", fields: [contractorId], references: [id])
@@ -1284,17 +1323,17 @@ model ProjectRequest {
 }
 
 model StageTeamMember {
-  id         String    @id @default(uuid())
-  stageId    String
-  name       String
-  role       String
-  phone      String?
-  email      String?
-  dailyRate  Float?
-  rateType   String?
-  startDate  DateTime?
-  endDate    DateTime?
-  photoUrl   String?
+  id           String    @id @default(uuid())
+  stageId      String
+  name         String
+  role         String
+  phone        String?
+  email        String?
+  dailyRate    Float?
+  rateType     String?
+  startDate    DateTime?
+  endDate      DateTime?
+  photoUrl     String?
   invoiceUrl   String?
   notes        String?
   payStatus    String    @default("planned") // planned | invoiced | paid | rejected
@@ -3001,9 +3040,9 @@ model AdminRole {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  permissions      AdminRolePermission[]
-  assignments      StaffRoleAssignment[]
-  userAssignments  AdminUserRoleAssignment[]
+  permissions     AdminRolePermission[]
+  assignments     StaffRoleAssignment[]
+  userAssignments AdminUserRoleAssignment[]
 
   @@map("hr_admin_roles")
 }
@@ -3207,34 +3246,34 @@ model HrAuditLog {
 
 /// System access identity — separate from employment (StaffProfile).
 model AdminAccessProfile {
-  id                String    @id @default(uuid())
-  userId            String    @unique
-  staffProfileId    String?   @unique
+  id                 String    @id @default(uuid())
+  userId             String    @unique
+  staffProfileId     String?   @unique
   /// employee | consultant | executive | external | auditor | technical_partner | service_account | test_account
-  accessRelationship String   @default("external")
+  accessRelationship String    @default("external")
   /// invited | active | suspended | revoked | expired
-  status            String    @default("invited")
-  organisation      String?
-  accessReason      String?
-  sponsorUserId     String?
-  accessStartsAt    DateTime?
-  accessExpiresAt   DateTime?
-  suspendedAt       DateTime?
-  suspendedUntil    DateTime?
-  suspendReason     String?
-  revokedAt         DateTime?
-  revokeReason      String?
-  createdByUserId   String?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  status             String    @default("invited")
+  organisation       String?
+  accessReason       String?
+  sponsorUserId      String?
+  accessStartsAt     DateTime?
+  accessExpiresAt    DateTime?
+  suspendedAt        DateTime?
+  suspendedUntil     DateTime?
+  suspendReason      String?
+  revokedAt          DateTime?
+  revokeReason       String?
+  createdByUserId    String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  user         User                      @relation("AdminAccessProfileUser", fields: [userId], references: [id], onDelete: Cascade)
-  staffProfile StaffProfile?             @relation("AdminAccessProfileStaff", fields: [staffProfileId], references: [id], onDelete: SetNull)
-  sponsor      User?                     @relation("AdminAccessProfileSponsor", fields: [sponsorUserId], references: [id], onDelete: SetNull)
-  createdBy    User?                     @relation("AdminAccessProfileCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  user            User                      @relation("AdminAccessProfileUser", fields: [userId], references: [id], onDelete: Cascade)
+  staffProfile    StaffProfile?             @relation("AdminAccessProfileStaff", fields: [staffProfileId], references: [id], onDelete: SetNull)
+  sponsor         User?                     @relation("AdminAccessProfileSponsor", fields: [sponsorUserId], references: [id], onDelete: SetNull)
+  createdBy       User?                     @relation("AdminAccessProfileCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   roleAssignments AdminUserRoleAssignment[]
-  overrides    AdminPermissionOverride[]
-  invitations  AdminInvitation[]
+  overrides       AdminPermissionOverride[]
+  invitations     AdminInvitation[]
 
   @@index([status])
   @@index([accessExpiresAt])
@@ -3254,9 +3293,9 @@ model AdminUserRoleAssignment {
   role          AdminRole          @relation(fields: [roleId], references: [id], onDelete: Cascade)
   grantedBy     User?              @relation("AdminUserRoleGranter", fields: [grantedByUserId], references: [id], onDelete: SetNull)
 
+  @@unique([accessProfileId, roleId])
   @@index([accessProfileId, revokedAt])
   @@index([roleId])
-  @@unique([accessProfileId, roleId])
   @@map("admin_user_role_assignments")
 }
 
@@ -3276,9 +3315,9 @@ model AdminPermissionOverride {
   permission    AdminPermission    @relation(fields: [permissionId], references: [id], onDelete: Cascade)
   grantedBy     User?              @relation("AdminPermissionOverrideGranter", fields: [grantedByUserId], references: [id], onDelete: SetNull)
 
+  @@unique([accessProfileId, permissionId, effect])
   @@index([accessProfileId, revokedAt])
   @@index([permissionId])
-  @@unique([accessProfileId, permissionId, effect])
   @@map("admin_permission_overrides")
 }
 
@@ -3301,18 +3340,18 @@ model AdminInvitation {
 }
 
 model AdminAccessRequest {
-  id                  String    @id @default(uuid())
-  requestingUserId    String
-  permissionId        String?
-  permissionKey       String
-  businessReason      String
-  requestedDuration   String?
-  status              String    @default("pending") // pending | approved | rejected | cancelled
-  reviewerUserId      String?
-  decisionNotes       String?
-  decidedAt           DateTime?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  id                String    @id @default(uuid())
+  requestingUserId  String
+  permissionId      String?
+  permissionKey     String
+  businessReason    String
+  requestedDuration String?
+  status            String    @default("pending") // pending | approved | rejected | cancelled
+  reviewerUserId    String?
+  decisionNotes     String?
+  decidedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   requestingUser User             @relation("AdminAccessRequestSubmitter", fields: [requestingUserId], references: [id], onDelete: Cascade)
   reviewer       User?            @relation("AdminAccessRequestReviewer", fields: [reviewerUserId], references: [id], onDelete: SetNull)
@@ -3324,16 +3363,16 @@ model AdminAccessRequest {
 }
 
 model AdminAccessAuditLog {
-  id           String   @id @default(uuid())
-  actorUserId  String?
-  targetUserId String?
-  action       String
-  summary      String?
+  id            String   @id @default(uuid())
+  actorUserId   String?
+  targetUserId  String?
+  action        String
+  summary       String?
   previousValue Json?
-  newValue     Json?
-  reason       String?
-  metadata     Json?
-  createdAt    DateTime @default(now())
+  newValue      Json?
+  reason        String?
+  metadata      Json?
+  createdAt     DateTime @default(now())
 
   actor  User? @relation("AdminAccessAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
   target User? @relation("AdminAccessAuditTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
@@ -3372,21 +3411,21 @@ model VendorProfile {
   /// Deterministic 0–100 completeness. Never treated as trust/verification.
   profileCompleteness Int @default(0)
 
-  applicationReference String? @unique
+  applicationReference String?                 @unique
   acquisitionSource    VendorAcquisitionSource @default(admin_manual)
   acquisitionNote      String?
 
   /// Public contact channels (only show when corresponding show* flag is true).
-  publicPhone              String?
-  publicWhatsApp           String?
-  publicEmail              String?
-  showPublicPhone          Boolean @default(true)
-  showPublicWhatsApp       Boolean @default(true)
-  showPublicEmail          Boolean @default(false)
-  websiteUrl               String?
+  publicPhone            String?
+  publicWhatsApp         String?
+  publicEmail            String?
+  showPublicPhone        Boolean                       @default(true)
+  showPublicWhatsApp     Boolean                       @default(true)
+  showPublicEmail        Boolean                       @default(false)
+  websiteUrl             String?
   /// Optional social map, e.g. { "instagram": "...", "facebook": "..." }
-  socialLinks              Json?
-  preferredContactMethod   VendorPreferredContactMethod?
+  socialLinks            Json?
+  preferredContactMethod VendorPreferredContactMethod?
 
   salesContactName       String?
   procurementContactName String?
@@ -3410,56 +3449,56 @@ model VendorProfile {
   nationwideDelivery       Boolean @default(false)
 
   /// Payment / quote defaults (vendor claims, not market estimates).
-  paymentMethodsAccepted   String[] @default([])
-  depositRequired          Boolean?
-  creditTermsNotes         String?
-  priceListAvailable       Boolean  @default(false)
-  priceListUrl             String?
-  priceListUpdatedAt       DateTime?
+  paymentMethodsAccepted    String[]  @default([])
+  depositRequired           Boolean?
+  creditTermsNotes          String?
+  priceListAvailable        Boolean   @default(false)
+  priceListUrl              String?
+  priceListUpdatedAt        DateTime?
   typicalQuoteResponseHours Int?
-  pricesNegotiable         Boolean  @default(true)
+  pricesNegotiable          Boolean   @default(true)
 
-  country              String  @default("NG")
+  country                String                  @default("NG")
   /// Prefer Price Checker location keys where possible (e.g. ng-lagos).
-  stateKey             String?
-  stateLabel           String?
-  cityKey              String?
-  cityLabel            String?
-  lgaLabel             String?
-  localAreaLabel       String?
-  publicAddress        String?
+  stateKey               String?
+  stateLabel             String?
+  cityKey                String?
+  cityLabel              String?
+  lgaLabel               String?
+  localAreaLabel         String?
+  publicAddress          String?
   /// Landmark shown with the public street address. Not a verification claim.
-  landmark             String?
+  landmark               String?
   /// Lagos area key from the shared vendor catalog, e.g. lekki-ajah.
-  localAreaKey         String?
+  localAreaKey           String?
   privateBusinessAddress String?
-  addressVisibility    VendorAddressVisibility @default(public_city_state_only)
-  latitude             Float?
-  longitude            Float?
-  deliveryStatus       VendorDeliveryStatus @default(not_confirmed)
+  addressVisibility      VendorAddressVisibility @default(public_city_state_only)
+  latitude               Float?
+  longitude              Float?
+  deliveryStatus         VendorDeliveryStatus    @default(not_confirmed)
 
   /// Primary directory category slug, plus up to five secondary slugs.
-  primaryFamilyKey     String?
-  secondaryFamilyKeys  String[] @default([])
+  primaryFamilyKey    String?
+  secondaryFamilyKeys String[] @default([])
   /// Lowercased description, products, brands and categories for directory search.
-  catalogSearchText    String?
+  catalogSearchText   String?
 
   /// Private verification identity (never exposed on public APIs).
-  cacRegistrationStatus String? // registered | not_registered | unknown | not_applicable
-  cacNumber             String?
-  cacRegisteredName     String?
-  cacRegistryStatus     VendorRegistryStatus?
-  cacRegisteredOn       DateTime?
-  cacCheckedVia         String?
-  cacCheckedAt          DateTime?
-  cacCheckedByAdminId   String?
-  cacCheckedByName      String?
-  lastContactedAt       DateTime?
-  emailBounced          Boolean @default(false)
-  claimedAt             DateTime?
-  claimEmail            String?
+  cacRegistrationStatus   String? // registered | not_registered | unknown | not_applicable
+  cacNumber               String?
+  cacRegisteredName       String?
+  cacRegistryStatus       VendorRegistryStatus?
+  cacRegisteredOn         DateTime?
+  cacCheckedVia           String?
+  cacCheckedAt            DateTime?
+  cacCheckedByAdminId     String?
+  cacCheckedByName        String?
+  lastContactedAt         DateTime?
+  emailBounced            Boolean               @default(false)
+  claimedAt               DateTime?
+  claimEmail              String?
   taxIdentificationNumber String?
-  bankAccountName       String?
+  bankAccountName         String?
 
   /// Duplicate-detection helpers (normalized, not shown publicly).
   normalizedTradingName String?
@@ -3473,40 +3512,40 @@ model VendorProfile {
   suspensionReason     String? @db.Text
 
   procurementRelationship VendorProcurementRelationship @default(never_contacted)
-  previouslyUsedByBmh     Boolean @default(false)
+  previouslyUsedByBmh     Boolean                       @default(false)
   referrerId              String?
 
-  createdByAdminId String?
+  createdByAdminId  String?
   approvedByAdminId String?
   verifiedByAdminId String?
-  approvedAt       DateTime?
-  verifiedAt       DateTime?
-  submittedAt      DateTime?
-  lastReviewedAt   DateTime?
-  listedAt         DateTime?
-  suspendedAt      DateTime?
-  deletedAt        DateTime?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  approvedAt        DateTime?
+  verifiedAt        DateTime?
+  submittedAt       DateTime?
+  lastReviewedAt    DateTime?
+  listedAt          DateTime?
+  suspendedAt       DateTime?
+  deletedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  user           User? @relation("UserVendorProfile", fields: [userId], references: [id], onDelete: SetNull)
-  referrer       Referrer? @relation(fields: [referrerId], references: [id], onDelete: SetNull)
-  createdByAdmin User? @relation("VendorProfileCreatedByAdmin", fields: [createdByAdminId], references: [id], onDelete: SetNull)
-  approvedByAdmin User? @relation("VendorProfileApprovedByAdmin", fields: [approvedByAdminId], references: [id], onDelete: SetNull)
-  verifiedByAdmin User? @relation("VendorProfileVerifiedByAdmin", fields: [verifiedByAdminId], references: [id], onDelete: SetNull)
+  user            User?     @relation("UserVendorProfile", fields: [userId], references: [id], onDelete: SetNull)
+  referrer        Referrer? @relation(fields: [referrerId], references: [id], onDelete: SetNull)
+  createdByAdmin  User?     @relation("VendorProfileCreatedByAdmin", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  approvedByAdmin User?     @relation("VendorProfileApprovedByAdmin", fields: [approvedByAdminId], references: [id], onDelete: SetNull)
+  verifiedByAdmin User?     @relation("VendorProfileVerifiedByAdmin", fields: [verifiedByAdminId], references: [id], onDelete: SetNull)
 
-  representatives   VendorRepresentative[]
-  offerings         VendorOffering[]
-  products          VendorProduct[]
-  serviceAreas      VendorServiceArea[]
-  documents         VendorDocument[]
+  representatives    VendorRepresentative[]
+  offerings          VendorOffering[]
+  products           VendorProduct[]
+  serviceAreas       VendorServiceArea[]
+  documents          VendorDocument[]
   verificationChecks VendorVerificationCheck[]
-  adminNotes        VendorAdminNote[]
-  activities        VendorActivity[]
-  claimInvites      VendorClaimInvite[]
-  quoteRequests     VendorQuoteRequest[]
-  changeRequests    VendorProfileChangeRequest[]
-  categoryLinks     VendorCategoryLink[]
+  adminNotes         VendorAdminNote[]
+  activities         VendorActivity[]
+  claimInvites       VendorClaimInvite[]
+  quoteRequests      VendorQuoteRequest[]
+  changeRequests     VendorProfileChangeRequest[]
+  categoryLinks      VendorCategoryLink[]
 
   @@index([listingStatus, verificationStatus])
   @@index([listingStatus, stateKey])
@@ -3555,31 +3594,31 @@ model VendorOffering {
   productTypes        String[] @default([])
   brands              String[] @default([])
 
-  sellsRetail    Boolean @default(true)
-  sellsWholesale Boolean @default(false)
-  normalUnit     String?
+  sellsRetail          Boolean @default(true)
+  sellsWholesale       Boolean @default(false)
+  normalUnit           String?
   minimumOrderQuantity Float?
   minimumOrderUnit     String?
-  stockedNormally Boolean @default(true)
-  specialOrder    Boolean @default(false)
+  stockedNormally      Boolean @default(true)
+  specialOrder         Boolean @default(false)
 
   deliveryAvailable     Boolean @default(false)
   installationAvailable Boolean @default(false)
   acceptsQuotations     Boolean @default(true)
 
   /// Pricing-policy fields for this offering (vendor claims only).
-  quantityBreakNotes   String?
-  pricesNegotiable     Boolean @default(true)
-  deliveryIncluded     Boolean?
+  quantityBreakNotes    String?
+  pricesNegotiable      Boolean  @default(true)
+  deliveryIncluded      Boolean?
   deliveryPricingMethod String? // flat | per_km | per_trip | quote | unknown
-  installationIncluded Boolean?
-  vatStatus            String? // included | excluded | unknown
-  priceValidityNotes   String?
+  installationIncluded  Boolean?
+  vatStatus             String? // included | excluded | unknown
+  priceValidityNotes    String?
   /// Optional illustrative price — NEVER feeds Price Checker estimates.
-  examplePriceAmount   Decimal? @db.Decimal(14, 2)
-  examplePriceCurrency String   @default("NGN") @db.Char(3)
-  examplePriceUnit     String?
-  examplePriceNotes    String?
+  examplePriceAmount    Decimal? @db.Decimal(14, 2)
+  examplePriceCurrency  String   @default("NGN") @db.Char(3)
+  examplePriceUnit      String?
+  examplePriceNotes     String?
 
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
@@ -3605,8 +3644,8 @@ model VendorCategory {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  parent    VendorCategory?  @relation("VendorCategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children  VendorCategory[] @relation("VendorCategoryTree")
+  parent    VendorCategory?          @relation("VendorCategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  VendorCategory[]         @relation("VendorCategoryTree")
   links     VendorCategoryLink[]
   redirects VendorCategoryRedirect[]
 
@@ -3616,10 +3655,10 @@ model VendorCategory {
 }
 
 model VendorCategoryLink {
-  id              String  @id
+  id              String   @id
   vendorProfileId String
   categoryId      String
-  isPrimary       Boolean @default(false)
+  isPrimary       Boolean  @default(false)
   createdAt       DateTime @default(now())
 
   vendorProfile VendorProfile  @relation(fields: [vendorProfileId], references: [id], onDelete: Cascade)
@@ -3675,7 +3714,7 @@ model VendorProduct {
 }
 
 model VendorServiceArea {
-  id              String  @id @default(uuid())
+  id              String   @id @default(uuid())
   vendorProfileId String
   /// Price Checker location key when known (ng-lagos, ng-ogun-mowe-ibafo, …).
   locationKey     String?
@@ -3684,7 +3723,7 @@ model VendorServiceArea {
   cityKey         String?
   cityLabel       String?
   /// delivery | service | both
-  coverageType    String  @default("delivery")
+  coverageType    String   @default("delivery")
   notes           String?
   createdAt       DateTime @default(now())
 
@@ -3698,25 +3737,25 @@ model VendorServiceArea {
 
 /// Private verification / evidence documents (S3 refs). Never public.
 model VendorDocument {
-  id              String                     @id @default(uuid())
-  vendorProfileId String
-  documentType    VendorDocumentType
-  label           String?
+  id                String                     @id @default(uuid())
+  vendorProfileId   String
+  documentType      VendorDocumentType
+  label             String?
   /// S3 object key or private file ref — not a long-lived public URL.
-  fileRef         String
-  contentHash     String?
+  fileRef           String
+  contentHash       String?
   /// Storefront and product photos may be shown on the public page. Verification files stay private.
-  isPublic        Boolean @default(false)
-  mimeType        String?
-  fileSizeBytes   Int?
-  reviewStatus    VendorDocumentReviewStatus @default(pending)
-  rejectionReason String?
-  expiresAt       DateTime?
+  isPublic          Boolean                    @default(false)
+  mimeType          String?
+  fileSizeBytes     Int?
+  reviewStatus      VendorDocumentReviewStatus @default(pending)
+  rejectionReason   String?
+  expiresAt         DateTime?
   reviewedByAdminId String?
-  reviewedAt      DateTime?
-  uploadedByUserId String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  reviewedAt        DateTime?
+  uploadedByUserId  String?
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
 
   vendorProfile VendorProfile @relation(fields: [vendorProfileId], references: [id], onDelete: Cascade)
   reviewedBy    User?         @relation("VendorDocumentReviewer", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
@@ -3727,19 +3766,19 @@ model VendorDocument {
 }
 
 model VendorVerificationCheck {
-  id              String                         @id @default(uuid())
-  vendorProfileId String
-  checkKey        VendorVerificationCheckKey
-  status          VendorVerificationCheckStatus  @default(not_started)
+  id                 String                        @id @default(uuid())
+  vendorProfileId    String
+  checkKey           VendorVerificationCheckKey
+  status             VendorVerificationCheckStatus @default(not_started)
   evidenceDocumentId String?
-  notes           String?                        @db.Text
-  failureReason   String?
-  reviewedByAdminId String?
-  reviewedAt      DateTime?
-  expiresAt       DateTime?
-  reverifyAt      DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  notes              String?                       @db.Text
+  failureReason      String?
+  reviewedByAdminId  String?
+  reviewedAt         DateTime?
+  expiresAt          DateTime?
+  reverifyAt         DateTime?
+  createdAt          DateTime                      @default(now())
+  updatedAt          DateTime                      @updatedAt
 
   vendorProfile VendorProfile @relation(fields: [vendorProfileId], references: [id], onDelete: Cascade)
   reviewedBy    User?         @relation("VendorVerificationCheckReviewer", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
@@ -3829,19 +3868,19 @@ model VendorQuoteRequest {
 
 /// Sensitive field-group edits that require admin review before going public.
 model VendorProfileChangeRequest {
-  id                String                     @id @default(uuid())
+  id                String                    @id @default(uuid())
   vendorProfileId   String
   requestedByUserId String?
   /// identity | registration | representative | location | documents | other
   fieldGroup        String
   proposedPayload   Json
   currentPayload    Json?
-  status            VendorChangeRequestStatus  @default(pending)
+  status            VendorChangeRequestStatus @default(pending)
   reviewedByAdminId String?
   reviewedAt        DateTime?
   reviewNote        String?
-  createdAt         DateTime                   @default(now())
-  updatedAt         DateTime                   @updatedAt
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
 
   vendorProfile VendorProfile @relation(fields: [vendorProfileId], references: [id], onDelete: Cascade)
   requestedBy   User?         @relation("VendorChangeRequestRequester", fields: [requestedByUserId], references: [id], onDelete: SetNull)
@@ -3854,18 +3893,18 @@ model VendorProfileChangeRequest {
 
 /// Admin-created waitlist that can be attached to a public page.
 model Waitlist {
-  id          String   @id @default(uuid())
+  id          String           @id @default(uuid())
   /// Stable join key, e.g. land-verification-checker
-  key         String   @unique
+  key         String           @unique
   name        String
   /// tool | webinar | podcast | book | meeting | other
   purpose     String
   description String?
   /// Public page path that explains why people should join, e.g. /land-verification-in-nigeria-guide
   pagePath    String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
   signups     WaitlistSignup[]
 
   @@index([purpose])
@@ -3875,16 +3914,16 @@ model Waitlist {
 
 /// Public waitlist signups (email capture for a specific waitlist).
 model WaitlistSignup {
-  id          String    @id @default(uuid())
-  waitlistId  String?
+  id         String    @id @default(uuid())
+  waitlistId String?
   /// Stable product key, e.g. land-verification-checker
-  productKey  String
-  email       String
-  fullName    String?
-  sourcePath  String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  waitlist    Waitlist? @relation(fields: [waitlistId], references: [id], onDelete: SetNull)
+  productKey String
+  email      String
+  fullName   String?
+  sourcePath String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  waitlist   Waitlist? @relation(fields: [waitlistId], references: [id], onDelete: SetNull)
 
   @@unique([productKey, email])
   @@index([productKey, createdAt])
@@ -3994,17 +4033,17 @@ enum ProfessionalEnquiryStatus {
 }
 
 model ProfessionCatalog {
-  id               String                      @id
-  key              String                      @unique
+  id               String                       @id
+  key              String                       @unique
   label            String
-  description      String                      @default("")
+  description      String                       @default("")
   regulatorKey     String?
   regulatorLabel   String?
   verificationMode ProfessionalVerificationMode @default(documents)
-  isActive         Boolean                     @default(true)
-  sortOrder        Int                         @default(0)
-  createdAt        DateTime                    @default(now())
-  updatedAt        DateTime                    @updatedAt
+  isActive         Boolean                      @default(true)
+  sortOrder        Int                          @default(0)
+  createdAt        DateTime                     @default(now())
+  updatedAt        DateTime                     @updatedAt
 
   listings     ProfessionalListing[]
   specialties  ProfessionSpecialty[]
@@ -4016,16 +4055,16 @@ model ProfessionCatalog {
 }
 
 model ProfessionSpecialty {
-  id           String            @id
-  key          String            @unique
+  id           String                         @id
+  key          String                         @unique
   professionId String
   label        String
-  description  String            @default("")
-  isActive     Boolean           @default(true)
-  sortOrder    Int               @default(0)
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
-  profession   ProfessionCatalog @relation(fields: [professionId], references: [id], onDelete: Cascade)
+  description  String                         @default("")
+  isActive     Boolean                        @default(true)
+  sortOrder    Int                            @default(0)
+  createdAt    DateTime                       @default(now())
+  updatedAt    DateTime                       @updatedAt
+  profession   ProfessionCatalog              @relation(fields: [professionId], references: [id], onDelete: Cascade)
   listings     ProfessionalListingSpecialty[]
 
   @@index([professionId, isActive, sortOrder])
@@ -4033,14 +4072,14 @@ model ProfessionSpecialty {
 }
 
 model ProfessionService {
-  id          String   @id
-  key         String   @unique
+  id          String                       @id
+  key         String                       @unique
   label       String
-  description String   @default("")
-  isActive    Boolean  @default(true)
-  sortOrder   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  description String                       @default("")
+  isActive    Boolean                      @default(true)
+  sortOrder   Int                          @default(0)
+  createdAt   DateTime                     @default(now())
+  updatedAt   DateTime                     @updatedAt
   listings    ProfessionalListingService[]
   needs       ProfessionalNeed[]
   engagements ProfessionalEngagement[]
@@ -4050,14 +4089,14 @@ model ProfessionService {
 }
 
 model ProfessionDeliverable {
-  id          String   @id
-  key         String   @unique
+  id          String                           @id
+  key         String                           @unique
   label       String
-  description String   @default("")
-  isActive    Boolean  @default(true)
-  sortOrder   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  description String                           @default("")
+  isActive    Boolean                          @default(true)
+  sortOrder   Int                              @default(0)
+  createdAt   DateTime                         @default(now())
+  updatedAt   DateTime                         @updatedAt
   listings    ProfessionalListingDeliverable[]
   engagements ProfessionalEngagement[]
 
@@ -4066,14 +4105,14 @@ model ProfessionDeliverable {
 }
 
 model ProfessionalProjectStage {
-  id          String   @id
-  key         String   @unique
+  id          String                     @id
+  key         String                     @unique
   label       String
-  description String   @default("")
-  isActive    Boolean  @default(true)
-  sortOrder   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  description String                     @default("")
+  isActive    Boolean                    @default(true)
+  sortOrder   Int                        @default(0)
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @updatedAt
   listings    ProfessionalListingStage[]
 
   @@index([isActive, sortOrder])
@@ -4156,11 +4195,11 @@ model ProfessionalListing {
   createdAt            DateTime                       @default(now())
   updatedAt            DateTime                       @updatedAt
 
-  primaryProfession ProfessionCatalog                 @relation(fields: [primaryProfessionId], references: [id], onDelete: Restrict)
-  linkedUser        User?                             @relation("UserProfessionalListing", fields: [linkedUserId], references: [id], onDelete: SetNull)
-  claimedBy         User?                             @relation("ProfessionalListingClaimedBy", fields: [claimedByUserId], references: [id], onDelete: SetNull)
-  createdByAdmin    User?                             @relation("ProfessionalListingCreatedByAdmin", fields: [createdByAdminId], references: [id], onDelete: SetNull)
-  referrer          Referrer?                         @relation(fields: [referrerId], references: [id], onDelete: SetNull)
+  primaryProfession ProfessionCatalog                @relation(fields: [primaryProfessionId], references: [id], onDelete: Restrict)
+  linkedUser        User?                            @relation("UserProfessionalListing", fields: [linkedUserId], references: [id], onDelete: SetNull)
+  claimedBy         User?                            @relation("ProfessionalListingClaimedBy", fields: [claimedByUserId], references: [id], onDelete: SetNull)
+  createdByAdmin    User?                            @relation("ProfessionalListingCreatedByAdmin", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  referrer          Referrer?                        @relation(fields: [referrerId], references: [id], onDelete: SetNull)
   specialties       ProfessionalListingSpecialty[]
   services          ProfessionalListingService[]
   deliverables      ProfessionalListingDeliverable[]
@@ -4210,7 +4249,7 @@ model ProfessionalListingService {
 model ProfessionalListingDeliverable {
   professionalListingId String
   deliverableId         String
-  listing               ProfessionalListing @relation(fields: [professionalListingId], references: [id], onDelete: Cascade)
+  listing               ProfessionalListing   @relation(fields: [professionalListingId], references: [id], onDelete: Cascade)
   deliverable           ProfessionDeliverable @relation(fields: [deliverableId], references: [id], onDelete: Cascade)
 
   @@id([professionalListingId, deliverableId])
@@ -4228,31 +4267,31 @@ model ProfessionalListingStage {
 }
 
 model ProfessionalCredential {
-  id                   String                             @id @default(uuid())
+  id                    String                             @id @default(uuid())
   professionalListingId String
-  credentialType       String
-  regulatorKey         String?
-  regulatorLabel       String?
-  registrationNumber   String?
-  normalizedRegKey     String?                            @unique
-  holderName           String?
-  holderType           ProfessionalType                   @default(individual)
-  credentialStatus     ProfessionalCredentialStatus       @default(unknown)
-  verificationStatus   ProfessionalCredentialVerification @default(unchecked)
+  credentialType        String
+  regulatorKey          String?
+  regulatorLabel        String?
+  registrationNumber    String?
+  normalizedRegKey      String?                            @unique
+  holderName            String?
+  holderType            ProfessionalType                   @default(individual)
+  credentialStatus      ProfessionalCredentialStatus       @default(unknown)
+  verificationStatus    ProfessionalCredentialVerification @default(unchecked)
   verificationSourceUrl String?
-  issuedAt             DateTime?
-  expiresAt            DateTime?
-  verifiedAt           DateTime?
-  verifiedByAdminId    String?
-  verificationNotes    String?
-  isPrimary            Boolean                            @default(false)
-  isPublic             Boolean                            @default(true)
-  createdAt            DateTime                           @default(now())
-  updatedAt            DateTime                           @updatedAt
+  issuedAt              DateTime?
+  expiresAt             DateTime?
+  verifiedAt            DateTime?
+  verifiedByAdminId     String?
+  verificationNotes     String?
+  isPrimary             Boolean                            @default(false)
+  isPublic              Boolean                            @default(true)
+  createdAt             DateTime                           @default(now())
+  updatedAt             DateTime                           @updatedAt
 
-  listing      ProfessionalListing              @relation(fields: [professionalListingId], references: [id], onDelete: Cascade)
-  verifiedBy   User?                            @relation("ProfessionalCredentialVerifier", fields: [verifiedByAdminId], references: [id], onDelete: SetNull)
-  documents    ProfessionalCredentialDocument[]
+  listing    ProfessionalListing              @relation(fields: [professionalListingId], references: [id], onDelete: Cascade)
+  verifiedBy User?                            @relation("ProfessionalCredentialVerifier", fields: [verifiedByAdminId], references: [id], onDelete: SetNull)
+  documents  ProfessionalCredentialDocument[]
 
   @@index([professionalListingId, isPrimary])
   @@index([regulatorKey, registrationNumber])
@@ -4278,22 +4317,22 @@ model ProfessionalCredentialDocument {
 }
 
 model ProfessionalProcurementProfile {
-  id                       String                          @id @default(uuid())
-  professionalListingId    String                          @unique
-  availabilityStatus       ProfessionalAvailabilityStatus  @default(unknown)
-  inspectionFee            Decimal?                        @db.Decimal(12, 2)
-  reportFee                Decimal?                        @db.Decimal(12, 2)
-  consultationFee          Decimal?                        @db.Decimal(12, 2)
-  currency                 String                          @default("NGN")
-  travelFeeNotes           String?
-  rateNotes                String?
-  typicalTurnaroundHours   Int?
+  id                        String                         @id @default(uuid())
+  professionalListingId     String                         @unique
+  availabilityStatus        ProfessionalAvailabilityStatus @default(unknown)
+  inspectionFee             Decimal?                       @db.Decimal(12, 2)
+  reportFee                 Decimal?                       @db.Decimal(12, 2)
+  consultationFee           Decimal?                       @db.Decimal(12, 2)
+  currency                  String                         @default("NGN")
+  travelFeeNotes            String?
+  rateNotes                 String?
+  typicalTurnaroundHours    Int?
   acceptsBmhNegotiatedRates Boolean                        @default(false)
-  capabilityTags           String[]                        @default([])
-  lastContactedAt          DateTime?
-  internalNotes            String?
-  createdAt                DateTime                        @default(now())
-  updatedAt                DateTime                        @updatedAt
+  capabilityTags            String[]                       @default([])
+  lastContactedAt           DateTime?
+  internalNotes             String?
+  createdAt                 DateTime                       @default(now())
+  updatedAt                 DateTime                       @updatedAt
 
   listing ProfessionalListing @relation(fields: [professionalListingId], references: [id], onDelete: Cascade)
 
@@ -4301,35 +4340,35 @@ model ProfessionalProcurementProfile {
 }
 
 model ProfessionalEngagement {
-  id                       String                        @id @default(uuid())
-  professionalListingId    String
-  projectId                String
-  stageId                  String?
-  purpose                  String
-  serviceId                String?
-  requiredDeliverableId    String?
-  fee                      Decimal?                      @db.Decimal(12, 2)
-  currency                 String                        @default("NGN")
-  status                   ProfessionalEngagementStatus  @default(draft)
-  requestedAt              DateTime?
-  assignedAt               DateTime?
-  dueAt                    DateTime?
-  deliveredAt              DateTime?
-  completedAt              DateTime?
-  reportUrl                String?
-  reportNotes              String?
+  id                         String                       @id @default(uuid())
+  professionalListingId      String
+  projectId                  String
+  stageId                    String?
+  purpose                    String
+  serviceId                  String?
+  requiredDeliverableId      String?
+  fee                        Decimal?                     @db.Decimal(12, 2)
+  currency                   String                       @default("NGN")
+  status                     ProfessionalEngagementStatus @default(draft)
+  requestedAt                DateTime?
+  assignedAt                 DateTime?
+  dueAt                      DateTime?
+  deliveredAt                DateTime?
+  completedAt                DateTime?
+  reportUrl                  String?
+  reportNotes                String?
   professionalRecommendation String?
-  internalDecisionNotes    String?
-  createdByAdminId         String?
-  createdAt                DateTime                      @default(now())
-  updatedAt                DateTime                      @updatedAt
+  internalDecisionNotes      String?
+  createdByAdminId           String?
+  createdAt                  DateTime                     @default(now())
+  updatedAt                  DateTime                     @updatedAt
 
-  listing             ProfessionalListing     @relation(fields: [professionalListingId], references: [id], onDelete: Restrict)
-  project             Project                 @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  stage               Stage?                  @relation(fields: [stageId], references: [id], onDelete: SetNull)
-  service             ProfessionService?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
-  requiredDeliverable ProfessionDeliverable?  @relation(fields: [requiredDeliverableId], references: [id], onDelete: SetNull)
-  createdByAdmin      User?                   @relation("ProfessionalEngagementCreator", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  listing             ProfessionalListing    @relation(fields: [professionalListingId], references: [id], onDelete: Restrict)
+  project             Project                @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  stage               Stage?                 @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  service             ProfessionService?     @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  requiredDeliverable ProfessionDeliverable? @relation(fields: [requiredDeliverableId], references: [id], onDelete: SetNull)
+  createdByAdmin      User?                  @relation("ProfessionalEngagementCreator", fields: [createdByAdminId], references: [id], onDelete: SetNull)
 
   @@index([professionalListingId, createdAt])
   @@index([projectId, stageId])
@@ -4338,52 +4377,52 @@ model ProfessionalEngagement {
 }
 
 model ProfessionalApplication {
-  id                   String                   @id @default(uuid())
-  professionalType     ProfessionalType         @default(individual)
-  displayName          String
-  professionId         String?
-  specialtyKeys        String[]                 @default([])
-  serviceKeys          String[]                 @default([])
-  phone                String?
-  email                String?
-  whatsapp             String?
-  website              String?
-  state                String?
-  city                 String?
-  regulatorKey         String?
-  registrationNumber   String?
-  shortDescription     String?
-  status               ProfessionalReviewStatus @default(pending)
-  reviewedByAdminId    String?
-  reviewedAt           DateTime?
-  adminNotes           String?
-  createdListingId     String?
-  createdAt            DateTime                 @default(now())
-  updatedAt            DateTime                 @updatedAt
+  id                 String                   @id @default(uuid())
+  professionalType   ProfessionalType         @default(individual)
+  displayName        String
+  professionId       String?
+  specialtyKeys      String[]                 @default([])
+  serviceKeys        String[]                 @default([])
+  phone              String?
+  email              String?
+  whatsapp           String?
+  website            String?
+  state              String?
+  city               String?
+  regulatorKey       String?
+  registrationNumber String?
+  shortDescription   String?
+  status             ProfessionalReviewStatus @default(pending)
+  reviewedByAdminId  String?
+  reviewedAt         DateTime?
+  adminNotes         String?
+  createdListingId   String?
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
 
-  profession     ProfessionCatalog?    @relation(fields: [professionId], references: [id], onDelete: SetNull)
-  reviewedBy     User?                 @relation("ProfessionalApplicationReviewer", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
-  createdListing ProfessionalListing?  @relation(fields: [createdListingId], references: [id], onDelete: SetNull)
+  profession     ProfessionCatalog?   @relation(fields: [professionId], references: [id], onDelete: SetNull)
+  reviewedBy     User?                @relation("ProfessionalApplicationReviewer", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
+  createdListing ProfessionalListing? @relation(fields: [createdListingId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
   @@map("professional_applications")
 }
 
 model ProfessionalClaimRequest {
-  id                       String                   @id @default(uuid())
-  professionalListingId    String
-  requesterName            String
-  relationshipToPractice   String
-  email                    String
-  phone                    String?
-  proofMethod              String?
-  proofNotes               String?
-  status                   ProfessionalReviewStatus @default(pending)
-  reviewedByAdminId        String?
-  reviewedAt               DateTime?
-  adminNotes               String?
-  createdAt                DateTime                 @default(now())
-  updatedAt                DateTime                 @updatedAt
+  id                     String                   @id @default(uuid())
+  professionalListingId  String
+  requesterName          String
+  relationshipToPractice String
+  email                  String
+  phone                  String?
+  proofMethod            String?
+  proofNotes             String?
+  status                 ProfessionalReviewStatus @default(pending)
+  reviewedByAdminId      String?
+  reviewedAt             DateTime?
+  adminNotes             String?
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
 
   listing    ProfessionalListing @relation(fields: [professionalListingId], references: [id], onDelete: Cascade)
   reviewedBy User?               @relation("ProfessionalClaimReviewer", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
@@ -4445,7 +4484,7 @@ model ProfessionalDocument {
 }
 
 model ProfessionalEnquiry {
-  id                    String                     @id @default(uuid())
+  id                    String                    @id @default(uuid())
   professionalListingId String?
   requesterName         String
   email                 String
@@ -4454,9 +4493,9 @@ model ProfessionalEnquiry {
   propertyCity          String?
   whatDoYouNeed         String
   message               String?
-  status                ProfessionalEnquiryStatus  @default(new)
-  createdAt             DateTime                   @default(now())
-  updatedAt             DateTime                   @updatedAt
+  status                ProfessionalEnquiryStatus @default(new)
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
 
   listing ProfessionalListing? @relation(fields: [professionalListingId], references: [id], onDelete: SetNull)
 
@@ -4514,33 +4553,33 @@ enum MarketingCampaignKind {
 }
 
 model Referrer {
-  id               String       @id @default(uuid())
-  type             ReferrerType @default(referrer)
-  name             String
-  phone            String?
-  whatsapp         String?
-  email            String?
+  id                  String                   @id @default(uuid())
+  type                ReferrerType             @default(referrer)
+  name                String
+  phone               String?
+  whatsapp            String?
+  email               String?
   /// Unique, stored uppercase. Used in links as ?ref=CODE.
-  code             String       @unique
+  code                String                   @unique
   /// Set when the referrer is a BMH user (for example a contractor inviting clients).
-  userId           String?      @unique
-  notes            String?      @db.Text
-  createdByAdminId String?
-  applicationStatus PartnerApplicationStatus @default(none)
-  appliedAt        DateTime?
-  approvedAt       DateTime?
+  userId              String?                  @unique
+  notes               String?                  @db.Text
+  createdByAdminId    String?
+  applicationStatus   PartnerApplicationStatus @default(none)
+  appliedAt           DateTime?
+  approvedAt          DateTime?
   /// Who this affiliate says they can reach. Not a claim we publish for them.
-  audience         String?
+  audience            String?
   /// Shown to other partners on the leaderboard. Empty means a generated name.
-  leaderboardNickname String? @unique
+  leaderboardNickname String?                  @unique
   /// Shows as "Private partner" to others. Still ranked.
-  leaderboardHidden Boolean @default(false)
-  archivedAt       DateTime?
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  leaderboardHidden   Boolean                  @default(false)
+  archivedAt          DateTime?
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
 
-  user                 User?                  @relation("ReferrerUser", fields: [userId], references: [id], onDelete: SetNull)
-  createdByAdmin       User?                  @relation("ReferrerCreatedByAdmin", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  user                 User?                 @relation("ReferrerUser", fields: [userId], references: [id], onDelete: SetNull)
+  createdByAdmin       User?                 @relation("ReferrerCreatedByAdmin", fields: [createdByAdminId], references: [id], onDelete: SetNull)
   projects             Project[]
   artisanListings      ArtisanListing[]
   professionalListings ProfessionalListing[]
@@ -4561,18 +4600,18 @@ model Referrer {
 }
 
 model ReferralProgramSettings {
-  id                      String   @id
-  allowHomeownerTypedCode Boolean  @default(false)
-  linkValidityDays        Int      @default(30)
+  id                       String   @id
+  allowHomeownerTypedCode  Boolean  @default(false)
+  linkValidityDays         Int      @default(30)
   /// first_touch | latest_code
-  attributionRule         String   @default("first_touch")
-  trackVendors            Boolean  @default(false)
+  attributionRule          String   @default("first_touch")
+  trackVendors             Boolean  @default(false)
   /// undecided | listing | job_created | job_paid | job_completed
-  countsWhen              String   @default("undecided")
-  payoutRules             String?  @db.Text
+  countsWhen               String   @default("undecided")
+  payoutRules              String?  @db.Text
   /// false: nickname, tier and band only. true: real name and exact amount.
-  leaderboardShowRealNames Boolean @default(false)
-  updatedAt               DateTime @updatedAt
+  leaderboardShowRealNames Boolean  @default(false)
+  updatedAt                DateTime @updatedAt
 
   @@map("referral_program_settings")
 }
@@ -4641,8 +4680,8 @@ model ReferralClick {
   expiresAt    DateTime
   createdAt    DateTime @default(now())
 
-  referrer      Referrer              @relation(fields: [referrerId], references: [id], onDelete: Cascade)
-  attributions  CustomerAttribution[]
+  referrer     Referrer              @relation(fields: [referrerId], references: [id], onDelete: Cascade)
+  attributions CustomerAttribution[]
 
   @@index([referrerId, clickedAt])
   @@index([anonymousId, clickedAt])
@@ -4706,14 +4745,14 @@ model PartnerCommission {
 }
 
 model PartnerPayoutProfile {
-  referrerId      String   @id
-  accountName     String?
-  bankName        String?
-  accountNumber   String?
-  currency        String   @default("NGN")
-  taxId           String?
-  notifyEarnings  Boolean  @default(true)
-  updatedAt       DateTime @updatedAt
+  referrerId     String   @id
+  accountName    String?
+  bankName       String?
+  accountNumber  String?
+  currency       String   @default("NGN")
+  taxId          String?
+  notifyEarnings Boolean  @default(true)
+  updatedAt      DateTime @updatedAt
 
   referrer Referrer @relation(fields: [referrerId], references: [id], onDelete: Cascade)
 
@@ -4812,12 +4851,12 @@ model MarketingCampaign {
 }
 
 model StartRequest {
-  id        String   @id @default(uuid())
-  reference String   @unique
-  path      String
-  answers   Json
-  name      String
-  whatsapp  String
+  id         String   @id @default(uuid())
+  reference  String   @unique
+  path       String
+  answers    Json
+  name       String
+  whatsapp   String
   source     String?
   referrer   String?
   referrerId String?
@@ -4925,13 +4964,13 @@ enum ArtisanReviewStatus {
 }
 
 model ArtisanTrade {
-  id          String  @id
-  key         String  @unique
-  label       String
-  sortOrder   Int     @default(0)
-  isActive    Boolean @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id
+  key       String   @unique
+  label     String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   capabilities ArtisanCapability[]
   listings     ArtisanListing[]
@@ -4940,22 +4979,22 @@ model ArtisanTrade {
 }
 
 model ArtisanCapability {
-  id               String                 @id
+  id               String                @id
   tradeId          String
   kind             ArtisanCapabilityKind
   key              String
   label            String
   professionalNote String?
   professionalHref String?
-  sortOrder        Int                    @default(0)
-  isActive         Boolean                @default(true)
-  createdAt        DateTime               @default(now())
-  updatedAt        DateTime               @updatedAt
+  sortOrder        Int                   @default(0)
+  isActive         Boolean               @default(true)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
 
-  trade            ArtisanTrade             @relation(fields: [tradeId], references: [id], onDelete: Cascade)
-  listings         ArtisanListingCapability[]
-  problemServices  ArtisanProblemService[]  @relation("ArtisanProblem")
-  serviceProblems  ArtisanProblemService[]  @relation("ArtisanService")
+  trade           ArtisanTrade               @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  listings        ArtisanListingCapability[]
+  problemServices ArtisanProblemService[]    @relation("ArtisanProblem")
+  serviceProblems ArtisanProblemService[]    @relation("ArtisanService")
 
   @@unique([tradeId, kind, key])
   @@index([kind, key])
@@ -4974,29 +5013,29 @@ model ArtisanProblemService {
 }
 
 model ArtisanListing {
-  id              String  @id @default(uuid())
-  slug            String  @unique
-  displayName     String
-  businessName    String?
-  primaryTradeId  String
-  bio             String? @db.Text
+  id             String  @id @default(uuid())
+  slug           String  @unique
+  displayName    String
+  businessName   String?
+  primaryTradeId String
+  bio            String? @db.Text
 
-  phone    String?
-  email    String?
-  whatsapp String?
-  website  String?
-  instagramUrl String?
-  facebookUrl  String?
+  phone          String?
+  email          String?
+  whatsapp       String?
+  website        String?
+  instagramUrl   String?
+  facebookUrl    String?
   publicPhone    Boolean @default(true)
   publicEmail    Boolean @default(false)
   publicWhatsapp Boolean @default(true)
   publicWebsite  Boolean @default(true)
   workingHours   String?
 
-  address String?
-  city    String?
-  state   String?
-  country String  @default("Nigeria")
+  address       String?
+  city          String?
+  state         String?
+  country       String   @default("Nigeria")
   serviceStates String[] @default([])
   serviceCities String[] @default([])
 
@@ -5014,17 +5053,17 @@ model ArtisanListing {
 
   trustScore Int @default(0)
 
-  sourceType        ArtisanSourceType @default(admin_research)
-  referrerId        String?
-  sourceNotes       String?           @db.Text
-  sourceUrls        String[]          @default([])
+  sourceType           ArtisanSourceType @default(admin_research)
+  referrerId           String?
+  sourceNotes          String?           @db.Text
+  sourceUrls           String[]          @default([])
   /// high | medium. Internal research confidence. Not shown publicly.
-  researchConfidence String?
+  researchConfidence   String?
   /// Set when the artisan asked not to be listed again.
-  suppressedFromRelist Boolean @default(false)
+  suppressedFromRelist Boolean           @default(false)
   suppressionReason    String?
-  discoveredAt      DateTime          @default(now())
-  lastResearchedAt  DateTime?
+  discoveredAt         DateTime          @default(now())
+  lastResearchedAt     DateTime?
 
   normalizedName     String?
   normalizedPhone    String?
@@ -5032,39 +5071,39 @@ model ArtisanListing {
   normalizedEmail    String?
   websiteDomain      String?
 
-  availabilityNotes String?
-  callOutFeeNotes   String?
-  inspectionFeeNotes String?
-  workmanshipNotes  String?
-  transportNotes    String?
-  emergencyJobs     Boolean @default(false)
-  sameDayJobs       Boolean @default(false)
-  weekendWork       Boolean @default(false)
-  crewSize          Int?
-  hasWorkshop       Boolean @default(false)
-  hasVehicle        Boolean @default(false)
-  ownsTools         Boolean @default(false)
-  canIssueInvoice   Boolean @default(false)
-  residentialExperience Boolean @default(true)
-  commercialExperience  Boolean @default(false)
-  lastContactedAt   DateTime?
-  internalNotes     String? @db.Text
+  availabilityNotes     String?
+  callOutFeeNotes       String?
+  inspectionFeeNotes    String?
+  workmanshipNotes      String?
+  transportNotes        String?
+  emergencyJobs         Boolean   @default(false)
+  sameDayJobs           Boolean   @default(false)
+  weekendWork           Boolean   @default(false)
+  crewSize              Int?
+  hasWorkshop           Boolean   @default(false)
+  hasVehicle            Boolean   @default(false)
+  ownsTools             Boolean   @default(false)
+  canIssueInvoice       Boolean   @default(false)
+  residentialExperience Boolean   @default(true)
+  commercialExperience  Boolean   @default(false)
+  lastContactedAt       DateTime?
+  internalNotes         String?   @db.Text
 
   createdByAdminId String?
   listedAt         DateTime?
   archivedAt       DateTime?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  primaryTrade ArtisanTrade @relation(fields: [primaryTradeId], references: [id], onDelete: Restrict)
-  owner        User?        @relation("ArtisanListingOwner", fields: [linkedUserId], references: [id], onDelete: SetNull)
-  contractor   Contractor?  @relation("ArtisanListingContractor", fields: [linkedContractorId], references: [id], onDelete: SetNull)
-  createdBy    User?        @relation("ArtisanListingCreatedBy", fields: [createdByAdminId], references: [id], onDelete: SetNull)
-  referrer     Referrer?    @relation(fields: [referrerId], references: [id], onDelete: SetNull)
-  capabilities ArtisanListingCapability[]
-  media        ArtisanMedia[]
-  checks       ArtisanVerificationCheck[]
-  claimInvites ArtisanClaimInvite[]
+  primaryTrade  ArtisanTrade               @relation(fields: [primaryTradeId], references: [id], onDelete: Restrict)
+  owner         User?                      @relation("ArtisanListingOwner", fields: [linkedUserId], references: [id], onDelete: SetNull)
+  contractor    Contractor?                @relation("ArtisanListingContractor", fields: [linkedContractorId], references: [id], onDelete: SetNull)
+  createdBy     User?                      @relation("ArtisanListingCreatedBy", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  referrer      Referrer?                  @relation(fields: [referrerId], references: [id], onDelete: SetNull)
+  capabilities  ArtisanListingCapability[]
+  media         ArtisanMedia[]
+  checks        ArtisanVerificationCheck[]
+  claimInvites  ArtisanClaimInvite[]
   claimRequests ArtisanClaimRequest[]
 
   @@index([listingStatus, primaryTradeId])
@@ -5092,20 +5131,20 @@ model ArtisanListingCapability {
 }
 
 model ArtisanMedia {
-  id               String                   @id @default(uuid())
-  artisanListingId String
-  mediaType        ArtisanMediaType
-  fileRef          String
-  label            String?
-  sortOrder        Int                      @default(0)
-  isPublic         Boolean                  @default(true)
-  reviewStatus     ArtisanMediaReviewStatus @default(uploaded)
-  rejectionReason  String?
-  uploadedByUserId String?
+  id                String                   @id @default(uuid())
+  artisanListingId  String
+  mediaType         ArtisanMediaType
+  fileRef           String
+  label             String?
+  sortOrder         Int                      @default(0)
+  isPublic          Boolean                  @default(true)
+  reviewStatus      ArtisanMediaReviewStatus @default(uploaded)
+  rejectionReason   String?
+  uploadedByUserId  String?
   reviewedByAdminId String?
-  reviewedAt       DateTime?
-  createdAt        DateTime                 @default(now())
-  updatedAt        DateTime                 @updatedAt
+  reviewedAt        DateTime?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
 
   listing    ArtisanListing @relation(fields: [artisanListingId], references: [id], onDelete: Cascade)
   reviewedBy User?          @relation("ArtisanMediaReviewer", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
@@ -5115,16 +5154,16 @@ model ArtisanMedia {
 }
 
 model ArtisanVerificationCheck {
-  id                String                     @id @default(uuid())
-  artisanListingId  String
-  checkKey          ArtisanVerificationCheckKey
-  status            ArtisanCheckStatus         @default(pending)
-  notes             String?
-  evidenceFileRef   String?
-  checkedByAdminId  String?
-  checkedAt         DateTime?
-  createdAt         DateTime                   @default(now())
-  updatedAt         DateTime                   @updatedAt
+  id               String                      @id @default(uuid())
+  artisanListingId String
+  checkKey         ArtisanVerificationCheckKey
+  status           ArtisanCheckStatus          @default(pending)
+  notes            String?
+  evidenceFileRef  String?
+  checkedByAdminId String?
+  checkedAt        DateTime?
+  createdAt        DateTime                    @default(now())
+  updatedAt        DateTime                    @updatedAt
 
   listing   ArtisanListing @relation(fields: [artisanListingId], references: [id], onDelete: Cascade)
   checkedBy User?          @relation("ArtisanCheckReviewer", fields: [checkedByAdminId], references: [id], onDelete: SetNull)
@@ -5157,46 +5196,46 @@ model ArtisanClaimInvite {
 }
 
 model ArtisanClaimRequest {
-  id               String              @id @default(uuid())
-  artisanListingId String
-  requesterUserId  String?
-  requesterName    String
-  email            String
-  phone            String?
-  status           ArtisanReviewStatus @default(pending)
-  notes            String?
+  id                String              @id @default(uuid())
+  artisanListingId  String
+  requesterUserId   String?
+  requesterName     String
+  email             String
+  phone             String?
+  status            ArtisanReviewStatus @default(pending)
+  notes             String?
   reviewedByAdminId String?
-  reviewedAt       DateTime?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  reviewedAt        DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
 
-  listing     ArtisanListing @relation(fields: [artisanListingId], references: [id], onDelete: Cascade)
-  requester   User?          @relation("ArtisanClaimRequester", fields: [requesterUserId], references: [id], onDelete: SetNull)
-  reviewedBy  User?          @relation("ArtisanClaimReviewer", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
+  listing    ArtisanListing @relation(fields: [artisanListingId], references: [id], onDelete: Cascade)
+  requester  User?          @relation("ArtisanClaimRequester", fields: [requesterUserId], references: [id], onDelete: SetNull)
+  reviewedBy User?          @relation("ArtisanClaimReviewer", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
 
   @@index([artisanListingId, status])
   @@map("artisan_claim_requests")
 }
 
 model ArtisanApplication {
-  id            String              @id @default(uuid())
-  displayName   String
-  businessName  String?
-  tradeKey      String
-  phone         String?
-  email         String?
-  whatsapp      String?
-  city          String?
-  state         String?
-  bio           String?
-  serviceLabels String[]            @default([])
-  status        ArtisanReviewStatus @default(pending)
-  createdListingId String?
+  id                String              @id @default(uuid())
+  displayName       String
+  businessName      String?
+  tradeKey          String
+  phone             String?
+  email             String?
+  whatsapp          String?
+  city              String?
+  state             String?
+  bio               String?
+  serviceLabels     String[]            @default([])
+  status            ArtisanReviewStatus @default(pending)
+  createdListingId  String?
   reviewedByAdminId String?
-  reviewedAt    DateTime?
-  adminNotes    String?
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
+  reviewedAt        DateTime?
+  adminNotes        String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
 
   @@index([status, createdAt])
   @@map("artisan_applications")
@@ -5416,39 +5455,39 @@ enum LeadSourceType {
 }
 
 model PartnershipLead {
-  id                     String             @id @default(uuid())
-  leadRef                String             @unique
-  companyName            String
-  companyNameNormalised  String
-  category               PartnerCategory
-  website                String?
-  websiteDomain          String?
-  city                   String?
-  state                  String?
-  whyTheyMatter          String?            @db.Text
-  whatWeKnow             String?            @db.Text
-  suspectedProblem       String?            @db.Text
-  stage                  PartnershipStage   @default(researching)
-  followUpStep           FollowUpStep       @default(day_0)
-  temperature            LeadTemperature?
-  nextFollowUpOverride   DateTime?          @db.Date
-  exactNextAction        String?
-  groupName              String?
-  importKey              String?            @unique
-  ownerId                String
-  sourceType             LeadSourceType
-  sourceDetail           String?
-  sourceUrl              String?
-  referrerId             String?            @unique
-  archivedAt             DateTime?
-  createdById            String
-  lastContactAt          DateTime?
-  lastContactChannel     TouchChannel?
-  lastOutcome            TouchOutcome?
-  firstOutreachAt        DateTime?
-  lastInboundAt          DateTime?
-  createdAt              DateTime           @default(now())
-  updatedAt              DateTime           @updatedAt
+  id                    String           @id @default(uuid())
+  leadRef               String           @unique
+  companyName           String
+  companyNameNormalised String
+  category              PartnerCategory
+  website               String?
+  websiteDomain         String?
+  city                  String?
+  state                 String?
+  whyTheyMatter         String?          @db.Text
+  whatWeKnow            String?          @db.Text
+  suspectedProblem      String?          @db.Text
+  stage                 PartnershipStage @default(researching)
+  followUpStep          FollowUpStep     @default(day_0)
+  temperature           LeadTemperature?
+  nextFollowUpOverride  DateTime?        @db.Date
+  exactNextAction       String?
+  groupName             String?
+  importKey             String?          @unique
+  ownerId               String
+  sourceType            LeadSourceType
+  sourceDetail          String?
+  sourceUrl             String?
+  referrerId            String?          @unique
+  archivedAt            DateTime?
+  createdById           String
+  lastContactAt         DateTime?
+  lastContactChannel    TouchChannel?
+  lastOutcome           TouchOutcome?
+  firstOutreachAt       DateTime?
+  lastInboundAt         DateTime?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
   owner        User                     @relation("PartnershipLeadOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   createdBy    User                     @relation("PartnershipLeadCreator", fields: [createdById], references: [id], onDelete: Restrict)
@@ -5491,7 +5530,7 @@ model PartnershipContact {
 }
 
 model PartnershipTouch {
-  id             String          @id @default(uuid())
+  id             String         @id @default(uuid())
   leadId         String
   contactId      String?
   occurredAt     DateTime
@@ -5499,7 +5538,7 @@ model PartnershipTouch {
   direction      TouchDirection
   kind           TouchKind
   outcome        TouchOutcome?
-  summary        String?         @db.Text
+  summary        String?        @db.Text
   stepAtTouch    FollowUpStep
   dueDateAtTouch DateTime?
   fromMailbox    String?
@@ -5507,8 +5546,8 @@ model PartnershipTouch {
   emailSubject   String?
   loggedById     String
   actorLabel     String?
-  isImported     Boolean         @default(false)
-  createdAt      DateTime        @default(now())
+  isImported     Boolean        @default(false)
+  createdAt      DateTime       @default(now())
 
   lead     PartnershipLead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
   contact  PartnershipContact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
@@ -5519,17 +5558,17 @@ model PartnershipTouch {
 }
 
 model PartnershipMeeting {
-  id         String                    @id @default(uuid())
+  id         String                   @id @default(uuid())
   leadId     String
   contactId  String?
   startsAt   DateTime
   endsAt     DateTime?
   meetLink   String?
-  status     PartnershipMeetingStatus  @default(booked)
-  outcome    String?                   @db.Text
+  status     PartnershipMeetingStatus @default(booked)
+  outcome    String?                  @db.Text
   bookedById String
-  createdAt  DateTime                  @default(now())
-  updatedAt  DateTime                  @updatedAt
+  createdAt  DateTime                 @default(now())
+  updatedAt  DateTime                 @updatedAt
 
   lead     PartnershipLead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
   contact  PartnershipContact? @relation(fields: [contactId], references: [id], onDelete: SetNull)

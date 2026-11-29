@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { assertUploadAllowed, classifyLocalFile } from '@/lib/upload-rules';
 
 export type UnverifiedGC = {
   id: string;
@@ -29,6 +30,13 @@ export type UnverifiedGC = {
     answer?: string | null;
     reviewStatus?: string | null;
     status?: string | null;
+    uploaderKind?: 'contractor' | 'admin' | null;
+    uploadSource?: string | null;
+    receivedOn?: string | null;
+    reviewedAt?: string | null;
+    uploadedByAdmin?: { id: string; name?: string | null } | null;
+    reviewedByAdmin?: { id: string; name?: string | null } | null;
+    historyCount?: number;
   }>;
 };
 
@@ -114,5 +122,57 @@ export function useReviewVerificationDocument() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-unverified-gcs'] });
     },
+  });
+}
+
+export type VerificationHistoryRow = {
+  id: string;
+  fileUrl: string;
+  name: string;
+  uploaderKind: 'contractor' | 'admin';
+  uploadSource?: string | null;
+  uploadedByAdmin?: { id: string; name?: string | null } | null;
+  reviewStatus?: string | null;
+  reviewedAt?: string | null;
+  reviewedByAdmin?: { id: string; name?: string | null } | null;
+  endedAt?: string | null;
+  endedReason?: string | null;
+};
+
+export function useAdminUploadVerificationDocument() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      userId: string;
+      documentType: string;
+      file: File;
+      uploadSource: string;
+      uploadSourceNote?: string;
+      receivedOn?: string;
+    }) => {
+      const kind = classifyLocalFile(input.file.name, input.file.type);
+      if (kind === 'video') throw new Error('Upload a photo or a PDF/Word document.');
+      assertUploadAllowed(input.file, '/upload/document');
+      const formData = new FormData();
+      formData.append('file', input.file);
+      formData.append('uploadSource', input.uploadSource);
+      if (input.uploadSourceNote) formData.append('uploadSourceNote', input.uploadSourceNote);
+      if (input.receivedOn) formData.append('receivedOn', input.receivedOn);
+      return api.postForm(`/contractors/admin/${input.userId}/verification-documents/${input.documentType}/upload`, formData);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-unverified-gcs'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-contractors'] });
+      queryClient.invalidateQueries({ queryKey: ['gc-profile'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-verification-history'] });
+    },
+  });
+}
+
+export function useVerificationDocumentHistory(userId: string, documentType: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['admin-verification-history', userId, documentType],
+    queryFn: () => api.get<VerificationHistoryRow[]>(`/contractors/admin/${userId}/verification-documents/${documentType}/history`),
+    enabled: enabled && !!userId && !!documentType,
   });
 }
