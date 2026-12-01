@@ -10,6 +10,8 @@ export interface User {
   role: string;
   verified: boolean;
   profileSetupCompleted?: boolean;
+  hasVendorProfile?: boolean;
+  hasClaimedListing?: boolean;
   artisanClaimAccess?: boolean;
   listingManagementIntroSeenAt?: string | null;
   address?: string | null;

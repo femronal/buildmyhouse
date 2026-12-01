@@ -1,5 +1,21 @@
-import VendorManagePage from '@/components/vendors/VendorManagePage';
+import { useEffect } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { goToContractorApp } from '@/lib/claim-handoff';
+
+const URL = 'https://gc.buildmyhouse.app/vendor/manage';
 
 export default function VendorManageRoute() {
-  return <VendorManagePage />;
+  useEffect(() => {
+    void goToContractorApp(URL);
+  }, []);
+  return (
+    <View style={{ flex: 1, backgroundColor: '#fff', padding: 24, justifyContent: 'center' }}>
+      <Text style={{ fontFamily: 'Poppins_600SemiBold', fontSize: 22, marginBottom: 16 }}>
+        Shops are managed on the BuildMyHouse partner app
+      </Text>
+      <Pressable onPress={() => goToContractorApp(URL)} style={{ backgroundColor: '#111', borderRadius: 999, padding: 14, alignItems: 'center' }}>
+        <Text style={{ color: '#fff', fontFamily: 'Poppins_600SemiBold' }}>Continue</Text>
+      </Pressable>
+    </View>
+  );
 }

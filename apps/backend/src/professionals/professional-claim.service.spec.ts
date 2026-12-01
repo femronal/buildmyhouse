@@ -49,7 +49,8 @@ describe('professional claim invites', () => {
       email: 'iaa@example.com',
     });
 
-    expect(result.claimUrl).toContain('https://buildmyhouse.app/professionals/claim/');
+    expect(result.claimUrl).toContain('https://gc.buildmyhouse.app/claim-listing/');
+    expect(result.claimUrl).toContain('kind=professional');
     expect(result.status).toBe('pending');
     expect(email.send).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -333,7 +334,7 @@ describe('professional claim invites', () => {
       emailedAt: null,
     });
     const result = await service.ensureClaimLink('p1', 'admin');
-    expect(result.claimUrl).toBe('https://buildmyhouse.app/professionals/claim/copy-token');
+    expect(result.claimUrl).toBe('https://gc.buildmyhouse.app/claim-listing/copy-token?kind=professional');
     expect(email.send).not.toHaveBeenCalled();
   });
 

@@ -12,7 +12,7 @@ import { SeoHeading } from '@/components/seo/SeoHeading';
 import { LANDING_BORDER, LANDING_INK, LANDING_MUTED } from '@/lib/home-landing-content';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { clearAuthToken } from '@/lib/auth';
-import { requireAuthToContinue } from '@/lib/require-auth-to-continue';
+import { contractorClaimUrl, goToContractorApp } from '@/lib/claim-handoff';
 import { useWebSeo } from '@/lib/seo';
 import {
   acceptProfessionalClaim,
@@ -73,16 +73,10 @@ export default function ProfessionalClaimPage() {
 
   const handleClaim = async () => {
     if (!token) return;
-
-    const canContinue = await requireAuthToContinue({
-      router,
-      currentUser,
-      userLoading,
-      destinationPath: `/professionals/claim/${token}`,
-      promptTitle: 'Sign in to claim',
-      promptMessage: 'Sign in or create an account to attach this professional listing to your BuildMyHouse login.',
-    });
-    if (!canContinue) return;
+    if (!currentUser) {
+      await goToContractorApp(contractorClaimUrl('professional', token));
+      return;
+    }
 
     setError(null);
     setStep('claiming');
@@ -175,7 +169,7 @@ export default function ProfessionalClaimPage() {
               BMH Verified, Used by BMH, and Listed stay with BuildMyHouse.
             </Text>
             <Pressable
-              onPress={() => router.replace('/professionals/manage' as any)}
+              onPress={() => goToContractorApp('https://gc.buildmyhouse.app/contractor/professional-listing')}
               className="rounded-full bg-black px-5 py-3 items-center"
             >
               <Text className="text-white" style={{ fontFamily: 'Poppins_600SemiBold' }}>

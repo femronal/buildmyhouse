@@ -9,6 +9,7 @@ import type { EmailHealthReport } from '../email/email.service';
 import { AdminEmailAudience, SendBulkEmailDto } from './dto/send-bulk-email.dto';
 import { buildDashboard, type RecentActivityItem } from './dashboard-build';
 import { lagosWeekContaining } from './lagos-week';
+import { realHomeownerWhere } from '../users/homeowner-audience';
 import * as bcrypt from 'bcryptjs';
 
 export type { RecentActivityItem };
@@ -27,6 +28,7 @@ const ACTIVITY_TYPES = new Set([
   'dispute_status_update',
   'payment_failed',
   'new_user_signup',
+  'listing_claim_signup',
   'gc_accepted',
   'project_completed',
   'scam_report',
@@ -495,6 +497,11 @@ export class AdminService {
     if (!data) return undefined;
     if (data.interestId || data.rentalListingId) return '/rentals';
     if (notification.type === 'new_user_signup') return '/users';
+    if (notification.type === 'listing_claim_signup') {
+      if (data.listingKind === 'professional') return '/professionals';
+      if (data.listingKind === 'artisan') return '/artisans';
+      if (data.listingKind === 'vendor') return '/vendors';
+    }
     return undefined;
   }
 
@@ -601,6 +608,7 @@ export class AdminService {
   }
 
   async getBulkEmailAudienceCounts() {
+    const homeownerWhere = await realHomeownerWhere(this.prisma);
     const [allUsers, allGcs, allHomeowners] = await Promise.all([
       this.prisma.user.count(),
       this.prisma.user.count({
@@ -609,9 +617,7 @@ export class AdminService {
         },
       }),
       this.prisma.user.count({
-        where: {
-          role: 'homeowner',
-        },
+        where: homeownerWhere,
       }),
     ]);
 
@@ -722,7 +728,7 @@ export class AdminService {
       where.role = 'general_contractor';
     }
     if (dto.audience === AdminEmailAudience.ALL_HOMEOWNERS) {
-      where.role = 'homeowner';
+      Object.assign(where, await realHomeownerWhere(this.prisma));
     }
 
     const users = await this.prisma.user.findMany({

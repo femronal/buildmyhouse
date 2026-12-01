@@ -9,7 +9,7 @@ import { useAppAlert } from "../components/AppAlertProvider";
 import { useQueryClient } from "@tanstack/react-query";
 
 // Allowed roles for contractor app (MVP: GC + admin only)
-const ALLOWED_ROLES = ['general_contractor', 'admin'];
+const ALLOWED_ROLES = ['general_contractor', 'vendor', 'admin'];
 const SHOW_GOOGLE_LOGIN = false;
 
 export default function LoginScreen() {
@@ -37,7 +37,7 @@ export default function LoginScreen() {
           console.error('❌ Invalid role for contractor app:', userRole);
           showAlert(
             'Access Denied',
-            `This app is for General Contractors only.\n\nYour account role: ${userRole || 'unknown'}\n\nPlease use the homeowner app to sign in.`
+            'This app is for contractors, professionals and shops. Homeowners sign in at https://buildmyhouse.app'
           );
           return;
         }

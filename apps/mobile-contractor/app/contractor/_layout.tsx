@@ -1,6 +1,11 @@
-import { Stack } from "expo-router";
+import { Redirect, Stack } from "expo-router";
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 
 export default function ContractorLayout() {
+  const { data: currentUser } = useCurrentUser();
+  if (currentUser?.role === 'vendor') {
+    return <Redirect href={"/vendor/manage" as any} />;
+  }
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
@@ -9,6 +14,7 @@ export default function ContractorLayout() {
       <Stack.Screen name="gc-dashboard" />
       <Stack.Screen name="listings/index" />
       <Stack.Screen name="listings/[id]" />
+      <Stack.Screen name="professional-listing" />
       <Stack.Screen name="gc-plans" />
       <Stack.Screen name="gc-profile" />
       <Stack.Screen name="gc-notifications" />

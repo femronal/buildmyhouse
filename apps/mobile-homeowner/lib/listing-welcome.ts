@@ -8,7 +8,9 @@ export function ownerHomeWithListingWelcome(kind: ListingWelcomeKind) {
 }
 
 export function listingManagePath(kind: ListingWelcomeKind) {
-  return kind === 'vendor' ? '/vendors/manage' : '/professionals/manage';
+  return kind === 'vendor'
+    ? 'https://gc.buildmyhouse.app/vendor/manage'
+    : 'https://gc.buildmyhouse.app/contractor/professional-listing';
 }
 
 export function listingWelcomeHandled(kind: ListingWelcomeKind) {

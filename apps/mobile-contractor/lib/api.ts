@@ -1,7 +1,7 @@
 import { getAuthToken } from './auth';
 import { friendlyUploadError } from './upload-rules';
 
-const API_BASE_URL =
+export const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL ||
   (__DEV__ ? 'http://localhost:3001/api' : 'https://api.buildmyhouse.app/api');
 

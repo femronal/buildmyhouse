@@ -13,6 +13,7 @@ import {
 } from './dashboard-rules';
 import { addIsoDays, lagosDateLabel, lagosWeekFromIso, previousLagosWeek, type LagosWeek } from './lagos-week';
 import { MONEY_LABELS, PENDING_APPROVAL_MONEY_LABELS } from './money-labels';
+import { realHomeownerWhere } from '../users/homeowner-audience';
 
 export const PHOTO_TRACKING_MIGRATION = '20261109180000_stage_media_provenance';
 export const REPORT_TRACKING_MIGRATION = '20261111090000_weekly_report_tracking';
@@ -174,6 +175,7 @@ export class WeeklyReportService {
 
   private async collect(week: LagosWeek) {
     const span = range(week);
+    const homeownerWhere = await realHomeownerWhere(this.prisma);
     const [
       projects,
       payments,
@@ -194,6 +196,7 @@ export class WeeklyReportService {
       scamUpheld,
       scamDismissed,
       signupsHomeowner,
+      signupsListingClaim,
       signupsGc,
       signupsVendor,
       projectsCreated,
@@ -291,7 +294,8 @@ export class WeeklyReportService {
       this.prisma.scamReport.count({ where: { createdAt: span } }),
       this.prisma.scamReport.count({ where: { status: 'upheld', resolvedAt: span } }),
       this.prisma.scamReport.count({ where: { status: 'dismissed', resolvedAt: span } }),
-      this.prisma.user.count({ where: { role: 'homeowner', createdAt: span } }),
+      this.prisma.user.count({ where: { AND: [homeownerWhere, { createdAt: span }] } }),
+      this.prisma.user.count({ where: { signupSource: 'listing_claim', createdAt: span } }),
       this.prisma.user.count({ where: { role: 'general_contractor', createdAt: span } }),
       this.prisma.user.count({ where: { role: 'vendor', createdAt: span } }),
       this.prisma.project.count({ where: { createdAt: span } }),
@@ -389,6 +393,7 @@ export class WeeklyReportService {
       scamUpheld: scamUpheld || 0,
       scamDismissed: scamDismissed || 0,
       signupsHomeowner: signupsHomeowner || 0,
+      signupsListingClaim: signupsListingClaim || 0,
       signupsGc: signupsGc || 0,
       signupsVendor: signupsVendor || 0,
       projectsCreated: projectsCreated || 0,
@@ -531,6 +536,7 @@ export class WeeklyReportService {
           title: 'Growth',
           lines: [
             line('signups_homeowner', 'Homeowner signups', current.signupsHomeowner, 'count'),
+            line('signups_listing_claim', 'Listed businesses claiming (not homeowners)', current.signupsListingClaim, 'count'),
             line('signups_gc', 'GC signups', current.signupsGc, 'count'),
             line('signups_vendor', 'Vendor signups', current.signupsVendor, 'count'),
             line('projects_created', 'Projects created', current.projectsCreated, 'count'),

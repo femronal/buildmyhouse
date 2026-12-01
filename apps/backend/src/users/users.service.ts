@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
+import { BUSINESS_SIGNUP_SOURCES, businessSignalsFor, realHomeownerWhere } from './homeowner-audience';
 
 @Injectable()
 export class UsersService {
@@ -19,26 +20,30 @@ export class UsersService {
     const skip = (page - 1) * limit;
 
     const where: Record<string, unknown> = {};
-
-    if (params.role) {
-      where.role = params.role;
-    }
+    const extra: Record<string, unknown> = {};
 
     if (params.status && params.status !== 'all') {
-      if (params.status === 'active') where.verified = true;
-      else if (params.status === 'pending') where.verified = false;
-      // 'suspended' not in schema yet - no filter applied
+      if (params.status === 'active') extra.verified = true;
+      else if (params.status === 'pending') extra.verified = false;
     }
 
     if (params.search?.trim()) {
       const search = params.search.trim().toLowerCase();
-      where.OR = [
+      extra.OR = [
         { fullName: { contains: search, mode: 'insensitive' } },
         { email: { contains: search, mode: 'insensitive' } },
       ];
     }
 
-    const homeownerBaseWhere = { role: 'homeowner' as const };
+    const homeownerBaseWhere =
+      params.role === 'homeowner' || !params.role ? await realHomeownerWhere(this.prisma) : null;
+
+    if (params.role === 'homeowner' && homeownerBaseWhere) {
+      where.AND = [homeownerBaseWhere, extra];
+    } else {
+      if (params.role) where.role = params.role;
+      Object.assign(where, extra);
+    }
 
     const [users, total, activeCount, pendingCount] = await Promise.all([
       this.prisma.user.findMany({
@@ -52,6 +57,8 @@ export class UsersService {
           email: true,
           role: true,
           verified: true,
+          signupSource: true,
+          signupListingName: true,
           updatedAt: true,
           _count: {
             select: { homeownerProjects: true },
@@ -69,11 +76,11 @@ export class UsersService {
         },
       }),
       this.prisma.user.count({ where }),
-      params.role === 'homeowner' || !params.role
-        ? this.prisma.user.count({ where: { ...homeownerBaseWhere, verified: true } })
+        params.role === 'homeowner' || !params.role
+        ? this.prisma.user.count({ where: { AND: [homeownerBaseWhere, { verified: true }] } })
         : 0,
       params.role === 'homeowner' || !params.role
-        ? this.prisma.user.count({ where: { ...homeownerBaseWhere, verified: false } })
+        ? this.prisma.user.count({ where: { AND: [homeownerBaseWhere, { verified: false }] } })
         : 0,
     ]);
 
@@ -92,6 +99,8 @@ export class UsersService {
         email: u.email,
         role: u.role,
         verified: u.verified,
+        signupSource: u.signupSource,
+        signupListingName: u.signupListingName,
         projects: u._count.homeownerProjects,
         lastActive: this.formatRelativeTime(u.updatedAt),
         location,
@@ -243,5 +252,153 @@ export class UsersService {
     if (diffHours < 24) return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
     if (diffDays < 7) return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
     return date.toLocaleDateString();
+  }
+
+  async listBusinessReview() {
+    const users = await this.prisma.user.findMany({
+      where: { role: 'homeowner', businessReviewAction: null },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        createdAt: true,
+        role: true,
+        signupSource: true,
+        _count: { select: { homeownerProjects: true } },
+      },
+    });
+    const signals = await businessSignalsFor(this.prisma, users);
+    return users
+      .filter((user) => {
+        const rows = signals.get(user.id) || [];
+        return rows.length > 0 || BUSINESS_SIGNUP_SOURCES.includes(user.signupSource as (typeof BUSINESS_SIGNUP_SOURCES)[number]);
+      })
+      .map((user) => ({
+        id: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        createdAt: user.createdAt,
+        role: user.role,
+        signupSource: user.signupSource,
+        projectCount: user._count.homeownerProjects,
+        signals: signals.get(user.id) || [],
+      }));
+  }
+
+  async homeownerFollowUpList() {
+    const where = await realHomeownerWhere(this.prisma);
+    const since = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+    const users = await this.prisma.user.findMany({
+      where: { AND: [where, { createdAt: { gte: since } }] },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        createdAt: true,
+        _count: { select: { homeownerProjects: true } },
+      },
+    });
+    return users.map((user) => ({
+      id: user.id,
+      fullName: user.fullName,
+      email: user.email,
+      createdAt: user.createdAt,
+      projectCount: user._count.homeownerProjects,
+    }));
+  }
+
+  async applyBusinessReview(
+    id: string,
+    adminId: string,
+    body: { action: string; note?: string; force?: boolean },
+  ) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      include: { _count: { select: { homeownerProjects: true } } },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const signals = (await businessSignalsFor(this.prisma, [user])).get(user.id) || [];
+    const listingMatched =
+      user.signupSource === 'listing_claim' || signals.some((signal) => !signal.weak && signal.listingId);
+    const review = {
+      businessReviewNote: body.note?.trim() || null,
+      businessReviewedAt: new Date(),
+      businessReviewedByAdminId: adminId,
+    };
+    const moves = body.action === 'move_to_contractor_app' || body.action === 'move_to_vendor';
+    if (moves && user._count.homeownerProjects > 0) {
+      if (!body.force || !body.note?.trim()) {
+        throw new BadRequestException('This account has a homeowner project. Add a note and confirm to move it.');
+      }
+    }
+
+    if (body.action === 'move_to_contractor_app') {
+      await this.prisma.user.update({
+        where: { id },
+        data: {
+          role: 'general_contractor',
+          profileSetupCompleted: true,
+          signupSource: listingMatched ? 'listing_claim' : 'business_account',
+          businessReviewAction: 'moved_to_contractor',
+          ...review,
+        },
+      });
+      const existing = await this.prisma.contractor.findUnique({ where: { userId: id } });
+      if (!existing) {
+        await this.prisma.contractor.create({
+          data: {
+            userId: id,
+            name: user.fullName?.trim() || 'General Contractor',
+            specialty: 'General Contractor',
+            specialtyCategory: 'general_contractor',
+            specialtyTags: ['General Contractor'],
+            type: 'general_contractor',
+            platformKind: 'general_contractor',
+            hiringFee: 0,
+            rating: 0,
+            reviews: 0,
+            projects: 0,
+            verified: false,
+          },
+        });
+      }
+    } else if (body.action === 'move_to_vendor') {
+      await this.prisma.user.update({
+        where: { id },
+        data: {
+          role: 'vendor',
+          signupSource: listingMatched ? 'listing_claim' : 'business_account',
+          businessReviewAction: 'moved_to_vendor',
+          ...review,
+        },
+      });
+    } else if (body.action === 'mark_business_keep_role') {
+      await this.prisma.user.update({
+        where: { id },
+        data: {
+          signupSource: 'business_account',
+          businessReviewAction: 'marked_business',
+          ...review,
+        },
+      });
+    } else if (body.action === 'confirm_homeowner') {
+      await this.prisma.user.update({
+        where: { id },
+        data: {
+          businessReviewAction: 'confirmed_homeowner',
+          ...review,
+        },
+      });
+    } else {
+      throw new BadRequestException('Choose what to do with this account.');
+    }
+
+    return this.prisma.user.findUnique({
+      where: { id },
+      include: { contractorProfile: true },
+    });
   }
 }

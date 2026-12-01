@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { Link, useLocalSearchParams, useRouter } from 'expo-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { Link, useLocalSearchParams } from 'expo-router';
 import {
   SeoContentBackButton,
   SeoContentColumn,
@@ -10,22 +9,17 @@ import {
 } from '@/components/seo/SeoContentLayout';
 import { SeoHeading } from '@/components/seo/SeoHeading';
 import { LANDING_BORDER, LANDING_INK, LANDING_MUTED } from '@/lib/home-landing-content';
-import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { requireAuthToContinue } from '@/lib/require-auth-to-continue';
 import { useWebSeo } from '@/lib/seo';
 import {
-  acceptVendorClaim,
   previewVendorClaim,
   type VendorClaimPreview,
 } from '@/lib/vendor-manage';
-import { ownerHomeWithListingWelcome } from '@/lib/listing-welcome';
+import { contractorClaimUrl, goToContractorApp } from '@/lib/claim-handoff';
 
 type Step = 'loading' | 'ready' | 'claiming' | 'done' | 'error';
 
 export default function VendorClaimPage() {
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const { data: currentUser, isLoading: userLoading } = useCurrentUser();
+  const userLoading = false;
   const params = useLocalSearchParams<{ token?: string | string[] }>();
   const token = useMemo(
     () => (Array.isArray(params.token) ? params.token[0] : params.token)?.trim() || '',
@@ -71,28 +65,7 @@ export default function VendorClaimPage() {
 
   const handleClaim = async () => {
     if (!token) return;
-
-    const canContinue = await requireAuthToContinue({
-      router,
-      currentUser,
-      userLoading,
-      destinationPath: `/vendors/claim/${token}`,
-      promptTitle: 'Sign in to claim',
-      promptMessage:
-        'Sign in or create an account to link this vendor profile to your BuildMyHouse login.',
-    });
-    if (!canContinue) return;
-
-    setError(null);
-    setStep('claiming');
-    try {
-      await acceptVendorClaim(token);
-      await queryClient.invalidateQueries({ queryKey: ['currentUser'] });
-      router.replace(ownerHomeWithListingWelcome('vendor') as any);
-    } catch (e: any) {
-      setError(e?.message || 'Unable to claim this profile right now.');
-      setStep('ready');
-    }
+    await goToContractorApp(contractorClaimUrl('vendor', token));
   };
 
   return (
@@ -156,7 +129,7 @@ export default function VendorClaimPage() {
                 <ActivityIndicator color="#fff" />
               ) : (
                 <Text className="text-white" style={{ fontFamily: 'Poppins_600SemiBold' }}>
-                  {currentUser ? 'Claim this profile' : 'Sign in and claim'}
+                  Continue on the BuildMyHouse partner app
                 </Text>
               )}
             </Pressable>
@@ -173,7 +146,7 @@ export default function VendorClaimPage() {
               changes still need BuildMyHouse review.
             </Text>
             <Pressable
-              onPress={() => router.replace('/vendors/manage' as any)}
+              onPress={() => goToContractorApp('https://gc.buildmyhouse.app/vendor/manage')}
               className="rounded-full bg-black px-5 py-3 items-center"
             >
               <Text className="text-white" style={{ fontFamily: 'Poppins_600SemiBold' }}>

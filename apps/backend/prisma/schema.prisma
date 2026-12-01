@@ -210,6 +210,14 @@ enum VendorRegistryStatus {
   unknown
 }
 
+enum SignupSource {
+  organic
+  listing_claim
+  project_invite
+  admin_created
+  business_account
+}
+
 model User {
   id                           String    @id @default(uuid())
   email                        String    @unique
@@ -234,7 +242,20 @@ model User {
   /// Set when the post-claim "Invite your client" prompt has been opened or dismissed.
   inviteClientPromptSeenAt     DateTime?
   accessClaimedAt              DateTime?
-  adminDashboardAccess         Boolean   @default(false)
+  /// Where the account came from. listing_claim and business_account are never counted as homeowners.
+  signupSource                 SignupSource @default(organic)
+  /// professional | artisan | vendor. Set only when signupSource is listing_claim.
+  signupListingKind            String?
+  signupListingId              String?
+  signupListingName            String?
+  /// homeowner_web | gc_web | admin
+  signupApp                    String?
+  /// Admin review of a possible business account on the homeowner role.
+  businessReviewAction         String? // moved_to_contractor | moved_to_vendor | marked_business | confirmed_homeowner
+  businessReviewNote           String?
+  businessReviewedAt           DateTime?
+  businessReviewedByAdminId    String?
+  adminDashboardAccess         Boolean      @default(false)
   /// Bumped on suspend/revoke/session revoke so existing JWTs stop working.
   adminAccessVersion           Int       @default(0)
   forcePasswordReset           Boolean   @default(false)
@@ -369,6 +390,7 @@ model User {
   bookedPartnershipMeetings       PartnershipMeeting[]      @relation("PartnershipMeetingBooker")
   partnershipStageChanges         PartnershipStageChange[]  @relation("PartnershipStageChanger")
 
+  @@index([signupSource])
   @@map("users")
 }
 

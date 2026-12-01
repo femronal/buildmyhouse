@@ -17,7 +17,11 @@ import {
   VendorVerificationStatus,
 } from '@prisma/client';
 import { createHash, randomBytes } from 'crypto';
+import { ConfigService } from '@nestjs/config';
+import { claimUrl } from '../common/claim-urls';
+import { listingClaimData, notifyOrganicClaim } from '../common/late-claim-notice';
 import { directoryAreaValues, directoryLocationValues } from '../common/nigeria-directory-location';
+import { WebSocketService } from '../websocket/websocket.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import {
@@ -93,6 +97,8 @@ export class VendorsService {
     private readonly email: EmailService,
     @Optional() private readonly uploads?: S3UploadService,
     @Optional() private readonly categories?: VendorCategoriesService,
+    @Optional() private readonly config?: ConfigService,
+    @Optional() private readonly ws?: WebSocketService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -1110,17 +1116,17 @@ export class VendorsService {
       },
     });
 
-    const claimUrl = `https://buildmyhouse.app/vendors/claim/${rawToken}`;
+    const claimLink = claimUrl('vendor', rawToken, this.config);
     await this.email.send({
       to: email,
       subject: 'Claim your BuildMyHouse vendor profile',
       html: `<p>BuildMyHouse invited you to claim <strong>${profile.tradingName}</strong>.</p>
-<p><a href="${claimUrl}">Claim profile</a></p>
+<p><a href="${claimLink}">Claim profile</a></p>
 <p>This link expires on ${expiresAt.toISOString().slice(0, 10)}.</p>`,
-      text: `Claim your vendor profile: ${claimUrl}`,
+      text: `Claim your vendor profile: ${claimLink}`,
     });
 
-    return { expiresAt, claimUrl, email };
+    return { expiresAt, claimUrl: claimLink, email };
   }
 
   async findDuplicateCandidates(input: {
@@ -1196,6 +1202,11 @@ export class VendorsService {
     const profile = await this.requireVendor(invite.vendorProfileId);
     const alreadyClaimed =
       profile.claimStatus === VendorClaimStatus.claimed && profile.userId === userId;
+    const wasOrganic = user.signupSource === 'organic';
+    const userData = {
+      ...(user.role === 'homeowner' ? { role: 'vendor' as const } : {}),
+      ...(wasOrganic ? listingClaimData('vendor', profile.id, profile.tradingName) : {}),
+    };
 
     await this.prisma.$transaction([
       this.prisma.vendorClaimInvite.update({
@@ -1214,10 +1225,9 @@ export class VendorsService {
             profile.procurementRelationship === 'never_contacted' ? 'contacted' : undefined,
         },
       }),
-      this.prisma.user.update({
-        where: { id: userId },
-        data: { role: user.role === 'admin' ? user.role : 'vendor' },
-      }),
+      ...(Object.keys(userData).length
+        ? [this.prisma.user.update({ where: { id: userId }, data: userData })]
+        : []),
       this.prisma.vendorActivity.create({
         data: {
           vendorProfileId: invite.vendorProfileId,
@@ -1233,6 +1243,7 @@ export class VendorsService {
       }),
     ]);
 
+    await notifyOrganicClaim(this.ws, user, 'vendor', profile.id, profile.tradingName);
     return this.getManagedProfile(userId);
   }
 

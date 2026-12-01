@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Linking, Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { exchangeGoogleAuthCode, storeAuthToken } from "@/lib/auth";
 import { navigateAfterAuth } from "@/lib/post-auth-navigation";
@@ -29,6 +29,9 @@ export default function GoogleCallbackScreen() {
           throw new Error("Login failed. Please try again.");
         }
 
+        if (result.user.role === "vendor") {
+          throw new Error("Shops sign in on the partner app");
+        }
         if (result.user.role !== "homeowner") {
           throw new Error(
             `This app is for homeowners only. Your account role: ${result.user.role || "unknown"}. Sign in at https://gc.buildmyhouse.app.`,
@@ -61,6 +64,14 @@ export default function GoogleCallbackScreen() {
           >
             <Text className="text-white">Back to Login</Text>
           </TouchableOpacity>
+          {message === "Shops sign in on the partner app" ? (
+            <TouchableOpacity
+              className="bg-black rounded-xl px-5 py-3 mt-3"
+              onPress={() => Linking.openURL("https://gc.buildmyhouse.app/login")}
+            >
+              <Text className="text-white">Open the partner app</Text>
+            </TouchableOpacity>
+          ) : null}
         </>
       )}
     </View>

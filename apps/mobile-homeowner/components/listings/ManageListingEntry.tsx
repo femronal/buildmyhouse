@@ -1,36 +1,14 @@
 import { Pressable, Text } from 'react-native';
-import { useRouter } from 'expo-router';
-import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { LANDING_BORDER, LANDING_INK } from '@/lib/home-landing-content';
 import {
   listingManagePath,
-  listingWelcomeHandled,
-  ownerHomeWithListingWelcome,
   type ListingWelcomeKind,
 } from '@/lib/listing-welcome';
-import { requireAuthToContinue } from '@/lib/require-auth-to-continue';
+import { goToContractorApp } from '@/lib/claim-handoff';
 
 export default function ManageListingEntry({ kind }: { kind: ListingWelcomeKind }) {
-  const router = useRouter();
-  const { data: currentUser, isLoading: userLoading } = useCurrentUser();
-
   const open = () => {
-    const destination = listingWelcomeHandled(kind)
-      ? listingManagePath(kind)
-      : ownerHomeWithListingWelcome(kind);
-    void (async () => {
-      const canContinue = await requireAuthToContinue({
-        router,
-        currentUser,
-        userLoading,
-        destinationPath: destination,
-        promptTitle: 'Sign in to manage',
-        promptMessage:
-          'Create a free homeowner account. You will land in the BuildMyHouse app, then open your listing from there.',
-      });
-      if (!canContinue) return;
-      router.push(destination as any);
-    })();
+    void goToContractorApp(listingManagePath(kind));
   };
 
   return (

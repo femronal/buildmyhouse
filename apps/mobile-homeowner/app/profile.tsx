@@ -8,6 +8,7 @@ import { useAllProjects } from '@/hooks';
 import { clearAuthToken } from '@/lib/auth';
 import { fetchManagedProfessionalProfile } from '@/lib/professional-manage';
 import { fetchManagedVendorProfile } from '@/lib/vendor-manage';
+import { goToContractorApp } from '@/lib/claim-handoff';
 import * as ImagePicker from 'expo-image-picker';
 import { getBackendAssetUrl } from '@/lib/image';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -81,11 +82,11 @@ export default function ProfileScreen() {
     const hasProfessional = professional.status === 'fulfilled';
     const hasVendor = vendor.status === 'fulfilled';
     if (hasProfessional && !hasVendor) {
-      router.push('/professionals/manage' as any);
+      void goToContractorApp('https://gc.buildmyhouse.app/contractor/professional-listing');
       return;
     }
     if (hasVendor && !hasProfessional) {
-      router.push('/vendors/manage' as any);
+      void goToContractorApp('https://gc.buildmyhouse.app/vendor/manage');
       return;
     }
     Alert.alert(
@@ -94,8 +95,8 @@ export default function ProfileScreen() {
         ? 'This account has a professional listing and a vendor listing.'
         : 'Choose the listing you want to open.',
       [
-        { text: 'Professional', onPress: () => router.push('/professionals/manage' as any) },
-        { text: 'Vendor', onPress: () => router.push('/vendors/manage' as any) },
+        { text: 'Professional', onPress: () => { void goToContractorApp('https://gc.buildmyhouse.app/contractor/professional-listing'); } },
+        { text: 'Vendor', onPress: () => { void goToContractorApp('https://gc.buildmyhouse.app/vendor/manage'); } },
         { text: 'Cancel', style: 'cancel' },
       ],
     );
@@ -237,7 +238,7 @@ export default function ProfileScreen() {
 
         {(userRole === 'vendor' || userRole === 'admin') && (
           <TouchableOpacity
-            onPress={() => router.push('/vendors/manage' as any)}
+            onPress={() => { void goToContractorApp('https://gc.buildmyhouse.app/vendor/manage'); }}
             className="bg-black rounded-2xl p-6 mb-6 flex-row items-center"
           >
             <View className="w-12 h-12 bg-white rounded-full items-center justify-center">

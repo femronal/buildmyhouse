@@ -22,8 +22,12 @@ import {
   ArtisanVerificationStatus,
   Prisma,
 } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
+import { claimUrl } from '../common/claim-urls';
+import { listingClaimData, notifyOrganicClaim } from '../common/late-claim-notice';
 import { directoryAreaValues, directoryLocationValues } from '../common/nigeria-directory-location';
 import { EmailService } from '../email/email.service';
+import { WebSocketService } from '../websocket/websocket.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { artisanProblemWhere } from './artisan-search';
 import { ARTISAN_TRADES, seededCapabilityIds, slugKey } from './artisan-taxonomy';
@@ -73,6 +77,8 @@ export class ArtisansService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly email?: EmailService,
+    @Optional() private readonly config?: ConfigService,
+    @Optional() private readonly ws?: WebSocketService,
   ) {}
 
   async onModuleInit() {
@@ -534,9 +540,11 @@ export class ArtisansService implements OnModuleInit {
         data: {
           artisanClaimAccess: true,
           ...(promoteHomeowner ? { role: 'general_contractor', profileSetupCompleted: true } : {}),
+          ...(user.signupSource === 'organic' ? listingClaimData('artisan', listing.id, listing.displayName) : {}),
         },
       });
     });
+    await notifyOrganicClaim(this.ws, user, 'artisan', listing.id, listing.displayName);
     const updated = await this.reload(listing.id);
     return {
       listing: this.toManaged(updated),
@@ -975,7 +983,7 @@ export class ArtisansService implements OnModuleInit {
       where: { id },
       data: { recruitmentStatus: this.advanceRecruitment(listing.recruitmentStatus, ArtisanRecruitmentStatus.claim_invited) },
     });
-    const claimUrl = `https://buildmyhouse.app/artisans/claim/${raw}`;
+    const claimUrl = this.artisanClaimUrl(raw);
     const to = dto.email || listing.email;
     let emailSent = false;
     if (to && this.email) {
@@ -1018,7 +1026,7 @@ export class ArtisansService implements OnModuleInit {
       if (invite) throw new BadRequestException('A valid link was already issued, but it cannot be displayed. Regenerate the link before emailing it.');
       invite = await this.insertArtisanInvite(listing, adminId);
     }
-    const claimUrl = `https://buildmyhouse.app/artisans/claim/${invite.rawToken}`;
+    const claimUrl = this.artisanClaimUrl(invite.rawToken);
     const sent = this.email
       ? await this.email.send({
           to,
@@ -1219,9 +1227,11 @@ export class ArtisansService implements OnModuleInit {
         data: {
           artisanClaimAccess: true,
           ...(promoteHomeowner ? { role: 'general_contractor', profileSetupCompleted: true } : {}),
+          ...(user.signupSource === 'organic' ? listingClaimData('artisan', listing.id, listing.displayName) : {}),
         },
       });
     });
+    await notifyOrganicClaim(this.ws, user, 'artisan', listing.id, listing.displayName);
     return this.adminGet(listingId);
   }
 
@@ -1284,7 +1294,7 @@ export class ArtisansService implements OnModuleInit {
     }
     return {
       status: current.emailedAt ? ('emailed' as const) : ('generated' as const),
-      claimUrl: current.rawToken ? `https://buildmyhouse.app/artisans/claim/${current.rawToken}` : null,
+      claimUrl: current.rawToken ? this.artisanClaimUrl(current.rawToken) : null,
       expiresAt: current.expiresAt,
       emailedAt: current.emailedAt || null,
       claimedAt: null,
@@ -1484,6 +1494,10 @@ export class ArtisansService implements OnModuleInit {
     const nextIndex = order.indexOf(next);
     if (currentIndex === -1 || nextIndex === -1) return current;
     return nextIndex > currentIndex ? next : current;
+  }
+
+  private artisanClaimUrl(rawToken: string) {
+    return claimUrl('artisan', rawToken, this.config);
   }
 }
 

@@ -11,7 +11,7 @@ import {
 const audienceOptions: Array<{ value: AdminEmailAudience; label: string }> = [
   { value: 'all_users', label: 'All users' },
   { value: 'all_gcs', label: 'All general contractors' },
-  { value: 'all_homeowners', label: 'All homeowners' },
+  { value: 'all_homeowners', label: 'All homeowners (excludes listed businesses)' },
   { value: 'specific_users', label: 'Specific email addresses' },
 ];
 
@@ -89,7 +89,7 @@ export default function AdminEmailsPage() {
           <p className="text-2xl font-bold">{countsLoading ? '...' : counts?.allGcs ?? 0}</p>
         </div>
         <div className="bg-white rounded-xl shadow p-4">
-          <p className="text-sm text-gray-500">Homeowners</p>
+          <p className="text-sm text-gray-500">All homeowners (excludes listed businesses)</p>
           <p className="text-2xl font-bold">{countsLoading ? '...' : counts?.allHomeowners ?? 0}</p>
         </div>
       </div>

@@ -3,16 +3,46 @@ import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '@/lib/api';
 import { InviteClientSheet } from '@/components/InviteClientSheet';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { fetchManagedProfessionalProfile } from '@/lib/professional-manage';
+import { buildListingCards } from '@/lib/my-listings';
 
 export default function MyListingsScreen() {
   const router = useRouter();
-  const [rows, setRows] = useState<any[]>([]);
+  const { data: currentUser } = useCurrentUser();
+  const [cards, setCards] = useState<ReturnType<typeof buildListingCards>['cards']>([]);
   const [error, setError] = useState('');
   const [showInvite, setShowInvite] = useState(false);
 
   useEffect(() => {
-    void api.get('/artisans/my-listings').then(setRows).catch((err) => setError(err.message));
-  }, []);
+    let cancelled = false;
+    void (async () => {
+      const [artisansResult, professionalResult] = await Promise.allSettled([
+        api.get('/artisans/my-listings'),
+        fetchManagedProfessionalProfile(),
+      ]);
+      if (cancelled) return;
+      const artisanError = artisansResult.status === 'rejected' ? artisansResult.reason?.message || 'Unable to load artisan listings.' : '';
+      const professionalMessage = professionalResult.status === 'rejected'
+        ? String(professionalResult.reason?.message || 'Unable to load the professional listing.')
+        : '';
+      const professional = professionalResult.status === 'fulfilled'
+        ? professionalResult.value
+        : { error: professionalMessage };
+      const professionalIsNone = /does not manage/i.test(professionalMessage);
+      if (artisanError) setError(artisanError);
+      else if (professionalResult.status === 'rejected' && !professionalIsNone) setError(professionalMessage);
+      else setError('');
+      setCards(buildListingCards({
+        professional,
+        artisans: artisansResult.status === 'fulfilled' ? artisansResult.value : [],
+        vendor: currentUser?.hasVendorProfile === true,
+      }).cards);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.hasVendorProfile]);
 
   return (
     <View style={{ flex: 1, backgroundColor: '#fff', padding: 20 }}>
@@ -25,15 +55,15 @@ export default function MyListingsScreen() {
       </Pressable>
       <InviteClientSheet visible={showInvite} onClose={() => setShowInvite(false)} />
       {error ? <Text style={{ color: '#B91C1C' }}>{error}</Text> : null}
-      {rows.map((row) => (
-        <Pressable key={row.id} onPress={() => router.push(`/contractor/listings/${row.id}` as any)} style={{ borderWidth: 1, borderColor: '#E5E5E5', borderRadius: 16, padding: 14, marginBottom: 12 }}>
-          <Text style={{ fontFamily: 'Poppins_700Bold', fontSize: 18 }}>{row.displayName}</Text>
-          <Text style={{ fontFamily: 'Poppins_400Regular', marginTop: 4 }}>{row.trade?.label} · {row.listingStatus}</Text>
-          <Text style={{ fontFamily: 'Poppins_600SemiBold', marginTop: 6 }}>Trust score {row.trustScore}% · {row.verificationStatus}</Text>
+      {cards.map((card) => (
+        <Pressable key={card.id} onPress={() => router.push(card.href as any)} style={{ borderWidth: 1, borderColor: '#E5E5E5', borderRadius: 16, padding: 14, marginBottom: 12 }}>
+          <Text style={{ fontFamily: 'Poppins_700Bold', fontSize: 18 }}>{card.title}</Text>
+          <Text style={{ fontFamily: 'Poppins_400Regular', marginTop: 4 }}>{card.kindLabel}</Text>
+          {card.detail ? <Text style={{ fontFamily: 'Poppins_400Regular', marginTop: 4 }}>{card.detail}</Text> : null}
           <Text style={{ fontFamily: 'Poppins_600SemiBold', marginTop: 8 }}>Manage →</Text>
         </Pressable>
       ))}
-      {!error && rows.length === 0 ? <Text style={{ fontFamily: 'Poppins_400Regular' }}>No claimed listings yet.</Text> : null}
+      {!error && cards.length === 0 ? <Text style={{ fontFamily: 'Poppins_400Regular' }}>No claimed listings yet.</Text> : null}
     </View>
   );
 }

@@ -2,6 +2,7 @@ import { View, Text, TouchableOpacity, TextInput, ActivityIndicator, KeyboardAvo
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { storeAuthToken } from "@/lib/auth";
+import { claimEndpoints, parseClaimKind } from '@/lib/claim-kind';
 import { useResponsivePadding } from "@/lib/responsive-layout";
 import { api } from "@/lib/api";
 import { claimManagedAccount } from '@/lib/project-access';
@@ -9,16 +10,25 @@ import { ArrowLeft, Mail, Lock, User } from "lucide-react-native";
 import { useQueryClient } from "@tanstack/react-query";
 
 // Allowed roles for contractor app (MVP: GC + admin only)
-const ALLOWED_ROLES = ['general_contractor', 'admin'];
+const ALLOWED_ROLES = ['general_contractor', 'vendor', 'admin'];
 
 export default function EmailLoginScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{ accessToken?: string | string[]; mode?: string | string[]; claimToken?: string | string[]; slug?: string | string[] }>();
+  const params = useLocalSearchParams<{ accessToken?: string | string[]; mode?: string | string[]; claimToken?: string | string[]; claimKind?: string | string[]; slug?: string | string[]; next?: string | string[]; notice?: string | string[] }>();
   const claimToken = useMemo(() => {
     const raw = params.claimToken;
     return (Array.isArray(raw) ? raw[0] : raw)?.trim() || '';
   }, [params.claimToken]);
+  const claimKind = useMemo(() => parseClaimKind(Array.isArray(params.claimKind) ? params.claimKind[0] : params.claimKind), [params.claimKind]);
+  const nextPath = useMemo(() => {
+    const raw = Array.isArray(params.next) ? params.next[0] : params.next;
+    return raw?.startsWith('/') ? raw : '';
+  }, [params.next]);
+  const shopNotice = useMemo(() => {
+    const raw = Array.isArray(params.notice) ? params.notice[0] : params.notice;
+    return raw === 'shop-linked';
+  }, [params.notice]);
   const claimSlug = useMemo(() => {
     const raw = params.slug;
     return (Array.isArray(raw) ? raw[0] : raw)?.trim() || '';
@@ -73,6 +83,7 @@ export default function EmailLoginScreen() {
               email: email.trim().toLowerCase(),
               password,
               role: 'general_contractor',
+              ...(claimToken ? { claimToken, claimKind, signupApp: 'gc_web' } : {}),
             })
           : await api.post('/auth/login', {
               email: email.trim().toLowerCase(),
@@ -87,12 +98,23 @@ export default function EmailLoginScreen() {
         return;
       }
 
-      // ROLE VALIDATION: Only allow GCs (and admin)
       const userRole = data.user?.role;
+      if (mode === 'signin' && claimToken && userRole === 'homeowner') {
+        await api.post(claimEndpoints(claimKind, claimToken), {}, { headers: { Authorization: `Bearer ${data.token}` } });
+        const again = await api.post('/auth/login', {
+          email: email.trim().toLowerCase(),
+          password,
+        });
+        await storeAuthToken(again.token);
+        queryClient.setQueryData(['current-user'], again.user);
+        await queryClient.invalidateQueries({ queryKey: ['current-user'] });
+        router.replace((claimKind === 'vendor' ? '/vendor/manage' : '/contractor/gc-dashboard?listingIntro=1') as any);
+        return;
+      }
       if (!userRole || !ALLOWED_ROLES.includes(userRole)) {
         Alert.alert(
           'Access Denied',
-          `This app is for General Contractors only.\n\nYour account role: ${userRole || 'unknown'}\n\nPlease use the homeowner app to sign in.`,
+          'This app is for contractors, professionals and shops. Homeowners sign in at https://buildmyhouse.app',
           [{ text: 'OK' }]
         );
         return;
@@ -110,7 +132,11 @@ export default function EmailLoginScreen() {
         return;
       }
       if (claimToken) {
-        router.replace(`/claim-listing/${claimToken}` as any);
+        router.replace(`/claim-listing/${claimToken}?kind=${claimKind}` as any);
+        return;
+      }
+      if (nextPath) {
+        router.replace(nextPath as any);
         return;
       }
       router.replace('/');
@@ -276,6 +302,11 @@ export default function EmailLoginScreen() {
           )}
         </TouchableOpacity>
 
+        {shopNotice ? (
+          <Text className="text-white text-sm text-center mt-4" style={{ fontFamily: 'Poppins_400Regular' }}>
+            Your shop is linked. Sign in again to manage it.
+          </Text>
+        ) : null}
         {formError && (
           <Text 
             className="text-red-400 text-sm text-center mt-4"

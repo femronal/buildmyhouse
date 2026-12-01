@@ -1,4 +1,4 @@
-import { IsEmail, IsString, MinLength, IsOptional, IsIn } from 'class-validator';
+import { IsEmail, IsString, MinLength, IsOptional, IsIn, MaxLength } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 export class RegisterDto {
@@ -20,6 +20,19 @@ export class RegisterDto {
   @IsOptional()
   @IsString()
   phone?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  claimToken?: string;
+
+  @IsOptional()
+  @IsIn(['professional', 'artisan', 'vendor'])
+  claimKind?: 'professional' | 'artisan' | 'vendor';
+
+  @IsOptional()
+  @IsIn(['homeowner_web', 'gc_web'])
+  signupApp?: string;
 }
 
 

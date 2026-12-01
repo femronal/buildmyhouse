@@ -3,7 +3,7 @@ import { Platform, View, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { clearAuthToken, getAuthToken } from '@/lib/auth';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { needsContractorIntroOnboarding } from '@/lib/onboarding';
+import { startRouteFor } from '@/lib/role-routing';
 import GcLandingScreen from '@/components/GcLandingScreen';
 
 export default function ContractorStartScreen() {
@@ -36,11 +36,7 @@ export default function ContractorStartScreen() {
       return;
     }
 
-    if (needsContractorIntroOnboarding(currentUser)) {
-      router.replace('/contractor/onboarding');
-      return;
-    }
-    router.replace('/contractor/gc-dashboard');
+    router.replace(startRouteFor(currentUser) as any);
   }, [currentUser, hasToken, isLoading, router]);
 
   const showPublicLanding =

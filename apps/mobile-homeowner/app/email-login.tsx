@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { storeAuthToken } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { claimManagedAccount } from '@/lib/project-access';
+import { goToContractorApp } from '@/lib/claim-handoff';
 import { navigateAfterAuth, getPostAuthReturnPath } from '@/lib/post-auth-navigation';
 import { ArrowLeft, Mail, Lock, User, Eye, EyeOff, LogIn, UserPlus } from "lucide-react-native";
 import LogoText from '@/components/LogoText';
@@ -40,6 +41,7 @@ export default function EmailLoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [vendorHandoff, setVendorHandoff] = useState(false);
   const [pendingReturnPath, setPendingReturnPath] = useState<string | null>(null);
 
   useEffect(() => {
@@ -87,6 +89,11 @@ export default function EmailLoginScreen() {
 
       // ROLE VALIDATION: Only allow homeowners
       const userRole = data.user?.role;
+      if (userRole === 'vendor') {
+        setFormError('Shops sign in on the partner app');
+        setVendorHandoff(true);
+        return;
+      }
       if (!userRole || userRole !== 'homeowner') {
         alert(
           `This app is for homeowners only.\n\nYour account role: ${userRole || 'unknown'}\n\nSign in at https://gc.buildmyhouse.app`
@@ -345,6 +352,16 @@ export default function EmailLoginScreen() {
                   >
                     {formError}
                   </Text>
+                ) : null}
+                {vendorHandoff ? (
+                  <TouchableOpacity
+                    onPress={() => goToContractorApp('https://gc.buildmyhouse.app/login')}
+                    className="mt-3 rounded-xl bg-white px-4 py-3"
+                  >
+                    <Text className="text-center" style={{ fontFamily: 'Poppins_600SemiBold' }}>
+                      Open the partner app
+                    </Text>
+                  </TouchableOpacity>
                 ) : null}
 
                 {/* Divider */}

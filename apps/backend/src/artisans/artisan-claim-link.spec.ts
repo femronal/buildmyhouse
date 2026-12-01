@@ -74,7 +74,7 @@ describe('artisan claim links', () => {
     prisma.artisanClaimInvite.findMany.mockResolvedValue([existing]);
     const result = await service.ensureClaimLink('a1', 'admin');
     expect(prisma.artisanClaimInvite.create).not.toHaveBeenCalled();
-    expect(result.claimUrl).toBe(`https://buildmyhouse.app/artisans/claim/${'a'.repeat(64)}`);
+    expect(result.claimUrl).toBe(`https://gc.buildmyhouse.app/claim-listing/${'a'.repeat(64)}?kind=artisan`);
     expect(result.status).toBe('generated');
   });
 

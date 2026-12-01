@@ -1,6 +1,7 @@
 import { Modal, Pressable, Text, View } from 'react-native';
 import LogoText from '@/components/LogoText';
 import { listingManagePath, type ListingWelcomeKind } from '@/lib/listing-welcome';
+import { goToContractorApp } from '@/lib/claim-handoff';
 
 type Props = {
   visible: boolean;
@@ -35,7 +36,7 @@ export default function ListingWelcomeModal({ visible, kind, onContinue, onStay 
             {detail}
           </Text>
           <Pressable
-            onPress={() => kind && onContinue(listingManagePath(kind))}
+            onPress={() => kind && goToContractorApp(listingManagePath(kind))}
             accessibilityRole="button"
             style={{
               marginTop: 24,

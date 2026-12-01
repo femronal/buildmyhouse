@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { exchangeGoogleAuthCode, storeAuthToken } from "@/lib/auth";
 import { useQueryClient } from "@tanstack/react-query";
 
-const ALLOWED_ROLES = ["general_contractor", "admin"];
+const ALLOWED_ROLES = ["general_contractor", "vendor", "admin"];
 
 export default function GoogleCallbackScreen() {
   const router = useRouter();
@@ -34,7 +34,7 @@ export default function GoogleCallbackScreen() {
 
         if (!ALLOWED_ROLES.includes(result.user.role)) {
           throw new Error(
-            `This app is for General Contractors only. Your account role: ${result.user.role || "unknown"}.`,
+            "This app is for contractors, professionals and shops. Homeowners sign in at https://buildmyhouse.app",
           );
         }
 

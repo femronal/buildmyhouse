@@ -7,6 +7,7 @@ import { SeoHeading } from '@/components/seo/SeoHeading';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { API_BASE_URL, api } from '@/lib/api';
 import { clearAuthToken } from '@/lib/auth';
+import { contractorClaimUrl, goToContractorApp } from '@/lib/claim-handoff';
 import { useWebSeo } from '@/lib/seo';
 
 const CONTRACTOR_APP_URL = 'https://gc.buildmyhouse.app/';
@@ -49,7 +50,7 @@ export default function ArtisanClaimPage() {
   const claim = async () => {
     if (!token || userLoading) return;
     if (!currentUser) {
-      await openContractorApp(`claim-listing/${encodeURIComponent(token)}`);
+      await goToContractorApp(contractorClaimUrl('artisan', token));
       return;
     }
     setError('');

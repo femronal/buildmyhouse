@@ -42,10 +42,11 @@ describe('professional claim links', () => {
 
     expect(email.send).not.toHaveBeenCalled();
     expect(prisma.professionalClaimInvite.create).toHaveBeenCalledTimes(1);
-    expect(first.claimUrl).toContain('https://buildmyhouse.app/professionals/claim/');
+    expect(first.claimUrl).toContain('https://gc.buildmyhouse.app/claim-listing/');
+    expect(first.claimUrl).toContain('kind=professional');
     expect(second.claimUrl).toBe(first.claimUrl);
     expect(first.status).toBe('generated');
-    expect(first.claimUrl?.split('/').pop()).toHaveLength(64);
+    expect(first.claimUrl?.split('/').pop()?.split('?')[0]).toHaveLength(64);
   });
 
   it('regenerate revokes the previous token', async () => {
@@ -71,7 +72,7 @@ describe('professional claim links', () => {
         data: expect.objectContaining({ revokedAt: expect.any(Date) }),
       }),
     );
-    expect(result.claimUrl).toBe('https://buildmyhouse.app/professionals/claim/new-token-value');
+    expect(result.claimUrl).toBe('https://gc.buildmyhouse.app/claim-listing/new-token-value?kind=professional');
   });
 
   it('reports an expired token without issuing a url', async () => {

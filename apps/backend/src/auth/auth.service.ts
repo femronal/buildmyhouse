@@ -25,6 +25,9 @@ import { HOMEOWNER_WELCOME_EMAIL_TEMPLATE } from '../email/templates/homeowner-w
 import { GC_WELCOME_EMAIL_TEMPLATE } from '../email/templates/gc-welcome.template';
 import { AdminAccessGateService } from '../admin-access/admin-access-gate.service';
 import { AdminAccessPermissionsService } from '../admin-access/admin-access-permissions.service';
+import { resolveClaimSignup, ResolvedClaimSignup } from './claim-signup';
+import { claimAlertTitle } from '../common/late-claim-notice';
+import { loadBusinessEmails } from '../users/homeowner-audience';
 
 @Injectable()
 export class AuthService {
@@ -68,6 +71,12 @@ export class AuthService {
       throw new BadRequestException('Invalid role selected for registration.');
     }
 
+    const claim =
+      registerDto.claimToken && registerDto.claimKind
+        ? await resolveClaimSignup(this.prisma, registerDto.claimKind, registerDto.claimToken)
+        : null;
+    const resolvedRole = claim?.role || normalizedRole;
+
     if (normalizedRole === 'general_contractor') {
       const domain = String(email || '').split('@')[1]?.toLowerCase() || '';
       const blocked = new Set(['example.com', 'example.org', 'example.net', 'test.com', 'localhost']);
@@ -94,15 +103,20 @@ export class AuthService {
         email,
         password: hashedPassword,
         fullName,
-        role: normalizedRole,
+        role: resolvedRole,
         phone,
         verified: false,
         profileSetupCompleted: false,
+        signupSource: claim ? 'listing_claim' : 'organic',
+        signupListingKind: claim?.kind || null,
+        signupListingId: claim?.listingId || null,
+        signupListingName: claim?.listingName || null,
+        signupApp: registerDto.signupApp || null,
       },
     });
 
     // Create Contractor profile for GCs so they appear in admin Contractors and Verification pages
-    if (normalizedRole === 'general_contractor') {
+    if (resolvedRole === 'general_contractor') {
       await this.prisma.contractor.create({
         data: {
           userId: user.id,
@@ -115,13 +129,18 @@ export class AuthService {
           projects: 0,
           type: 'general_contractor',
           hiringFee: 0,
+          verified: false,
         },
       });
     }
 
-    await this.notifyAdminNewSignup(user.fullName ?? 'Unknown', user.email, user.role);
-    await this.sendHomeownerWelcomeEmail(user.email, user.fullName, normalizedRole);
-    await this.sendGeneralContractorWelcomeEmail(user.email, normalizedRole);
+    await this.notifyAdminNewSignup({ fullName: user.fullName ?? 'Unknown', email: user.email, role: user.role, claim });
+    if (!claim) {
+      await this.sendHomeownerWelcomeEmail(user);
+    }
+    if (resolvedRole === 'general_contractor') {
+      await this.sendGeneralContractorWelcomeEmail(user.email, resolvedRole);
+    }
 
     // Generate JWT token
     const token = await this.generateToken(user.id, user.email, user.role);
@@ -163,10 +182,14 @@ export class AuthService {
     });
 
     const requestedRole = dto.appRole;
+    const roleMatches =
+      !requestedRole ||
+      user?.role === requestedRole ||
+      (user?.role === 'vendor' && requestedRole === 'general_contractor');
     const canResetForApp =
       user &&
-      (user.role === 'homeowner' || user.role === 'general_contractor') &&
-      (!requestedRole || user.role === requestedRole);
+      (user.role === 'homeowner' || user.role === 'general_contractor' || user.role === 'vendor') &&
+      roleMatches;
 
     if (!canResetForApp) {
       return AuthService.PASSWORD_RESET_RESPONSE;
@@ -457,7 +480,7 @@ export class AuthService {
       throw new UnauthorizedException('User not found');
     }
 
-    const [artisanClaims, professionalClaims] = await Promise.all([
+    const [artisanClaims, professionalClaims, vendorProfiles] = await Promise.all([
       this.prisma.artisanListing.count({
         where: { linkedUserId: userId, archivedAt: null },
       }),
@@ -467,10 +490,14 @@ export class AuthService {
           OR: [{ claimedByUserId: userId }, { linkedUserId: userId }],
         },
       }),
+      this.prisma.vendorProfile.count({
+        where: { userId },
+      }),
     ]);
     const withClaim = {
       ...user,
       hasClaimedListing: artisanClaims + professionalClaims > 0,
+      hasVendorProfile: vendorProfiles > 0,
     };
 
     if (user.role === 'admin' && this.adminAccessPermissions) {
@@ -752,8 +779,8 @@ export class AuthService {
         });
       }
 
-      await this.notifyAdminNewSignup(fullName, email, roleToCreate);
-      await this.sendHomeownerWelcomeEmail(user.email, user.fullName, roleToCreate);
+      await this.notifyAdminNewSignup({ fullName, email, role: roleToCreate });
+      await this.sendHomeownerWelcomeEmail(user);
       await this.sendGeneralContractorWelcomeEmail(user.email, roleToCreate);
     } else {
       // Keep profile in sync with trusted OAuth identity values.
@@ -891,17 +918,53 @@ export class AuthService {
     }
   }
 
-  private async notifyAdminNewSignup(fullName: string, email: string, role: string) {
+  private async notifyAdminNewSignup(input: {
+    fullName: string;
+    email: string;
+    role: string;
+    claim?: ResolvedClaimSignup | null;
+  }) {
+    const { fullName, email, role, claim } = input;
+    if (claim) {
+      const account =
+        claim.kind === 'vendor' ? 'a shop account on the GC app' : 'a contractor account';
+      await this.wsService.sendNotificationToRole('admin', {
+        type: 'listing_claim_signup',
+        title: claimAlertTitle(claim.kind, claim.listingName),
+        message: `${fullName} (${email}) created ${account} from the claim link for ${claim.listingName}. Not counted as a homeowner. Claiming is not verification.`,
+        data: {
+          email,
+          fullName,
+          role,
+          signupSource: 'listing_claim',
+          listingKind: claim.kind,
+          listingId: claim.listingId,
+          listingName: claim.listingName,
+        },
+      });
+      return;
+    }
     await this.wsService.sendNotificationToRole('admin', {
       type: 'new_user_signup',
       title: 'New user signup',
       message: `${fullName} (${email}) signed up as ${role}`,
-      data: { email, fullName, role },
+      data: { email, fullName, role, signupSource: 'organic' },
     });
   }
 
-  private async sendHomeownerWelcomeEmail(email: string, fullName: string | null, role: string) {
-    if (role !== 'homeowner' || !email) {
+  private async sendHomeownerWelcomeEmail(user: {
+    id: string;
+    email: string;
+    fullName: string | null;
+    role: string;
+    signupSource?: string | null;
+  }) {
+    const { email, fullName, role } = user;
+    if (role !== 'homeowner' || !email || (user.signupSource && user.signupSource !== 'organic')) {
+      return;
+    }
+    const businessEmails = await loadBusinessEmails(this.prisma);
+    if (businessEmails.has(email.trim().toLowerCase())) {
       return;
     }
 
@@ -949,7 +1012,7 @@ export class AuthService {
 
   private getPasswordResetUrl(role: string, token: string) {
     const baseUrl =
-      role === 'general_contractor'
+      role === 'general_contractor' || role === 'vendor'
         ? this.configService.get<string>('CONTRACTOR_APP_URL') || 'https://gc.buildmyhouse.app'
         : this.configService.get<string>('HOMEOWNER_APP_URL') || 'https://buildmyhouse.app';
 

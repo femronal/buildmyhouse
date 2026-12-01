@@ -20,8 +20,12 @@ import {
   Prisma,
 } from '@prisma/client';
 import { directoryAreaValues, directoryLocationValues } from '../common/nigeria-directory-location';
+import { ConfigService } from '@nestjs/config';
+import { claimUrl } from '../common/claim-urls';
+import { listingClaimData, notifyOrganicClaim } from '../common/late-claim-notice';
 import { EmailService } from '../email/email.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { WebSocketService } from '../websocket/websocket.service';
 import { S3UploadService } from '../upload/s3-upload.service';
 import {
   DELIVERABLES,
@@ -122,6 +126,8 @@ export class ProfessionalsService implements OnModuleInit {
     private readonly prisma: PrismaService,
     @Optional() private readonly email?: EmailService,
     @Optional() private readonly uploads?: S3UploadService,
+    @Optional() private readonly config?: ConfigService,
+    @Optional() private readonly ws?: WebSocketService,
   ) {}
 
   async onModuleInit() {
@@ -1100,7 +1106,7 @@ export class ProfessionalsService implements OnModuleInit {
       data: { claimEmail: email },
     });
 
-    const claimUrl = `https://buildmyhouse.app/professionals/claim/${rawToken}`;
+    const claimUrl = this.professionalClaimUrl(rawToken);
     const safeName = listing.displayName.replace(/[&<>"]/g, (char) =>
       char === '&' ? '&amp;' : char === '<' ? '&lt;' : char === '>' ? '&gt;' : '&quot;',
     );
@@ -1145,7 +1151,7 @@ export class ProfessionalsService implements OnModuleInit {
       if (invite) throw new BadRequestException('A valid link was already issued, but it cannot be displayed. Regenerate the link before emailing it.');
       invite = await this.insertClaimInvite(listing, adminId, to);
     }
-    const claimUrl = `https://buildmyhouse.app/professionals/claim/${invite.rawToken}`;
+    const claimUrl = this.professionalClaimUrl(invite.rawToken);
     const safeName = listing.displayName.replace(/[&<>"]/g, (char) =>
       char === '&' ? '&amp;' : char === '<' ? '&lt;' : char === '>' ? '&gt;' : '&quot;',
     );
@@ -1241,6 +1247,7 @@ export class ProfessionalsService implements OnModuleInit {
       throw new ConflictException('This account already manages another professional listing');
     }
 
+    const wasOrganic = user.signupSource === 'organic';
     await this.prisma.$transaction(async (tx) => {
       await tx.professionalClaimInvite.update({
         where: { id: invite.id },
@@ -1255,8 +1262,15 @@ export class ProfessionalsService implements OnModuleInit {
           claimEmail: invite.email || user.email || null,
         },
       });
+      if (wasOrganic) {
+        await tx.user.update({
+          where: { id: user.id },
+          data: listingClaimData('professional', listing.id, listing.displayName),
+        });
+      }
       await this.grantClaimedProfessionalContractorAccess(tx, user, listing);
     });
+    await notifyOrganicClaim(this.ws, user, 'professional', listing.id, listing.displayName);
 
     return this.getManagedProfile(userId);
   }
@@ -1733,13 +1747,17 @@ export class ProfessionalsService implements OnModuleInit {
     }
     return {
       status: current.emailedAt ? ('emailed' as const) : ('generated' as const),
-      claimUrl: current.rawToken ? `https://buildmyhouse.app/professionals/claim/${current.rawToken}` : null,
+      claimUrl: current.rawToken ? this.professionalClaimUrl(current.rawToken) : null,
       expiresAt: current.expiresAt,
       emailedAt: current.emailedAt || null,
       claimedAt: null,
       claimedBy: null,
       legacy: !current.rawToken,
     };
+  }
+
+  private professionalClaimUrl(rawToken: string) {
+    return claimUrl('professional', rawToken, this.config);
   }
 
   private hashToken(raw: string) {
@@ -1768,7 +1786,7 @@ export class ProfessionalsService implements OnModuleInit {
 
   private async requireManagedListing(userId: string) {
     const listing = await this.prisma.professionalListing.findFirst({
-      where: { OR: [{ claimedByUserId: userId }, { linkedUserId: userId }] },
+      where: { archivedAt: null, OR: [{ claimedByUserId: userId }, { linkedUserId: userId }] },
       include: {
         ...PUBLIC_INCLUDE,
         documents: { orderBy: { createdAt: 'desc' as const }, take: 50 },

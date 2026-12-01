@@ -64,6 +64,7 @@ export default function RootLayout() {
                 <Stack.Screen name="access/[token]" options={{ headerShown: false }} />
                 <Stack.Screen name="claim-listing/request" options={{ headerShown: false }} />
                 <Stack.Screen name="claim-listing/[token]" options={{ headerShown: false }} />
+                <Stack.Screen name="vendor/manage" options={{ headerShown: false }} />
               </Stack>
               <StatusBar style="auto" />
               <WhatsAppFloatingChat />

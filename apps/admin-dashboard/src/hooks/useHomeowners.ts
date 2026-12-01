@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
 type Homeowner = {
@@ -11,6 +11,8 @@ type Homeowner = {
   lastActive: string;
   location: string | null;
   status: 'active' | 'pending' | 'suspended';
+  signupSource?: string | null;
+  signupListingName?: string | null;
 };
 
 type PaginatedResponse = {
@@ -45,5 +47,57 @@ export const useHomeowners = (
   return useQuery({
     queryKey: ['homeowners', page, limit, filters],
     queryFn: () => api.get<PaginatedResponse>(`/users?${queryParams}`),
+  });
+};
+
+export type BusinessSignal = {
+  reason: string;
+  kind: string;
+  listingId: string | null;
+  listingName: string | null;
+  publicUrl: string | null;
+  claimStatus: string | null;
+  weak: boolean;
+};
+
+export type BusinessReviewRow = {
+  id: string;
+  fullName: string;
+  email: string;
+  createdAt: string;
+  role: string;
+  signupSource: string;
+  projectCount: number;
+  signals: BusinessSignal[];
+};
+
+export const useBusinessReview = () => {
+  return useQuery({
+    queryKey: ['business-review'],
+    queryFn: () => api.get<BusinessReviewRow[]>('/users/business-review'),
+  });
+};
+
+export const useHomeownerFollowUpList = () => {
+  return useQuery({
+    queryKey: ['homeowner-follow-up-list'],
+    queryFn: () => api.get<Array<{ id: string; fullName: string; email: string; createdAt: string; projectCount: number }>>('/users/homeowner-follow-up-list'),
+  });
+};
+
+export const useApplyBusinessReview = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; action: string; note?: string; force?: boolean }) =>
+      api.post(`/users/${input.id}/business-review`, {
+        action: input.action,
+        note: input.note || undefined,
+        force: input.force || undefined,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['homeowners'] });
+      queryClient.invalidateQueries({ queryKey: ['business-review'] });
+      queryClient.invalidateQueries({ queryKey: ['homeowner-follow-up-list'] });
+    },
   });
 };
