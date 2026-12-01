@@ -1,6 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
+import { AdminAccessModule } from '../admin-access/admin-access.module';
 import { PERMISSIONS_KEY } from '../hr/permissions/require-permissions.decorator';
 import { UsersController } from './users.controller';
+import { UsersModule } from './users.module';
 import { UsersService } from './users.service';
 
 function serviceFor(user: any) {
@@ -78,5 +80,6 @@ describe('business review', () => {
     expect(Reflect.getMetadata(PERMISSIONS_KEY, UsersController.prototype.businessReview)).toEqual(['homeowners.view']);
     expect(Reflect.getMetadata(PERMISSIONS_KEY, UsersController.prototype.homeownerFollowUpList)).toEqual(['homeowners.view']);
     expect(Reflect.getMetadata(PERMISSIONS_KEY, UsersController.prototype.applyBusinessReview)).toEqual(['homeowners.edit']);
+    expect(Reflect.getMetadata('imports', UsersModule)).toEqual(expect.arrayContaining([AdminAccessModule]));
   });
 });
