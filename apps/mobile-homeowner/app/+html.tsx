@@ -52,6 +52,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         <meta name="twitter:description" content={DEFAULT_PAGE_DESCRIPTION} />
         <meta name="twitter:image" content={DEFAULT_OG_IMAGE} />
         <meta name="google-site-verification" content={gscVerification} />
+        <meta name="gridinsoft-key" content="0odn3rvfg0t3cobujji6a08cqmgh9fbc1cjp2fmd02cjvds8wl8q4do2rnk0x4jl" />
         <script
           dangerouslySetInnerHTML={{
             __html: `!function(f,b,e,v,n,t,s)
