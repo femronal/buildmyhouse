@@ -75,6 +75,12 @@ export class AdminAccessController {
     return this.access.grantAccess(req.user.sub, dto);
   }
 
+  @Post('accounts/:userId/resend-invite')
+  @RequirePermissions('admin_access.grant')
+  resendInvitation(@Request() req: any, @Param('userId') userId: string) {
+    return this.access.resendInvitation(req.user.sub, userId);
+  }
+
   @Patch('accounts/:userId')
   @RequirePermissions('admin_access.modify')
   updateAccess(

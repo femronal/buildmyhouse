@@ -27,6 +27,7 @@ import {
 import { CreateStageDocumentDto } from '../stages/dto/create-stage-document.dto';
 import { ProjectAccessService } from '../project-access/project-access.service';
 import { EmailService } from '../email/email.service';
+import { resolveAdminAppBaseUrl } from '../common/admin-app-url';
 import { ReferralsService } from '../referrals/referrals.service';
 import { adminReferrerUpdate } from '../referrals/admin-referrer-update';
 import { getPlanRequestStep } from '../contractors/plan-request-step';
@@ -1382,7 +1383,10 @@ export class ProjectsService {
         message: `${gcFirst} wants to start ${stageName} on "${project.name}". Send ${amountLabel} for this stage to the payment account, then email the receipt.`,
         data: { projectId, stageId, ctaLabel: 'Open project' },
       });
-      const adminProjectUrl = `${String(this.configService.get<string>('ADMIN_APP_URL') || 'https://admin.buildmyhouse.app').replace(/\/+$/, '')}/projects/${projectId}`;
+      const adminProjectUrl = `${resolveAdminAppBaseUrl(this.configService, {
+        env: this.configService.get<string>('NODE_ENV') || process.env.NODE_ENV,
+        warn: (message) => this.logger.warn(message),
+      })}/projects/${projectId}`;
       await this.wsService.sendNotificationToRole('admin', {
         type: 'stage_funding_requested',
         title: 'Stage waiting on funding',
@@ -1392,7 +1396,10 @@ export class ProjectsService {
       await this.sendStageInvoice(projectId);
     }
     if (firstHomeownerAsk) {
-      const adminProjectUrl = `${String(this.configService.get<string>('ADMIN_APP_URL') || 'https://admin.buildmyhouse.app').replace(/\/+$/, '')}/projects/${projectId}`;
+      const adminProjectUrl = `${resolveAdminAppBaseUrl(this.configService, {
+        env: this.configService.get<string>('NODE_ENV') || process.env.NODE_ENV,
+        warn: (message) => this.logger.warn(message),
+      })}/projects/${projectId}`;
       await this.wsService.sendNotificationToRole('admin', {
         type: 'stage_funding_ready',
         title: 'Homeowner is ready to fund a stage',

@@ -20,6 +20,7 @@ import { platformFor, validPostUrl } from './bmh-post-platforms';
 import { nextTier, publicLabel, TIERS } from './leaderboard';
 import { lagosDay, movement, profileItems, rankByScore, scorePartner } from './partner-score';
 import { normalizeReferralCode, randomReferralCode } from './referral-code';
+import { resolveAdminAppBaseUrl } from '../common/admin-app-url';
 
 const AFFILIATE_RULE_ID = '11111111-1111-4111-8111-111111111111';
 const REFERRER_RULE_ID = '22222222-2222-4222-8222-222222222222';
@@ -1449,7 +1450,10 @@ export class PartnerProgramService {
   }
 
   private adminWeb() {
-    return String(this.config.get<string>('ADMIN_DASHBOARD_URL') || this.config.get<string>('ADMIN_APP_URL') || 'https://admin.buildmyhouse.app').replace(/\/+$/, '');
+    return resolveAdminAppBaseUrl(this.config, {
+      env: this.config.get('NODE_ENV') || process.env.NODE_ENV,
+      warn: (message) => this.logger.warn(message),
+    });
   }
 
   private homeownerWeb() {

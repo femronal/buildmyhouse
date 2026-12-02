@@ -10,12 +10,14 @@ import {
   useAssignAccessRole,
   useExtendAccess,
   useRemovePermissionOverride,
+  useResendInvite,
   useRestoreAccess,
   useRevokeAccess,
   useRevokeAccessSessions,
   useSetPermissionOverride,
   useSuspendAccess,
 } from '@/hooks/useAdminAccess';
+import { useMyPermissions } from '@/hooks/useMyPermissions';
 import { useHrConfirm, useHrFeedback } from '@/components/people/HrDialogs';
 import { CriticalBadge, RoleBadge, StatusBadge } from './AccessBadges';
 
@@ -44,11 +46,16 @@ export default function AccessAccountDrawer({
   const revoke = useRevokeAccess();
   const restore = useRestoreAccess();
   const revokeSessions = useRevokeAccessSessions();
+  const resendInvite = useResendInvite();
   const extend = useExtendAccess();
   const setOverride = useSetPermissionOverride();
   const removeOverride = useRemovePermissionOverride();
   const { notify, feedbackModal } = useHrFeedback();
   const { askConfirm, confirmModal } = useHrConfirm();
+  const { hasPermission, isSuperAdmin } = useMyPermissions();
+  const canResendInvite =
+    data?.accessProfile?.status === 'invited' &&
+    (isSuperAdmin || hasPermission('admin_access.grant'));
   const [roleKey, setRoleKey] = useState('');
   const [overrideKey, setOverrideKey] = useState('');
   const [overrideEffect, setOverrideEffect] = useState<'grant' | 'deny'>('grant');
@@ -395,6 +402,35 @@ export default function AccessAccountDrawer({
 
               <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-gray-900">Lifecycle</h3>
+                {canResendInvite && (
+                  <button
+                    type="button"
+                    className="rounded-lg border border-blue-200 px-3 py-1.5 text-sm text-blue-700"
+                    onClick={() =>
+                      askConfirm({
+                        title: 'Resend invitation?',
+                        message:
+                          'This expires the old setup link and emails a new one. The new link is valid for 7 days.',
+                        confirmLabel: 'Resend invite',
+                        onConfirm: async () => {
+                          try {
+                            await resendInvite.mutateAsync(userId);
+                            notify(
+                              'success',
+                              'Invitation resent',
+                              'A new setup link was emailed. It is valid for 7 days.',
+                            );
+                            await refetch();
+                          } catch (err: any) {
+                            notify('error', 'Resend failed', err?.message || 'Please try again.');
+                          }
+                        },
+                      })
+                    }
+                  >
+                    Resend invite
+                  </button>
+                )}
                 {!pendingAction ? (
                   <div className="flex flex-wrap gap-2">
                     <button

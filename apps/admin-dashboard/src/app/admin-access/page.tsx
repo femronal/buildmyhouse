@@ -17,6 +17,7 @@ import {
   useAccessStats,
   useDecideAccessRequest,
   useGrantAccess,
+  useResendInvite,
   useUpsertAccessRole,
   type AccountFilters,
 } from '@/hooks/useAdminAccess';
@@ -47,6 +48,7 @@ export default function AdminAccessPage() {
   const { hasPermission, isSuperAdmin } = useMyPermissions();
   const canView = isSuperAdmin || hasPermission('admin_access.view');
   const canGrant = isSuperAdmin || hasPermission('admin_access.grant');
+  const resendInvite = useResendInvite();
 
   const initialTab = (searchParams.get('tab') as TabId) || 'accounts';
   const [tab, setTab] = useState<TabId>(
@@ -383,6 +385,33 @@ export default function AdminAccessPage() {
                                 >
                                   View access
                                 </button>
+                                {canGrant && account.accessProfile?.status === 'invited' && (
+                                  <button
+                                    type="button"
+                                    className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-50"
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      void (async () => {
+                                        try {
+                                          await resendInvite.mutateAsync(account.id);
+                                          notify(
+                                            'success',
+                                            'Invitation resent',
+                                            'A new setup link was emailed. It is valid for 7 days.',
+                                          );
+                                        } catch (err: any) {
+                                          notify(
+                                            'error',
+                                            'Resend failed',
+                                            err?.message || 'Please try again.',
+                                          );
+                                        }
+                                      })();
+                                    }}
+                                  >
+                                    Resend invite
+                                  </button>
+                                )}
                               </div>
                             )}
                           </td>

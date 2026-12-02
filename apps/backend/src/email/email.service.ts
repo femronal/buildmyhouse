@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
+import { resolveAdminAppBaseUrl } from '../common/admin-app-url';
 import {
   buildGCVerificationApprovedPlainText,
   renderGCVerificationApprovedEmail,
@@ -613,9 +614,10 @@ Reply to this email with your payment receipt. BuildMyHouse confirms the payment
   }
 
   public getAdminAppUrl(): string {
-    return this.normalizeAppUrl(
-      this.config.get<string>('ADMIN_DASHBOARD_URL') || 'https://admin.buildmyhouse.app',
-    );
+    return resolveAdminAppBaseUrl(this.config, {
+      env: this.config.get('NODE_ENV') || process.env.NODE_ENV,
+      warn: (message) => this.logger.warn(message),
+    });
   }
 
   private resolveNotificationCta(params: {

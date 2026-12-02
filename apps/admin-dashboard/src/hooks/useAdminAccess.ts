@@ -220,6 +220,15 @@ export const useGrantAccess = () => {
   });
 };
 
+export const useResendInvite = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) =>
+      api.post(`/admin/access/accounts/${userId}/resend-invite`, {}),
+    onSuccess: () => invalidateAccess(qc),
+  });
+};
+
 export const useUpdateAccess = () => {
   const qc = useQueryClient();
   return useMutation({

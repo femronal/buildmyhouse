@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomBytes } from 'crypto';
 import * as bcrypt from 'bcryptjs';
+import { adminInviteAcceptUrl } from '../common/admin-app-url';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import {
@@ -36,6 +38,8 @@ const INVITE_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 @Injectable()
 export class AdminAccessService {
+  private readonly logger = new Logger(AdminAccessService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly email: EmailService,
@@ -616,6 +620,38 @@ export class AdminAccessService {
         inviteSent,
       },
       reason: dto.accessReason,
+    });
+
+    return this.getAccount(userId);
+  }
+
+  async resendInvitation(actorUserId: string, userId: string) {
+    const profile = await this.requireProfile(userId);
+    if (profile.status !== 'invited') {
+      throw new BadRequestException('Only a pending invitation can be resent.');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, fullName: true },
+    });
+    const email = String(user?.email || '').trim();
+    if (!email) {
+      throw new BadRequestException('This account has no email address.');
+    }
+
+    await this.createAndSendInvitation({
+      accessProfileId: profile.id,
+      email,
+      actorUserId,
+      fullName: String(user?.fullName || ''),
+    });
+
+    await this.audit.log({
+      actorUserId,
+      targetUserId: userId,
+      action: 'access.invite.resend',
+      summary: `Sent a new admin invitation to ${email}`,
     });
 
     return this.getAccount(userId);
@@ -1341,20 +1377,17 @@ export class AdminAccessService {
     return createHash('sha256').update(token).digest('hex');
   }
 
-  private getAdminAppBaseUrl() {
-    return (
-      this.config.get<string>('ADMIN_DASHBOARD_URL') ||
-      this.config.get<string>('ADMIN_APP_URL') ||
-      'http://localhost:3001'
-    ).replace(/\/$/, '');
-  }
-
   private async createAndSendInvitation(params: {
     accessProfileId: string;
     email: string;
     actorUserId: string;
     fullName: string;
   }) {
+    await this.prisma.adminInvitation.updateMany({
+      where: { accessProfileId: params.accessProfileId, acceptedAt: null },
+      data: { expiresAt: new Date() },
+    });
+
     const rawToken = randomBytes(32).toString('hex');
     const tokenHash = this.hashToken(rawToken);
     const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
@@ -1369,7 +1402,10 @@ export class AdminAccessService {
       },
     });
 
-    const inviteUrl = `${this.getAdminAppBaseUrl()}/accept-invite?token=${rawToken}`;
+    const inviteUrl = adminInviteAcceptUrl(rawToken, this.config, {
+      env: this.config.get('NODE_ENV') || process.env.NODE_ENV,
+      warn: (message) => this.logger.warn(message),
+    });
     const name = params.fullName || params.email;
 
     return this.email.send({
