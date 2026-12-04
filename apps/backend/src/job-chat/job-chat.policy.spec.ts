@@ -1,0 +1,140 @@
+import {
+  agreementProblems,
+  canConvert,
+  canReassign,
+  canSeeMessage,
+  detectContact,
+  draftFromConversation,
+  interpretAiDraft,
+  normalizeAgreement,
+  priceBreakdown,
+  accountRoleFits,
+} from './job-chat.policy';
+
+const stages = [
+  { name: 'Inspection', doneWhen: 'Visit done', amount: 10000, duration: '1 visit' },
+  { name: 'Repair', doneWhen: 'Pump runs', amount: 40000, duration: '1 day' },
+];
+
+describe('job chat policy', () => {
+  it('does not treat a price or a measurement as a phone number', () => {
+    expect(detectContact('The work is ₦50,000')).toBeNull();
+    expect(detectContact('about 50000 naira')).toBeNull();
+    expect(detectContact('the pipe is 2.5m')).toBeNull();
+    expect(detectContact('model XR500')).toBeNull();
+  });
+
+  it('blocks a phone, email, WhatsApp link, or a request to take the chat elsewhere', () => {
+    expect(detectContact('call me on 08031234567')).toBe('phone');
+    expect(detectContact('write ada@example.com')).toBe('email');
+    expect(detectContact('https://wa.me/2348031234567')).toBe('link');
+    expect(detectContact('whatsapp me when you are free')).toBe('intent');
+    expect(detectContact('my email is ada at gmail dot com')).toBe('email');
+  });
+
+  it('rejects an AI price that was never said and keeps one that was', () => {
+    const invented = interpretAiDraft(
+      { title: 'Pump', scope: 'Replace the pump', stages: [{ name: 'Repair', doneWhen: 'It runs', amount: 90000, duration: '1 day' }], questions: [], inspectionChoice: 'skipped' },
+      'The pump is noisy',
+      'undecided',
+    );
+    expect(invented.agreement).toBeUndefined();
+    expect(invented.questions?.join(' ')).toMatch(/price/i);
+
+    const kept = interpretAiDraft(
+      { title: 'Pump', scope: 'Replace the pump', exclusions: 'No new tank', materialsBy: 'The artisan buys the pump', stages: [{ name: 'Repair', doneWhen: 'It runs', amount: 40000, duration: '1 day' }], questions: [], inspectionChoice: 'skipped' },
+      'Please do it for ₦40,000',
+      'undecided',
+    );
+    expect(kept.questions).toBeUndefined();
+    expect(kept.agreement?.contractorAmount).toBe(40000);
+  });
+
+  it('does not let an AI draft skip a structural inspection', () => {
+    const result = interpretAiDraft(
+      { title: 'Wall', scope: 'Fix the crack', stages: [{ name: 'Repair', doneWhen: 'Crack filled', amount: 40000, duration: '2 days' }], questions: [], inspectionChoice: 'skipped' },
+      'There is a structural crack. The price is ₦40,000',
+      'skipped',
+    );
+    expect(result.agreement).toBeUndefined();
+    expect(result.questions?.join(' ')).toMatch(/inspection/i);
+  });
+
+  it('hides the previous artisan from the replacement and later messages from the one who left', () => {
+    const homeowner = 'home';
+    const previous = { id: 'm1', senderId: 'artisan-a', type: 'text', visibility: 'all', createdAt: new Date('2026-12-01T10:00:00Z'), content: 'my private quote' };
+    const photo = { id: 'm2', senderId: homeowner, type: 'image', visibility: 'all', createdAt: new Date('2026-12-01T09:00:00Z'), content: 'photo' };
+    const later = { id: 'm3', senderId: homeowner, type: 'text', visibility: 'all', createdAt: new Date('2026-12-02T10:00:00Z'), content: 'hello' };
+    const note = { id: 'm4', senderId: 'admin', type: 'text', visibility: 'admins', createdAt: new Date('2026-12-02T11:00:00Z'), content: 'internal' };
+    const replacement = { role: 'provider' as const, userId: 'artisan-b', visibleFrom: new Date('2026-12-02T09:00:00Z'), leftAt: null };
+    expect(canSeeMessage(replacement, previous, homeowner)).toBe(false);
+    expect(canSeeMessage(replacement, photo, homeowner)).toBe(true);
+    expect(canSeeMessage(replacement, later, homeowner)).toBe(true);
+    expect(canSeeMessage(replacement, note, homeowner)).toBe(false);
+    const removed = { ...replacement, userId: 'artisan-a', visibleFrom: new Date('2026-12-01T08:00:00Z'), leftAt: new Date('2026-12-01T12:00:00Z') };
+    expect(canSeeMessage(removed, later, homeowner)).toBe(false);
+    expect(canSeeMessage({ role: 'homeowner', userId: homeowner }, previous, homeowner)).toBe(true);
+  });
+
+  it('asks instead of inventing a price', () => {
+    const missing = draftFromConversation({ title: 'Pump', homeownerText: 'The pump is noisy', inspectionChoice: 'skipped' });
+    expect(missing.questions?.join(' ')).toMatch(/price/i);
+    expect(missing.agreement).toBeUndefined();
+  });
+
+  it('builds one inspection stage from an explicit price and does not add the fee twice', () => {
+    const draft = draftFromConversation({
+      title: 'Pump',
+      homeownerText: 'Please repair it for ₦40,000',
+      inspectionChoice: 'required',
+      inspectionFee: 10000,
+    });
+    expect(draft.agreement?.stages.filter((stage) => /inspect/i.test(stage.name))).toHaveLength(1);
+    expect(draft.agreement?.stages[0].amount).toBe(10000);
+    expect(agreementProblems(draft.agreement!)).toEqual([]);
+    expect(agreementProblems({ ...draft.agreement!, stages: [...draft.agreement!.stages, draft.agreement!.stages[0]] })).toEqual(
+      expect.arrayContaining([expect.stringMatching(/one stage/i)]),
+    );
+  });
+
+  it('keeps the existing 10 percent fee and 20 percent contingency', () => {
+    const money = priceBreakdown(50000, stages);
+    expect(money.monitoringFee + money.coordinationFee).toBe(5000);
+    expect(money.contingencyFee).toBe(10000);
+    expect(money.totalPayable).toBe(65000);
+    expect(money.stages.reduce((sum, stage) => sum + (stage.depositDue || 0), 0)).toBe(65000);
+  });
+
+  it('refuses activation until the same agreement is approved, the artisan is verified, and funding is confirmed', () => {
+    expect(canConvert({ sameVersionApprovedByBoth: false, providerVerified: true, fundingConfirmed: true, projectId: null })).toBe('agreement_pending');
+    expect(canConvert({ sameVersionApprovedByBoth: true, providerVerified: false, fundingConfirmed: false, projectId: null })).toBe('verification_pending');
+    expect(canConvert({ sameVersionApprovedByBoth: true, providerVerified: true, fundingConfirmed: false, projectId: null })).toBe('funding_pending');
+    expect(canConvert({ sameVersionApprovedByBoth: true, providerVerified: true, fundingConfirmed: true, projectId: null })).toBe('ready');
+    expect(canConvert({ sameVersionApprovedByBoth: true, providerVerified: true, fundingConfirmed: true, projectId: 'p1' })).toBe('already_active');
+  });
+
+  it('stops ordinary replacement after a payment or a project exists', () => {
+    expect(canReassign({ fundingDeclaredAt: new Date(), projectId: null })).toMatch(/payment/i);
+    expect(canReassign({ fundingDeclaredAt: null, projectId: 'p1' })).toMatch(/project/i);
+    expect(canReassign({ fundingDeclaredAt: null, projectId: null })).toBeNull();
+  });
+
+  it('does not turn an existing account into a different role', () => {
+    expect(accountRoleFits('provider', 'homeowner')).toBe(false);
+    expect(accountRoleFits('homeowner', 'general_contractor')).toBe(false);
+    expect(accountRoleFits('provider', 'general_contractor')).toBe(true);
+    expect(accountRoleFits('homeowner', 'homeowner')).toBe(true);
+  });
+
+  it('accepts a manual agreement through the same checks as a generated one', () => {
+    const manual = normalizeAgreement({
+      title: 'Pump repair',
+      scope: 'Replace the coil',
+      contractorAmount: 0,
+      stages: [{ name: 'Repair', doneWhen: 'Pump runs', amount: 40000, duration: '1 day' }],
+      inspectionChoice: 'skipped',
+    });
+    expect(agreementProblems(manual)).toEqual([]);
+    expect(manual.contractorAmount).toBe(40000);
+  });
+});

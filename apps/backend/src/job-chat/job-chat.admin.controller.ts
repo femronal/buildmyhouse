@@ -1,0 +1,85 @@
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles, RolesGuard } from '../auth/rbac.guard';
+import { PermissionsGuard } from '../hr/permissions/permissions.guard';
+import { RequirePermissions } from '../hr/permissions/require-permissions.decorator';
+import { JobChatService } from './job-chat.service';
+
+@Controller('admin/job-chats')
+@UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
+@Roles('admin')
+export class JobChatAdminController {
+  constructor(private readonly jobs: JobChatService) {}
+
+  @Get()
+  @RequirePermissions('projects.view')
+  list(@Query('filter') filter?: string) {
+    return this.jobs.list(filter);
+  }
+
+  @Get('summary')
+  @RequirePermissions('projects.view')
+  summary() {
+    return this.jobs.summary();
+  }
+
+  @Post()
+  @RequirePermissions('projects.edit')
+  create(@Req() req: { user: { sub: string } }, @Body() body: any) {
+    return this.jobs.create(req.user.sub, body);
+  }
+
+  @Get(':id')
+  @RequirePermissions('projects.view')
+  detail(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
+    return this.jobs.adminDetail(id, req.user.sub);
+  }
+
+  @Post(':id/replace')
+  @RequirePermissions('projects.edit')
+  replace(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Body() body: { providerUserId: string; reason?: string }) {
+    return this.jobs.replace(req.user.sub, id, body.providerUserId, body.reason);
+  }
+
+  @Post(':id/notes')
+  @RequirePermissions('projects.edit')
+  note(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Body() body: { content: string }) {
+    return this.jobs.note(req.user.sub, id, body.content);
+  }
+
+  @Post(':id/funding/confirm')
+  @RequirePermissions('projects.edit')
+  confirm(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
+    return this.jobs.confirmFunding(req.user.sub, id);
+  }
+
+  @Post(':id/agreements/generate')
+  @RequirePermissions('projects.edit')
+  generate(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
+    return this.jobs.generateAgreement(req.user.sub, id, 'admin');
+  }
+
+  @Post('flags/:flagId/dismiss')
+  @RequirePermissions('projects.edit')
+  dismiss(@Param('flagId') flagId: string) {
+    return this.jobs.dismissFlag(flagId);
+  }
+
+  @Post(':id/close')
+  @RequirePermissions('projects.edit')
+  close(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
+    return this.jobs.close(req.user.sub, id);
+  }
+
+  @Post(':id/resend')
+  @RequirePermissions('projects.edit')
+  resend(@Param('id') id: string, @Body() body: { role: 'homeowner' | 'provider' }) {
+    return this.jobs.resend(id, body.role);
+  }
+
+  @Post('invitations/:invitationId/revoke')
+  @RequirePermissions('projects.edit')
+  revoke(@Param('invitationId') invitationId: string) {
+    return this.jobs.revoke(invitationId);
+  }
+}

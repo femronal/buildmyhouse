@@ -276,6 +276,7 @@ model User {
   projectsAccepted                 Project[]                    @relation("ProjectAcceptedBy")
   sentMessages                     Message[]                    @relation("SentMessages")
   receivedConversations            Conversation[]               @relation("Participants")
+  jobParticipants                  JobParticipant[]
   vendorMaterials                  Material[]                   @relation("VendorMaterials")
   vendorProfile                    VendorProfile?               @relation("UserVendorProfile")
   vendorProfilesCreated            VendorProfile[]              @relation("VendorProfileCreatedByAdmin")
@@ -701,13 +702,17 @@ model Payment {
 model Conversation {
   id        String   @id @default(uuid())
   projectId String?
+  /// direct keeps the existing owner-contractor chat. job is a Silo Chat.
+  kind      String   @default("direct")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations
   participants User[]    @relation("Participants")
   messages     Message[]
+  jobChat      JobChat?
 
+  @@index([kind])
   @@map("conversations")
 }
 
@@ -716,15 +721,182 @@ model Message {
   conversationId String
   senderId       String
   content        String
-  type           String   @default("text") // 'text' | 'image' | 'file'
+  type           String   @default("text") // 'text' | 'image' | 'file' | 'system' | 'card'
   read           Boolean  @default(false)
+  /// all | admins. Admin notes never leave the admin API.
+  visibility     String   @default("all")
+  payload        Json?
   createdAt      DateTime @default(now())
 
   // Relations
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender       User         @relation("SentMessages", fields: [senderId], references: [id])
 
+  @@index([conversationId, createdAt])
   @@map("messages")
+}
+
+/// A prospective job. The conversation stays with the job when the artisan changes.
+model JobChat {
+  id                    String    @id @default(uuid())
+  conversationId        String    @unique
+  reference             String    @unique
+  title                 String
+  serviceCategory       String
+  state                 String
+  city                  String
+  urgency               String    @default("soon")
+  adminNote             String?
+  status                String    @default("awaiting_participant")
+  homeownerUserId       String?
+  activeProviderUserId  String?
+  inspectionChoice      String    @default("undecided")
+  inspectionFee         Float?
+  fundingDeclaredAt     DateTime?
+  fundingConfirmedAt    DateTime?
+  fundingAmount         Float?
+  projectId             String?   @unique
+  closedAt              DateTime?
+  createdByAdminId      String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  conversation Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  participants JobParticipant[]
+  invitations  JobInvitation[]
+  accessCodes  JobAccessCode[]
+  agreements   JobAgreement[]
+  flags        ContactShareFlag[]
+  events       JobChatEvent[]
+
+  @@index([status, updatedAt])
+  @@index([homeownerUserId])
+  @@index([activeProviderUserId])
+  @@map("job_chats")
+}
+
+model JobParticipant {
+  id          String    @id @default(uuid())
+  jobChatId   String
+  userId      String
+  role        String
+  joinedAt    DateTime  @default(now())
+  leftAt      DateTime?
+  leftReason  String?
+  visibleFrom DateTime  @default(now())
+
+  jobChat JobChat @relation(fields: [jobChatId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([jobChatId, leftAt])
+  @@index([userId, leftAt])
+  @@map("job_participants")
+}
+
+model JobInvitation {
+  id          String    @id @default(uuid())
+  jobChatId   String
+  role        String
+  tokenHash   String    @unique
+  email       String?
+  name        String?
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  consumedAt  DateTime?
+  declinedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  jobChat JobChat @relation(fields: [jobChatId], references: [id], onDelete: Cascade)
+
+  @@index([jobChatId, role])
+  @@map("job_invitations")
+}
+
+model JobAccessCode {
+  id           String    @id @default(uuid())
+  jobChatId    String
+  invitationId String
+  email        String
+  codeHash     String
+  expiresAt    DateTime
+  attempts     Int       @default(0)
+  consumedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  jobChat JobChat @relation(fields: [jobChatId], references: [id], onDelete: Cascade)
+
+  @@index([invitationId, email])
+  @@map("job_access_codes")
+}
+
+model JobAgreement {
+  id                String   @id @default(uuid())
+  jobChatId         String
+  version           Int
+  status            String   @default("draft")
+  title             String
+  scope             String
+  exclusions        String?
+  materialsBy       String?
+  contractorAmount  Float
+  currency          String   @default("NGN")
+  stages            Json
+  inspectionChoice  String
+  missing           Json?
+  conflicts         Json?
+  aiGenerated       Boolean  @default(false)
+  createdById       String?
+  createdAt         DateTime @default(now())
+
+  jobChat   JobChat                @relation(fields: [jobChatId], references: [id], onDelete: Cascade)
+  approvals JobAgreementApproval[]
+
+  @@unique([jobChatId, version])
+  @@map("job_agreements")
+}
+
+model JobAgreementApproval {
+  id          String   @id @default(uuid())
+  agreementId String
+  userId      String
+  approvedAt  DateTime @default(now())
+
+  agreement JobAgreement @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+
+  @@unique([agreementId, userId])
+  @@map("job_agreement_approvals")
+}
+
+/// A blocked attempt to send a phone number, email, or other contact detail. The message was not stored.
+model ContactShareFlag {
+  id          String    @id @default(uuid())
+  jobChatId   String
+  messageId   String?
+  userId      String
+  kind        String
+  dismissedAt DateTime?
+  note        String?
+  createdAt   DateTime  @default(now())
+
+  jobChat JobChat @relation(fields: [jobChatId], references: [id], onDelete: Cascade)
+
+  @@index([jobChatId, dismissedAt])
+  @@map("contact_share_flags")
+}
+
+model JobChatEvent {
+  id        String   @id @default(uuid())
+  jobChatId String
+  type      String
+  actorId   String?
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  jobChat JobChat @relation(fields: [jobChatId], references: [id], onDelete: Cascade)
+
+  @@index([jobChatId, createdAt])
+  @@index([type, createdAt])
+  @@map("job_chat_events")
 }
 
 model Material {

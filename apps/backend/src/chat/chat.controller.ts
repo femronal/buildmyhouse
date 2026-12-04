@@ -44,8 +44,8 @@ export class ChatController {
 
   @Get('conversations/:conversationId/messages')
   @UseGuards(JwtAuthGuard)
-  async getMessages(@Param('conversationId') conversationId: string) {
-    return this.chatService.getConversationMessages(conversationId);
+  async getMessages(@Request() req: any, @Param('conversationId') conversationId: string) {
+    return this.chatService.getConversationMessages(conversationId, req.user.sub);
   }
 
   @Post('conversations/:conversationId/messages')

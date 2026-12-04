@@ -8,6 +8,7 @@ export const NAV_PERMISSION_MAP: Record<string, string> = {
   '/artisans': 'artisans.view',
   '/professionals': 'professionals.view',
   '/projects': 'projects.view',
+  '/job-chats': 'projects.view',
   '/verification': 'verification.view',
   '/disputes': 'disputes.view',
   '/listing-reviews': 'disputes.view',

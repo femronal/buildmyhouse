@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { WebSocketService } from '../websocket/websocket.service';
 
@@ -17,6 +17,7 @@ export class ChatService {
     content: string,
     type: 'text' | 'image' | 'file' = 'text',
   ) {
+    await this.assertDirectParticipant(conversationId, senderId);
     // Create message in database
     const message = await this.prisma.message.create({
       data: {
@@ -129,7 +130,7 @@ export class ChatService {
    * Mark all messages in a conversation as read for a user
    */
   async markConversationAsRead(conversationId: string, userId: string) {
-    // Verify user is a participant in the conversation
+    await this.assertDirectParticipant(conversationId, userId);
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
       include: { participants: true },
@@ -160,7 +161,8 @@ export class ChatService {
   /**
    * Get conversation messages
    */
-  async getConversationMessages(conversationId: string) {
+  async getConversationMessages(conversationId: string, userId: string) {
+    await this.assertDirectParticipant(conversationId, userId);
     return this.prisma.message.findMany({
       where: { conversationId },
       include: {
@@ -231,12 +233,15 @@ export class ChatService {
     });
 
     if (!conversation) {
-      throw new Error('Conversation not found');
+      throw new NotFoundException('Conversation not found');
+    }
+    if ((conversation as { kind?: string }).kind === 'job') {
+      throw new ForbiddenException('A job chat is closed by an admin. It is not deleted.');
     }
 
     const isParticipant = conversation.participants.some(p => p.id === userId);
     if (!isParticipant) {
-      throw new Error('You do not have permission to delete this conversation');
+      throw new ForbiddenException('You do not have permission to delete this conversation');
     }
 
     // Delete all messages first (due to foreign key constraints)
@@ -258,6 +263,7 @@ export class ChatService {
   async getUserConversations(userId: string) {
     const conversations = await this.prisma.conversation.findMany({
       where: {
+        kind: 'direct',
         participants: {
           some: {
             id: userId,
@@ -305,10 +311,25 @@ export class ChatService {
     return conversationsWithUnread;
   }
 
+  private async assertDirectParticipant(conversationId: string, userId: string) {
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      include: { participants: { select: { id: true } } },
+    });
+    if (!conversation) throw new NotFoundException('Conversation not found');
+    if (conversation.kind === 'job') {
+      throw new ForbiddenException('Open this job chat from its own link.');
+    }
+    if (!conversation.participants.some((participant) => participant.id === userId)) {
+      throw new ForbiddenException('You do not have access to this conversation.');
+    }
+  }
+
   /**
    * Get unread message count for a specific conversation
    */
   async getConversationUnreadCount(conversationId: string, userId: string) {
+    await this.assertDirectParticipant(conversationId, userId);
     return this.prisma.message.count({
       where: {
         conversationId,

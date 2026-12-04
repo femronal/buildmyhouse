@@ -215,6 +215,9 @@ export default function RootLayout() {
           <Stack.Screen name="notifications" options={{ headerShown: false }} />
           <Stack.Screen name="chat" options={{ headerShown: false }} />
           <Stack.Screen name="access/[token]" options={{ headerShown: false }} />
+          <Stack.Screen name="j/[token]" options={{ headerShown: false }} />
+          <Stack.Screen name="job-chats" options={{ headerShown: false }} />
+          <Stack.Screen name="job-chats/[id]" options={{ headerShown: false }} />
           </Stack>
           <StatusBar style="auto" />
           <AuthContinueModal />

@@ -1,0 +1,298 @@
+import { feesOnContractorAmount, stageDepositAmounts } from '../contractors/quote-scope';
+
+export const HOMEOWNER_PAY_LINE =
+  'Your contractor\'s pay for each stage is released only after you approve it.';
+export const PROVIDER_PAY_LINE =
+  'You get paid for each stage after the client approves it, so you don\'t chase anyone.';
+export const MONITORING_LINE =
+  'BuildMyHouse can read this chat to help if anything goes wrong.';
+export const REPLACEMENT_LINE =
+  'Your previous artisan is unavailable. We\'re connecting you with another suitable artisan. You can check back shortly.';
+
+export type JobStageDraft = {
+  name: string;
+  doneWhen: string;
+  amount: number;
+  duration: string;
+};
+
+export type Viewer = {
+  role: 'homeowner' | 'provider' | 'admin';
+  userId: string;
+  participantId?: string;
+  visibleFrom?: Date;
+  leftAt?: Date | null;
+};
+
+export type VisibleMessage = {
+  id: string;
+  senderId: string;
+  type: string;
+  visibility: string;
+  createdAt: Date;
+  content: string;
+};
+
+export type ContactKind = 'phone' | 'email' | 'link' | 'intent';
+
+const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
+const OBFUSCATED_EMAIL = /\b[a-z0-9._%+-]+\s+at\s+[a-z0-9.-]+\s+dot\s+[a-z]{2,}\b/i;
+const CONTACT_LINK = /\b(?:https?:\/\/)?(?:wa\.me|api\.whatsapp\.com|whatsapp\.com|t\.me|telegram\.me|instagram\.com|ig\.me)\b/i;
+const CONTACT_INTENT = /\b(?:whatsapp|what'?s\s*app|telegram|signal|snapchat|instagram|call me|text me|dm me|ping me|reach me|holla me|message me|my number|your number|phone number|drop your|send (?:me )?your (?:number|contact|whatsapp)|add me on|contact me)\b/i;
+const PHONE_CANDIDATE = /(?:\+\d[\d\s().-]{7,}\d|\b0[7-9][\d\s().-]{8,}\d\b|\b234[7-9]\d{8,9}\b)/g;
+
+export function detectContact(text: string): ContactKind | null {
+  const value = String(text || '');
+  if (EMAIL.test(value) || OBFUSCATED_EMAIL.test(value)) return 'email';
+  if (CONTACT_LINK.test(value)) return 'link';
+  const matches = value.match(PHONE_CANDIDATE) || [];
+  for (const match of matches) {
+    if (isMoneyOrMeasure(value, match)) continue;
+    const digits = match.replace(/\D/g, '');
+    if (isNigerianPhone(digits) || (match.trim().startsWith('+') && digits.length >= 8 && digits.length <= 15)) {
+      return 'phone';
+    }
+  }
+  if (CONTACT_INTENT.test(value)) return 'intent';
+  return null;
+}
+
+export const CONTACT_BLOCKED_LINE =
+  'Phone numbers, emails, and other ways to contact each other cannot be sent in a job chat. Edit the message and take them out.';
+
+function isMoneyOrMeasure(source: string, match: string): boolean {
+  const at = source.toLowerCase().indexOf(match.toLowerCase());
+  const before = source.slice(Math.max(0, at - 8), at).toLowerCase();
+  const after = source.slice(at + match.length, at + match.length + 5).toLowerCase();
+  if (/₦\s*$/.test(before) || /(?:^|\s)(?:ngn|naira)\s*$/.test(before)) return true;
+  if (match.includes(',')) return true;
+  if (/^\s*(?:mm|cm|km|kg|sqm|m)\b/.test(after)) return true;
+  return false;
+}
+
+function isNigerianPhone(digits: string): boolean {
+  if (/^0[7-9]\d{9}$/.test(digits)) return true;
+  if (/^234[7-9]\d{9}$/.test(digits)) return true;
+  return false;
+}
+
+export function canSeeMessage(viewer: Viewer, message: VisibleMessage, homeownerUserId: string | null): boolean {
+  if (message.visibility === 'admins') return viewer.role === 'admin';
+  if (viewer.role === 'admin' || viewer.role === 'homeowner') return true;
+  if (viewer.leftAt && message.createdAt > viewer.leftAt) return false;
+  const from = viewer.visibleFrom || new Date(0);
+  if (message.createdAt < from) {
+    if (message.type === 'card') return true;
+    return message.senderId === homeownerUserId && (message.type === 'image' || message.type === 'file');
+  }
+  return true;
+}
+
+export type AgreementInput = {
+  title: string;
+  scope: string;
+  exclusions?: string;
+  materialsBy?: string;
+  contractorAmount: number;
+  stages: JobStageDraft[];
+  inspectionChoice: 'required' | 'skipped' | 'undecided';
+  inspectionFee?: number | null;
+};
+
+export function normalizeAgreement(input: AgreementInput): AgreementInput {
+  const stages = (input.stages || []).map((stage) => ({
+    name: clean(stage.name, 'Stage'),
+    doneWhen: clean(stage.doneWhen, 'The agreed work for this stage is done.'),
+    amount: roundMoney(stage.amount),
+    duration: clean(stage.duration, 'As agreed'),
+  }));
+  const amount = roundMoney(stages.reduce((sum, stage) => sum + stage.amount, 0));
+  return {
+    title: clean(input.title, 'Job'),
+    scope: clean(input.scope, ''),
+    exclusions: input.exclusions ? clean(input.exclusions, '') : undefined,
+    materialsBy: input.materialsBy,
+    contractorAmount: amount,
+    stages,
+    inspectionChoice: input.inspectionChoice,
+    inspectionFee: input.inspectionFee == null ? null : roundMoney(input.inspectionFee),
+  };
+}
+
+export function agreementProblems(input: AgreementInput): string[] {
+  const problems: string[] = [];
+  if (!input.scope.trim()) problems.push('The scope of work is missing.');
+  if (!input.stages.length) problems.push('Add at least one stage.');
+  if (input.stages.some((stage) => !(stage.amount > 0))) problems.push('Every stage needs a price.');
+  if (input.inspectionChoice === 'required') {
+    const inspectionStages = input.stages.filter((stage) => /inspect/i.test(stage.name));
+    if (inspectionStages.length !== 1) problems.push('A required inspection is one stage, not a second charge.');
+    if (input.inspectionFee && input.inspectionFee > 0 && inspectionStages[0] && inspectionStages[0].amount !== input.inspectionFee) {
+      problems.push('The inspection stage must use the inspection fee once.');
+    }
+  }
+  return problems;
+}
+
+export function priceBreakdown(contractorAmount: number, stages: JobStageDraft[]) {
+  const fees = feesOnContractorAmount(contractorAmount);
+  const deposits = stageDepositAmounts(stages.map((stage) => stage.amount), fees.contractorAmount, fees.totalPayable);
+  return {
+    ...fees,
+    contingencyRate: 0.2,
+    feeRate: 0.1,
+    homeownerLine: HOMEOWNER_PAY_LINE,
+    stages: stages.map((stage, index) => ({ ...stage, depositDue: deposits[index] })),
+    firstStageDue: deposits[0] ?? fees.totalPayable,
+  };
+}
+
+export function providerMoneyView(contractorAmount: number, stages: JobStageDraft[]) {
+  return {
+    contractorAmount,
+    stages: stages.map((stage) => ({ name: stage.name, amount: stage.amount, doneWhen: stage.doneWhen, duration: stage.duration })),
+    line: PROVIDER_PAY_LINE,
+  };
+}
+
+const NAIRA = /(?:₦|ngn|naira)\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i;
+
+export function draftFromConversation(input: {
+  title: string;
+  homeownerText: string;
+  inspectionChoice: 'required' | 'skipped' | 'undecided';
+  inspectionFee?: number | null;
+}): { agreement?: AgreementInput; questions?: string[] } {
+  const found = input.homeownerText.match(NAIRA);
+  const questions: string[] = [];
+  if (!found) questions.push('What price, in naira, did you both agree?');
+  if (input.inspectionChoice === 'undecided') questions.push('Does this job need a separate inspection visit first?');
+  if (!input.homeownerText.trim()) questions.push('What work should be done?');
+  if (questions.length) return { questions: questions.slice(0, 3) };
+
+  const workAmount = roundMoney(found![1].replace(/,/g, ''));
+  const stages: JobStageDraft[] = [];
+  if (input.inspectionChoice === 'required') {
+    const fee = roundMoney(input.inspectionFee || 0);
+    if (!(fee > 0)) return { questions: ['What is the inspection fee in naira?'] };
+    stages.push({ name: 'Inspection', doneWhen: 'The visit is done and the findings are written down.', amount: fee, duration: '1 visit' });
+  }
+  stages.push({
+    name: input.inspectionChoice === 'required' ? 'The agreed work' : 'Stage 1',
+    doneWhen: 'The agreed work is finished.',
+    amount: workAmount,
+    duration: 'As agreed',
+  });
+  return {
+    agreement: normalizeAgreement({
+      title: input.title,
+      scope: input.homeownerText.trim().slice(0, 2000),
+      contractorAmount: 0,
+      stages,
+      inspectionChoice: input.inspectionChoice,
+      inspectionFee: input.inspectionFee,
+    }),
+  };
+}
+
+const MANDATORY_INSPECTION = /\b(?:gas leak|load-bearing|structural|rewir\w*|foundation|roof structure)\b/i;
+
+export function interpretAiDraft(
+  raw: unknown,
+  source: string,
+  currentChoice: 'required' | 'skipped' | 'undecided',
+): { agreement?: AgreementInput; questions?: string[] } {
+  const body = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const asked = Array.isArray(body.questions)
+    ? body.questions.map((item) => String(item || '').trim()).filter(Boolean).slice(0, 3)
+    : [];
+  if (asked.length) return { questions: asked };
+
+  const stages = Array.isArray(body.stages)
+    ? body.stages.map((stage) => {
+        const row = stage && typeof stage === 'object' ? (stage as Record<string, unknown>) : {};
+        return {
+          name: String(row.name || ''),
+          doneWhen: String(row.doneWhen || ''),
+          amount: Number(row.amount),
+          duration: String(row.duration || ''),
+        };
+      })
+    : [];
+  const invented = stages.filter((stage) => !(stage.amount > 0) || !pricesAreInSource(stage.amount, source));
+  if (!stages.length || invented.length) {
+    return { questions: ['What price, in naira, did you both agree?'] };
+  }
+
+  let inspectionChoice: AgreementInput['inspectionChoice'] =
+    body.inspectionChoice === 'required' || body.inspectionChoice === 'skipped' || body.inspectionChoice === 'undecided'
+      ? body.inspectionChoice
+      : currentChoice;
+  if (MANDATORY_INSPECTION.test(source)) inspectionChoice = 'required';
+
+  const agreement = normalizeAgreement({
+    title: String(body.title || ''),
+    scope: String(body.scope || ''),
+    exclusions: body.exclusions ? String(body.exclusions) : undefined,
+    materialsBy: body.materialsBy ? String(body.materialsBy) : undefined,
+    contractorAmount: 0,
+    stages,
+    inspectionChoice,
+    inspectionFee: body.inspectionFee == null || body.inspectionFee === '' ? null : Number(body.inspectionFee),
+  });
+  const problems = agreementProblems(agreement);
+  if (problems.length) return { questions: problems.slice(0, 3) };
+  return { agreement };
+}
+
+export function pricesAreInSource(amount: number, source: string): boolean {
+  const digits = String(Math.round(amount));
+  const withCommas = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return source.includes(digits) || source.includes(withCommas);
+}
+
+export function replacementBrief(input: { title: string; city: string; state: string; urgency: string; homeownerText: string }): string {
+  const reported = input.homeownerText.trim().slice(0, 1200);
+  return [
+    input.title,
+    `${input.city}, ${input.state}`,
+    `Urgency: ${input.urgency}`,
+    reported ? `The homeowner reported: ${reported}` : 'The homeowner has not written a description yet.',
+    'This is what the homeowner reported. It is not a confirmed diagnosis.',
+  ].join('\n');
+}
+
+export function canConvert(input: {
+  sameVersionApprovedByBoth: boolean;
+  providerVerified: boolean;
+  fundingConfirmed: boolean;
+  projectId: string | null;
+}): 'already_active' | 'verification_pending' | 'funding_pending' | 'agreement_pending' | 'ready' {
+  if (input.projectId) return 'already_active';
+  if (!input.sameVersionApprovedByBoth) return 'agreement_pending';
+  if (!input.providerVerified) return 'verification_pending';
+  if (!input.fundingConfirmed) return 'funding_pending';
+  return 'ready';
+}
+
+export function canReassign(input: { fundingDeclaredAt: Date | null; projectId: string | null }): string | null {
+  if (input.projectId) return 'This job already has a project. Ordinary replacement has stopped.';
+  if (input.fundingDeclaredAt) return 'A payment was already declared. Resolve that payment before replacing the artisan.';
+  return null;
+}
+
+export function accountRoleFits(invitationRole: 'homeowner' | 'provider', userRole: string): boolean {
+  if (invitationRole === 'homeowner') return userRole === 'homeowner' || userRole === 'admin';
+  return userRole === 'general_contractor' || userRole === 'subcontractor' || userRole === 'admin';
+}
+
+function clean(value: unknown, fallback: string): string {
+  const text = String(value || '').replace(/\s+/g, ' ').trim();
+  return text || fallback;
+}
+
+function roundMoney(value: unknown): number {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount < 0) return 0;
+  return Math.round(amount * 100) / 100;
+}

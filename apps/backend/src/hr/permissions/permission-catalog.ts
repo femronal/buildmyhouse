@@ -427,6 +427,7 @@ export const NAV_PERMISSION_MAP: Record<string, string> = {
   '/growth/partnerships': 'partnerships.view',
   '/professionals': 'professionals.view',
   '/projects': 'projects.view',
+  '/job-chats': 'projects.view',
   '/verification': 'verification.view',
   '/disputes': 'disputes.view',
   '/opportunities': 'opportunities.view',
