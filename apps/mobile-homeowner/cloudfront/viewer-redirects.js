@@ -160,6 +160,34 @@ function handler(event) {
     }
   }
 
+  // Job chat invites: /j/<token> → j/[token].html. The token is not known at build time.
+  var jobInvitePrefix = '/j/';
+  if (uri.indexOf(jobInvitePrefix) === 0) {
+    var jobInviteToken = uri.slice(jobInvitePrefix.length);
+    if (
+      jobInviteToken &&
+      jobInviteToken.indexOf('/') === -1 &&
+      jobInviteToken !== '[token]'
+    ) {
+      request.uri = jobInvitePrefix + '[token].html';
+      return request;
+    }
+  }
+
+  // Signed-in job chat: /job-chats/<id> → job-chats/[id].html
+  var jobChatPrefix = '/job-chats/';
+  if (uri.indexOf(jobChatPrefix) === 0) {
+    var jobChatId = uri.slice(jobChatPrefix.length);
+    if (
+      jobChatId &&
+      jobChatId.indexOf('/') === -1 &&
+      jobChatId !== '[id]'
+    ) {
+      request.uri = jobChatPrefix + '[id].html';
+      return request;
+    }
+  }
+
   // Vendor claim invites: /vendors/claim/<token> → claim/[token].html
   var vendorClaimPrefix = '/vendors/claim/';
   if (uri.indexOf(vendorClaimPrefix) === 0) {
