@@ -281,6 +281,21 @@ export function canReassign(input: { fundingDeclaredAt: Date | null; projectId: 
   return null;
 }
 
+export function splitContact(value: string): { email?: string; phone?: string } {
+  const text = String(value || '').trim();
+  if (!text) return {};
+  if (text.includes('@')) return { email: text.toLowerCase() };
+  const digits = text.replace(/\D/g, '');
+  if (digits.length >= 10) return { phone: digits };
+  return {};
+}
+
+export function splitArea(value: string): { city: string; state: string } {
+  const parts = String(value || '').split(',').map((part) => part.trim()).filter(Boolean);
+  if (parts.length >= 2) return { city: parts[0], state: parts.slice(1).join(', ') };
+  return { city: parts[0] || '', state: '' };
+}
+
 export function accountRoleFits(invitationRole: 'homeowner' | 'provider', userRole: string): boolean {
   if (invitationRole === 'homeowner') return userRole === 'homeowner' || userRole === 'admin';
   return userRole === 'general_contractor' || userRole === 'subcontractor' || userRole === 'admin';

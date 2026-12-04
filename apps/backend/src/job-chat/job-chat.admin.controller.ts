@@ -23,6 +23,12 @@ export class JobChatAdminController {
     return this.jobs.summary();
   }
 
+  @Get('artisans')
+  @RequirePermissions('projects.view')
+  artisans(@Query('q') q?: string) {
+    return this.jobs.searchArtisans(q || '');
+  }
+
   @Post()
   @RequirePermissions('projects.edit')
   create(@Req() req: { user: { sub: string } }, @Body() body: any) {
@@ -37,8 +43,8 @@ export class JobChatAdminController {
 
   @Post(':id/replace')
   @RequirePermissions('projects.edit')
-  replace(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Body() body: { providerUserId: string; reason?: string }) {
-    return this.jobs.replace(req.user.sub, id, body.providerUserId, body.reason);
+  replace(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Body() body: { providerUserId?: string; providerName?: string; providerEmail?: string; providerPhone?: string; reason?: string }) {
+    return this.jobs.replace(req.user.sub, id, body);
   }
 
   @Post(':id/notes')

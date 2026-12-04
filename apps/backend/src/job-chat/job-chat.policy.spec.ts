@@ -5,6 +5,8 @@ import {
   canSeeMessage,
   detectContact,
   draftFromConversation,
+  splitArea,
+  splitContact,
   interpretAiDraft,
   normalizeAgreement,
   priceBreakdown,
@@ -17,6 +19,13 @@ const stages = [
 ];
 
 describe('job chat policy', () => {
+  it('reads a phone or an email, and splits an area into city and state', () => {
+    expect(splitContact('0803 000 0000')).toEqual({ phone: '08030000000' });
+    expect(splitContact('Tolu@gmail.com')).toEqual({ email: 'tolu@gmail.com' });
+    expect(splitContact('2363883')).toEqual({});
+    expect(splitArea('Igando, Lagos')).toEqual({ city: 'Igando', state: 'Lagos' });
+  });
+
   it('does not treat a price or a measurement as a phone number', () => {
     expect(detectContact('The work is ₦50,000')).toBeNull();
     expect(detectContact('about 50000 naira')).toBeNull();

@@ -109,6 +109,7 @@ export default function JobChatLinkScreen() {
   if (needsAccept) {
     return (
       <View style={styles.page}>
+        <Text style={styles.brand}>BUILDMYHOUSE</Text>
         <Text style={styles.eyebrow}>A paid job near you</Text>
         <Text style={styles.title}>{preview.title}</Text>
         <Text style={styles.body}>{preview.serviceCategory} · {preview.city}, {preview.state}</Text>
@@ -127,7 +128,7 @@ export default function JobChatLinkScreen() {
             setBusy(false);
           }
         }}>
-          <Text style={styles.primaryText}>{busy ? 'Opening...' : `I'm free. Chat about ${preview.title}`}</Text>
+          <Text style={styles.primaryText}>{busy ? 'Opening...' : "I'm free. Chat about this job"}</Text>
         </Pressable>
         <Pressable style={styles.quiet} onPress={decline} disabled={busy}>
           <Text style={styles.quietText}>Not this time</Text>
@@ -138,24 +139,33 @@ export default function JobChatLinkScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ gap: 12 }}>
-        <Text style={styles.eyebrow}>{preview.role === 'provider' ? 'A paid job near you' : 'Job chat'}</Text>
-        <Text style={styles.title}>{preview.title}</Text>
-        <Text style={styles.body}>{preview.serviceCategory} · {preview.city}, {preview.state}</Text>
-        <Text style={styles.body}>{preview.verified ? 'ID and papers checked by BuildMyHouse' : 'Not verified yet. We check before any paid work starts.'}</Text>
+      <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 32 }}>
+        <Text style={styles.brand}>BUILDMYHOUSE</Text>
+        <Text style={styles.title}>{preview.role === 'provider' ? preview.title : `Your ${preview.serviceCategory.toLowerCase()} is ready to chat`}</Text>
+        <Text style={styles.body}>{preview.role === 'provider' ? `${preview.city}${preview.state ? `, ${preview.state}` : ''}` : 'Talk about the job first. You only pay when you agree on a price.'}</Text>
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>{preview.role === 'provider' ? 'THE JOB' : 'YOUR JOB'}</Text>
+          <Text style={styles.cardTitle}>{preview.title}</Text>
+          <Text style={styles.muted}>{preview.city}{preview.state ? `, ${preview.state}` : ''}</Text>
+          <Text style={styles.muted}>{preview.verified ? 'ID and papers checked by BuildMyHouse' : 'Not verified yet'}</Text>
+        </View>
         <Text style={styles.pay}>{preview.line}</Text>
         <Text style={styles.note}>BuildMyHouse can read this chat to help if anything goes wrong.</Text>
-        <TextInput value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor="#737373" style={styles.input} />
-        <TextInput value={email} onChangeText={setEmail} placeholder="Email" autoCapitalize="none" keyboardType="email-address" placeholderTextColor="#737373" style={styles.input} />
-        {sent ? (
+        {!sent ? (
           <>
-            <Text style={styles.body}>Enter the 6-digit code we sent to {maskedEmail}. It works for 10 minutes.</Text>
+            <TextInput value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor="#737373" style={styles.input} />
+            <TextInput value={email} onChangeText={setEmail} placeholder="Email" autoCapitalize="none" keyboardType="email-address" placeholderTextColor="#737373" style={styles.input} />
+          </>
+        ) : (
+          <>
+            <Text style={styles.section}>Confirm it's you</Text>
+            <Text style={styles.body}>Enter the 6-digit code we sent to {maskedEmail}. The code works for 10 minutes. That's all we need to start. No password, no form.</Text>
             <TextInput value={code} onChangeText={setCode} placeholder="6 digit code" keyboardType="number-pad" autoComplete="one-time-code" placeholderTextColor="#737373" style={styles.input} />
           </>
-        ) : null}
+        )}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Pressable style={styles.primary} onPress={continueWithCode} disabled={busy}>
-          <Text style={styles.primaryText}>{sent ? 'Open job chat' : 'Email me a code'}</Text>
+          <Text style={styles.primaryText}>{sent ? 'Continue' : 'Open job chat'}</Text>
         </Pressable>
         {sent ? (
           <Pressable onPress={() => { setSent(false); setCode(''); }}>
@@ -171,16 +181,22 @@ export default function JobChatLinkScreen() {
 }
 
 const styles = {
-  page: { flex: 1, backgroundColor: '#fff', padding: 24, gap: 12 },
+  page: { flex: 1, backgroundColor: '#fff', padding: 24 },
+  brand: { fontSize: 12, fontWeight: '800' as const, letterSpacing: 1, color: '#111' },
   eyebrow: { color: '#16A34A', fontWeight: '700' as const },
-  title: { fontSize: 28, fontWeight: '700' as const, color: '#111' },
-  body: { fontSize: 16, lineHeight: 22, color: '#111' },
+  title: { fontSize: 32, fontWeight: '700' as const, color: '#111', letterSpacing: -0.5 },
+  section: { fontSize: 22, fontWeight: '700' as const, color: '#111' },
+  body: { fontSize: 16, lineHeight: 22, color: '#525252' },
   pay: { fontSize: 16, lineHeight: 22, color: '#111' },
   note: { color: '#737373', lineHeight: 20 },
+  card: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 16, padding: 16, gap: 4 },
+  cardLabel: { fontSize: 12, fontWeight: '700' as const, letterSpacing: 0.6, color: '#737373' },
+  cardTitle: { fontSize: 18, fontWeight: '700' as const, color: '#111' },
+  muted: { color: '#525252' },
   error: { color: '#DC2626' },
   link: { color: '#16A34A', fontWeight: '600' as const, paddingVertical: 8 },
-  primary: { backgroundColor: '#22C55E', borderRadius: 12, minHeight: 48, alignItems: 'center' as const, justifyContent: 'center' as const, paddingHorizontal: 16 },
-  primaryText: { color: '#111', fontWeight: '700' as const, textAlign: 'center' as const },
+  primary: { backgroundColor: '#111', borderRadius: 999, minHeight: 52, alignItems: 'center' as const, justifyContent: 'center' as const, paddingHorizontal: 16 },
+  primaryText: { color: '#fff', fontWeight: '700' as const, textAlign: 'center' as const },
   quiet: { minHeight: 44, alignItems: 'center' as const, justifyContent: 'center' as const },
   quietText: { textAlign: 'center' as const, color: '#111', paddingVertical: 8 },
   input: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, paddingHorizontal: 12, minHeight: 48 },

@@ -74,7 +74,15 @@ export default function JobChatDetailPage() {
               event.preventDefault();
               setError('');
               try {
-                const result = await api.post<{ providerLink: string }>(`/admin/job-chats/${detail.id}/replace`, { providerUserId });
+                const value = providerUserId.trim();
+                const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+                const result = await api.post<{ providerLink: string }>(`/admin/job-chats/${detail.id}/replace`, uuid
+                  ? { providerUserId: value }
+                  : value.includes('@')
+                    ? { providerEmail: value }
+                    : value.replace(/\D/g, '').length >= 10
+                      ? { providerPhone: value }
+                      : { providerName: value });
                 setLink(result.providerLink);
                 load();
               } catch (err) {
@@ -82,7 +90,7 @@ export default function JobChatDetailPage() {
               }
             }}
           >
-            <input className="rounded border px-3 py-2" placeholder="Replacement user id" value={providerUserId} onChange={(event) => setProviderUserId(event.target.value)} />
+            <input className="rounded border px-3 py-2" placeholder="Name, phone, email, or search result" value={providerUserId} onChange={(event) => setProviderUserId(event.target.value)} />
             <button className="rounded bg-black px-3 py-2 text-white" type="submit">Replace artisan</button>
           </form>
           <div className="mt-3 flex flex-wrap gap-2">

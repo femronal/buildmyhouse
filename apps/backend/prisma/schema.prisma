@@ -800,6 +800,7 @@ model JobInvitation {
   tokenHash   String    @unique
   email       String?
   name        String?
+  phone       String?
   expiresAt   DateTime
   revokedAt   DateTime?
   consumedAt  DateTime?
