@@ -957,7 +957,7 @@ export class JobChatService {
     });
     const minutes = (from?: Date, to?: Date) => (from && to ? Math.max(0, Math.round((to.getTime() - from.getTime()) / 60000)) : null);
     const samples = jobs.map((job) => {
-      const at = (type: string) => job.events.find((event) => event.type === type)?.createdAt;
+      const at = (type: string) => (job.events || []).find((event) => event.type === type)?.createdAt;
       return {
         toReply: minutes(job.createdAt, at('provider_accepted')),
         toAgreement: minutes(job.createdAt, at('agreement_accepted')),
@@ -981,7 +981,7 @@ export class JobChatService {
     const joined = visible.filter((message) => message.type === 'system' && /joined/i.test(message.content));
     const keptJoined = joined.find((message) => (message.payload as { kind?: string } | null)?.kind === 'provider_joined') || joined[joined.length - 1];
     const shown = joined.length > 1 ? visible.filter((message) => !joined.includes(message) || message === keptJoined) : visible;
-    const agreement = [...job.agreements].sort((a, b) => b.version - a.version)[0] || null;
+    const agreement = [...(job.agreements || [])].sort((a, b) => b.version - a.version)[0] || null;
     const approvalIds = agreement?.approvals?.map((row: any) => row.userId) || [];
     const money = agreement
       ? viewer.role === 'provider'
@@ -1094,10 +1094,10 @@ export class JobChatService {
         ? (job.participants || []).filter((row: any) => row.role === 'provider' && row.leftAt).map((row: any) => ({ userId: row.userId, leftAt: row.leftAt, leftReason: row.leftReason }))
         : undefined,
       agreementVersions: viewer.role === 'admin'
-        ? [...job.agreements].sort((a, b) => b.version - a.version).map((row: any) => ({ id: row.id, version: row.version, status: row.status }))
+        ? [...(job.agreements || [])].sort((a, b) => b.version - a.version).map((row: any) => ({ id: row.id, version: row.version, status: row.status }))
         : undefined,
       events: viewer.role === 'admin' ? job.events : undefined,
-      invitations: viewer.role === 'admin' ? job.invitations.map((row: any) => ({
+      invitations: viewer.role === 'admin' ? (job.invitations || []).map((row: any) => ({
         id: row.id,
         role: row.role,
         name: row.name,
@@ -1372,8 +1372,8 @@ export class JobChatService {
       },
     });
     for (const job of jobs) {
-      const provider = job.participants.find((row) => row.userId === job.activeProviderUserId && row.role === 'provider' && !row.leftAt);
-      const last = job.conversation.messages.find((message) => message.senderId === job.activeProviderUserId) || null;
+      const provider = (job.participants || []).find((row) => row.userId === job.activeProviderUserId && row.role === 'provider' && !row.leftAt);
+      const last = job.conversation?.messages?.find((message) => message.senderId === job.activeProviderUserId) || null;
       if (!providerIsSilent({
         joinedAt: provider?.joinedAt || null,
         lastProviderMessageAt: last?.createdAt || null,

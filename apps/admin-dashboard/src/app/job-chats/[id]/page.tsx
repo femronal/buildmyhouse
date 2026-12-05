@@ -135,13 +135,23 @@ export default function JobChatDetailPage() {
           <p className="mt-1">Artisan <span className="float-right">{detail.providerName || 'None'}{detail.providerVerified ? ' · Verified' : ''}</span></p>
           <form className="mt-2 grid gap-2" onSubmit={async (event) => {
             event.preventDefault();
+            setError('');
             const value = providerUserId.trim();
+            if (!value) {
+              setError('Enter a name and a phone or email.');
+              return;
+            }
             const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-            const result = await api.post<{ providerLink: string }>(`/admin/job-chats/${detail.id}/replace`, uuid
-              ? { providerUserId: value }
-              : value.includes('@') ? { providerEmail: value } : value.replace(/\D/g, '').length >= 10 ? { providerPhone: value } : { providerName: value });
-            setLink(result.providerLink);
-            load();
+            try {
+              const result = await api.post<{ providerLink: string }>(`/admin/job-chats/${detail.id}/replace`, uuid
+                ? { providerUserId: value }
+                : value.includes('@') ? { providerEmail: value } : value.replace(/\D/g, '').length >= 10 ? { providerPhone: value } : { providerName: value });
+              setLink(result.providerLink);
+              setProviderUserId('');
+              load();
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Could not find another artisan.');
+            }
           }}>
             <input className="rounded-xl border px-3 py-2" placeholder="Name, phone, or email" value={providerUserId} onChange={(event) => setProviderUserId(event.target.value)} />
             <button className="rounded-xl border px-3 py-2 text-left" type="submit">Find another artisan</button>

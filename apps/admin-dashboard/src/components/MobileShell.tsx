@@ -66,8 +66,8 @@ export default function MobileShell() {
   const [sheet, setSheet] = useState<'directory' | 'more' | null>(null);
   const { disputes } = useDisputes('open');
   const dashboard = useAdminDashboard();
-  const openDisputes = dashboard.data?.strip.openDisputes.count ?? disputes.length;
-  const todayCount = dashboard.isError ? 0 : dashboard.data?.strip.needsYou.total || 0;
+  const openDisputes = dashboard.data?.strip?.openDisputes?.count ?? disputes.length;
+  const todayCount = dashboard.isError ? 0 : dashboard.data?.strip?.needsYou?.total || 0;
   const title = pageTitle(pathname);
   const directoryActive = directoryLinks.some((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
 

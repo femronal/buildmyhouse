@@ -42,7 +42,7 @@ export default function Sidebar({ isMobile = false, onNavigate, onClose }: Sideb
   const counts = useFeedbackQueueCounts();
   const dashboard = useAdminDashboard();
   const strip = dashboard.data?.strip;
-  const verificationCount = dashboard.data?.trust.find((item) => item.kind === 'gcs_ready')?.count || 0;
+  const verificationCount = dashboard.data?.trust?.find((item) => item.kind === 'gcs_ready')?.count || 0;
 
   const badgeFor = (href: string) => {
     if (dashboard.isError) return 0;
