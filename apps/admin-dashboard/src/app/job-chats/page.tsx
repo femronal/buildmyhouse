@@ -11,12 +11,18 @@ type Row = {
   serviceCategory: string;
   city: string;
   state: string;
+  area?: string;
   status: string;
   waitingMinutes: number;
+  silentMinutes?: number;
   openFlags: number;
   homeownerName: string;
   providerName: string | null;
   projectId: string | null;
+  lastMessage?: string;
+  lastMessageAt?: string;
+  inspectionDay?: string | null;
+  inspectionStatus?: string | null;
 };
 
 type Created = {
@@ -52,7 +58,7 @@ const STATUS: Record<string, string> = {
 const TRADES = ['Plumber', 'Electrician', 'Carpenter', 'Painter', 'Tiler', 'Roofer', 'Mason', 'General'];
 
 function needsAttention(row: Row) {
-  return row.status === 'finding_replacement' || row.openFlags > 0 || (row.waitingMinutes >= 15 && row.status !== 'project_active' && row.status !== 'closed');
+  return row.status === 'finding_replacement' || row.openFlags > 0 || row.status === 'funding_pending' || row.status === 'verification_pending' || ((row.silentMinutes || 0) >= 15 && row.status !== 'project_active' && row.status !== 'closed');
 }
 
 export default function JobChatsPage() {
@@ -97,6 +103,8 @@ export default function JobChatsPage() {
       if (needle && !text.includes(needle)) return false;
       if (filter === 'attention') return needsAttention(row);
       if (filter === 'all') return row.status !== 'closed';
+      if (filter === 'no_reply') return (row.silentMinutes || 0) >= 15 && row.status !== 'project_active' && row.status !== 'closed';
+      if (filter === 'inspection_today') return row.inspectionDay === new Date().toISOString().slice(0, 10) && !!row.inspectionStatus;
       if (filter === 'contact_shared') return row.openFlags > 0;
       if (filter === 'closed') return row.status === 'closed';
       return row.status === filter;
@@ -111,14 +119,10 @@ export default function JobChatsPage() {
   const conversion = rows.length ? Math.round((active / rows.length) * 100) : 0;
 
   const chips: Array<[string, string, number]> = [
-    ['attention', 'Needs attention', attention],
-    ['all', 'All open', openCount],
-    ['awaiting_participant', 'Awaiting artisan', rows.filter((row) => row.status === 'awaiting_participant').length],
-    ['finding_replacement', 'Replacing', rows.filter((row) => row.status === 'finding_replacement').length],
-    ['verification_pending', 'Not verified', rows.filter((row) => row.status === 'verification_pending').length],
-    ['funding_pending', 'Funding', funding],
-    ['contact_shared', 'Contact flags', rows.filter((row) => row.openFlags > 0).length],
-    ['closed', 'Closed', rows.filter((row) => row.status === 'closed').length],
+    ['attention', 'Needs you', attention],
+    ['no_reply', 'No reply 15 min+', rows.filter((row) => (row.silentMinutes || 0) >= 15 && row.status !== 'project_active' && row.status !== 'closed').length],
+    ['inspection_today', 'Inspection today', rows.filter((row) => row.inspectionDay === new Date().toISOString().slice(0, 10) && row.inspectionStatus).length],
+    ['all', 'All', openCount],
   ];
 
   return (
@@ -164,9 +168,9 @@ export default function JobChatsPage() {
               <th className="px-4 py-3">Job</th>
               <th className="px-4 py-3">Homeowner</th>
               <th className="px-4 py-3">Artisan</th>
-              <th className="px-4 py-3">Waiting on</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Required action</th>
+              <th className="px-4 py-3">Step</th>
+              <th className="px-4 py-3">Last message</th>
+              <th className="px-4 py-3"></th>
             </tr>
           </thead>
           <tbody>
@@ -174,14 +178,17 @@ export default function JobChatsPage() {
               <tr key={row.id} className={`border-b last:border-0 ${needsAttention(row) ? 'bg-amber-50' : ''}`}>
                 <td className="px-4 py-3">
                   <Link className="font-semibold" href={`/job-chats/${row.id}`}>{row.title}</Link>
-                  <div className="text-xs text-gray-500">{row.city}{row.state ? `, ${row.state}` : ''}</div>
+                  <div className="text-xs text-gray-500">{[row.city, row.state].filter(Boolean).join(', ')}</div>
                 </td>
                 <td className="px-4 py-3">{row.homeownerName}</td>
-                <td className="px-4 py-3">{row.providerName || 'Pick a replacement'}</td>
-                <td className={`px-4 py-3 ${row.waitingMinutes >= 15 ? 'text-red-600' : ''}`}>{row.status === 'project_active' || row.status === 'closed' ? 'Settled' : `${row.waitingMinutes} min`}</td>
+                <td className={`px-4 py-3 ${(row.silentMinutes || 0) >= 15 && !row.providerName ? 'text-red-600' : ''}`}>{row.providerName || 'No reply'}</td>
                 <td className="px-4 py-3">{STATUS[row.status] || row.status}</td>
                 <td className="px-4 py-3">
-                  <Link href={`/job-chats/${row.id}`}>{row.openFlags ? 'Review contact flag' : row.status === 'finding_replacement' ? 'Pick a replacement' : row.status === 'funding_pending' ? 'Confirm payment' : 'Open'}</Link>
+                  <div>{row.lastMessage || 'No messages yet'}</div>
+                  <div className="text-xs text-gray-500">{row.lastMessageAt ? new Date(row.lastMessageAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</div>
+                </td>
+                <td className="px-4 py-3">
+                  <Link className={`rounded-full px-3 py-1 ${row.status === 'finding_replacement' ? 'bg-black text-white' : 'border'}`} href={`/job-chats/${row.id}`}>{row.status === 'finding_replacement' ? 'Find another' : 'Open'}</Link>
                 </td>
               </tr>
             ))}

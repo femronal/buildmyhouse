@@ -1,0 +1,10 @@
+ALTER TABLE "job_chats" ADD COLUMN "inspectionDay" TEXT;
+ALTER TABLE "job_chats" ADD COLUMN "inspectionWindow" TEXT;
+ALTER TABLE "job_chats" ADD COLUMN "inspectionAddress" TEXT;
+ALTER TABLE "job_chats" ADD COLUMN "inspectionLatitude" DOUBLE PRECISION;
+ALTER TABLE "job_chats" ADD COLUMN "inspectionLongitude" DOUBLE PRECISION;
+ALTER TABLE "job_chats" ADD COLUMN "inspectionLandmark" TEXT;
+ALTER TABLE "job_chats" ADD COLUMN "inspectionStatus" TEXT;
+ALTER TABLE "job_chats" ADD COLUMN "inspectionProposedRole" TEXT;
+ALTER TABLE "job_chats" ADD COLUMN "enRouteAt" TIMESTAMP(3);
+ALTER TABLE "job_chats" ADD COLUMN "arrivedAt" TIMESTAMP(3);

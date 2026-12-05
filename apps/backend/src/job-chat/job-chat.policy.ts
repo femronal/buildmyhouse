@@ -83,7 +83,7 @@ export function canSeeMessage(viewer: Viewer, message: VisibleMessage, homeowner
   const from = viewer.visibleFrom || new Date(0);
   if (message.createdAt < from) {
     if (message.type === 'card') return true;
-    return message.senderId === homeownerUserId && (message.type === 'image' || message.type === 'file');
+    return message.senderId === homeownerUserId && (message.type === 'image' || message.type === 'file' || message.type === 'location');
   }
   return true;
 }
@@ -255,7 +255,7 @@ export function replacementBrief(input: { title: string; city: string; state: st
   const reported = input.homeownerText.trim().slice(0, 1200);
   return [
     input.title,
-    `${input.city}, ${input.state}`,
+    formatArea(input.city, input.state),
     `Urgency: ${input.urgency}`,
     reported ? `The homeowner reported: ${reported}` : 'The homeowner has not written a description yet.',
     'This is what the homeowner reported. It is not a confirmed diagnosis.',
@@ -279,6 +279,35 @@ export function canReassign(input: { fundingDeclaredAt: Date | null; projectId: 
   if (input.projectId) return 'This job already has a project. Ordinary replacement has stopped.';
   if (input.fundingDeclaredAt) return 'A payment was already declared. Resolve that payment before replacing the artisan.';
   return null;
+}
+
+export function formatArea(city?: string | null, state?: string | null): string {
+  return [city, state].map((part) => String(part || '').trim()).filter(Boolean).join(', ');
+}
+
+export function duplicateSystemKind(existingKinds: string[], kind: string): boolean {
+  return existingKinds.includes(kind);
+}
+
+export function distanceKm(
+  from: { latitude: number; longitude: number } | null,
+  to: { latitude: number; longitude: number } | null,
+): number | null {
+  if (!from || !to) return null;
+  const values = [from.latitude, from.longitude, to.latitude, to.longitude];
+  if (!values.every((value) => Number.isFinite(value))) return null;
+  const earth = 6371;
+  const dLat = ((to.latitude - from.latitude) * Math.PI) / 180;
+  const dLng = ((to.longitude - from.longitude) * Math.PI) / 180;
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos((from.latitude * Math.PI) / 180) * Math.cos((to.latitude * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return Math.round(earth * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
+}
+
+export function inspectionOffer(distance: number | null, fee: number | null): { free: boolean; label: string } {
+  if (distance != null && distance <= 2) return { free: true, label: 'Free, you are within 2 km' };
+  if (fee != null && fee > 0) return { free: false, label: `₦${Math.round(fee).toLocaleString('en-NG')}` };
+  return { free: false, label: 'Not priced yet' };
 }
 
 export function splitContact(value: string): { email?: string; phone?: string } {

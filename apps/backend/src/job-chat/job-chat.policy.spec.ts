@@ -4,12 +4,17 @@ import {
   canReassign,
   canSeeMessage,
   detectContact,
+  distanceKm,
   draftFromConversation,
+  duplicateSystemKind,
+  formatArea,
+  inspectionOffer,
   splitArea,
   splitContact,
   interpretAiDraft,
   normalizeAgreement,
   priceBreakdown,
+  providerMoneyView,
   accountRoleFits,
 } from './job-chat.policy';
 
@@ -145,5 +150,51 @@ describe('job chat policy', () => {
     });
     expect(agreementProblems(manual)).toEqual([]);
     expect(manual.contractorAmount).toBe(40000);
+  });
+
+  it('joins a city and state without a trailing comma', () => {
+    expect(formatArea('Igando', 'Lagos')).toBe('Igando, Lagos');
+    expect(formatArea('Igando', '')).toBe('Igando');
+    expect(formatArea(null, 'Lagos')).toBe('Lagos');
+  });
+
+  it('treats a system kind as already posted', () => {
+    expect(duplicateSystemKind(['provider_joined', 'en_route'], 'en_route')).toBe(true);
+    expect(duplicateSystemKind(['provider_joined'], 'arrived')).toBe(false);
+    expect(duplicateSystemKind([], 'finding_replacement')).toBe(false);
+  });
+
+  it('keeps a 20 percent contingency on 150000 and leaves it off the artisan view', () => {
+    const work = [{ name: 'The agreed work', doneWhen: 'The work is finished', amount: 150000, duration: 'As agreed' }];
+    const money = priceBreakdown(150000, work);
+    expect(money.monitoringFee + money.coordinationFee).toBe(15000);
+    expect(money.contingencyFee).toBe(30000);
+    expect(money.totalPayable).toBe(195000);
+    const artisan = providerMoneyView(150000, work);
+    expect(artisan.contractorAmount).toBe(150000);
+    expect(artisan.stages).toEqual([{ name: 'The agreed work', amount: 150000, doneWhen: 'The work is finished', duration: 'As agreed' }]);
+    expect(JSON.stringify(artisan)).not.toMatch(/contingency/i);
+  });
+
+  it('still blocks a phone and does not treat a map pin as one', () => {
+    expect(detectContact('call me on 08031234567')).toBe('phone');
+    expect(detectContact('6.5244, 3.3792')).toBeNull();
+    expect(detectContact('https://www.google.com/maps/search/?api=1&query=6.5244,3.3792')).toBeNull();
+    expect(detectContact('Landmark: the yellow gate')).toBeNull();
+  });
+
+  it('shows a distance only when both pins exist', () => {
+    const home = { latitude: 6.5244, longitude: 3.3792 };
+    expect(distanceKm(home, null)).toBeNull();
+    expect(distanceKm(null, home)).toBeNull();
+    expect(distanceKm(home, home)).toBe(0);
+    expect(inspectionOffer(null, 10000)).toEqual({ free: false, label: '₦10,000' });
+    expect(inspectionOffer(1.4, 10000)).toEqual({ free: true, label: 'Free, you are within 2 km' });
+    expect(inspectionOffer(2, 0)).toEqual({ free: true, label: 'Free, you are within 2 km' });
+    expect(inspectionOffer(4.2, 10000).free).toBe(false);
+    expect(inspectionOffer(4.2, null).label).toBe('Not priced yet');
+    const replacement = { role: 'provider' as const, userId: 'artisan-b', visibleFrom: new Date('2026-12-02T09:00:00Z'), leftAt: null };
+    const pin = { id: 'pin', senderId: 'home', type: 'location', visibility: 'all', createdAt: new Date('2026-12-01T09:00:00Z'), content: '6.5244, 3.3792' };
+    expect(canSeeMessage(replacement, pin, 'home')).toBe(true);
   });
 });

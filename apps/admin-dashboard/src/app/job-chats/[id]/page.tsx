@@ -5,18 +5,45 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { api } from '@/lib/api';
 
+type Message = {
+  id: string;
+  senderName?: string;
+  senderRole?: string | null;
+  content: string;
+  type: string;
+  visibility: string;
+  createdAt: string;
+  payload?: { address?: string; landmark?: string } | null;
+};
+
 type Detail = {
   id: string;
   reference: string;
   title: string;
   status: string;
+  area?: string;
   city: string;
   state: string;
   projectId: string | null;
-  messages: { id: string; senderName?: string; content: string; type: string; visibility: string; createdAt: string }[];
+  providerVerified?: boolean;
+  homeownerName?: string | null;
+  providerName?: string | null;
+  homeownerPhone?: string | null;
+  inspection?: { day?: string | null; window?: string | null; status?: string | null; address?: string | null };
+  messages: Message[];
   flags?: { id: string; kind: string; dismissedAt: string | null }[];
-  agreement: { id: string; version: number; status: string; scope: string } | null;
+  agreement: { id: string; version: number; status: string; scope: string; bothApproved?: boolean } | null;
 };
+
+const STEPS = ['Joined', 'Inspection', 'Agreement', 'Funded', 'Done'];
+
+function stepOn(detail: Detail, label: string) {
+  if (label === 'Joined') return detail.status !== 'awaiting_participant';
+  if (label === 'Inspection') return Boolean(detail.inspection?.status);
+  if (label === 'Agreement') return Boolean(detail.agreement);
+  if (label === 'Funded') return detail.status === 'project_active' || detail.status === 'funding_pending';
+  return detail.status === 'project_active';
+}
 
 export default function JobChatDetailPage() {
   const params = useParams<{ id: string }>();
@@ -34,93 +61,97 @@ export default function JobChatDetailPage() {
 
   if (!detail) return <main className="p-8 text-sm">{error || 'Loading job chat...'}</main>;
 
+  const area = [detail.city, detail.state].filter(Boolean).join(', ');
+  const next = detail.status === 'awaiting_approval'
+    ? 'Remind the homeowner to review the agreement'
+    : detail.status === 'finding_replacement'
+      ? 'Find another artisan'
+      : detail.status === 'funding_pending'
+        ? 'Confirm a payment'
+        : 'Watch the chat';
+
   return (
-    <main className="mx-auto grid max-w-6xl gap-6 px-4 py-8 lg:grid-cols-[1.4fr_0.8fr]">
-      <section>
-        <Link href="/job-chats" className="text-sm underline">Job chats</Link>
-        <h1 className="mt-2 text-2xl font-semibold">{detail.title}</h1>
-        <p className="text-sm text-gray-600">{detail.reference} · {detail.city}, {detail.state} · {detail.status}</p>
-        <div className="mt-4 space-y-3 rounded-xl border bg-white p-4">
-          {detail.messages.map((message) => (
-            <p key={message.id} className={`text-sm ${message.visibility === 'admins' ? 'rounded bg-amber-50 p-2' : ''}`}>
-              <span className="font-semibold">{message.visibility === 'admins' ? 'Internal note' : message.senderName || message.type}: </span>
-              {message.content}
-            </p>
+    <main className="grid min-h-screen grid-cols-1 gap-4 bg-[#f7f7f8] p-4 xl:grid-cols-[1fr_280px]">
+      <section className="rounded-2xl border bg-white p-4">
+        <Link href="/job-chats" className="text-sm text-gray-500">Job chats / {detail.reference}</Link>
+        <h1 className="mt-1 text-2xl font-semibold">{detail.title} · {area}</h1>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {STEPS.map((label) => (
+            <span key={label} className={`rounded-full px-3 py-1 text-xs ${stepOn(detail, label) ? 'bg-black text-white' : 'bg-gray-100'}`}>{label}</span>
           ))}
         </div>
-        <form
-          className="mt-3 flex gap-2"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            await api.post(`/admin/job-chats/${detail.id}/notes`, { content: note });
-            setNote('');
-            load();
-          }}
-        >
-          <input className="flex-1 rounded border px-3 py-2 text-sm" placeholder="Internal note, only the team sees this" value={note} onChange={(event) => setNote(event.target.value)} />
-          <button className="rounded border px-3 py-2 text-sm" type="submit">Save note</button>
+        <p className="mt-3 text-xs text-gray-500">Green is the homeowner. Grey is the artisan. Amber notes stay inside BuildMyHouse.</p>
+        <div className="mt-4 space-y-3">
+          {detail.messages.map((message) => {
+            if (message.visibility === 'admins') {
+              return <p key={message.id} className="rounded-xl bg-amber-50 px-3 py-2 text-sm">Note: {message.content}</p>;
+            }
+            if (message.type === 'system' || message.type === 'card') {
+              return <p key={message.id} className="text-center text-xs text-gray-500">{message.content}</p>;
+            }
+            const homeowner = message.senderRole === 'homeowner';
+            return (
+              <div key={message.id} className={`max-w-md rounded-2xl px-3 py-2 text-sm ${homeowner ? 'bg-green-50' : 'bg-gray-100'}`}>
+                <div className="text-xs font-semibold">{message.senderName}</div>
+                {message.type === 'location' ? <div>{message.payload?.address || message.content}{message.payload?.landmark ? ` · ${message.payload.landmark}` : ''}</div> : <div>{message.content}</div>}
+              </div>
+            );
+          })}
+        </div>
+        <form className="mt-4 flex gap-2" onSubmit={async (event) => {
+          event.preventDefault();
+          await api.post(`/admin/job-chats/${detail.id}/notes`, { content: note });
+          setNote('');
+          load();
+        }}>
+          <input className="flex-1 rounded-xl border px-3 py-2 text-sm" placeholder="Write an internal note (not sent to the chat)" value={note} onChange={(event) => setNote(event.target.value)} />
+          <button className="rounded-full bg-black px-4 py-2 text-sm text-white" type="submit">Add note</button>
         </form>
       </section>
       <aside className="space-y-4">
-        <div className="rounded-xl border bg-white p-4 text-sm">
-          <p className="font-semibold">Actions</p>
-          {detail.projectId ? <p className="mt-2">Project {detail.projectId}</p> : null}
-          {detail.flags?.filter((flag) => !flag.dismissedAt).map((flag) => (
-            <p key={flag.id} className="mt-2">Blocked contact attempt ({flag.kind}). The message was not sent.</p>
-          ))}
-          <form
-            className="mt-3 grid gap-2"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              setError('');
-              try {
-                const value = providerUserId.trim();
-                const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-                const result = await api.post<{ providerLink: string }>(`/admin/job-chats/${detail.id}/replace`, uuid
-                  ? { providerUserId: value }
-                  : value.includes('@')
-                    ? { providerEmail: value }
-                    : value.replace(/\D/g, '').length >= 10
-                      ? { providerPhone: value }
-                      : { providerName: value });
-                setLink(result.providerLink);
-                load();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : 'Could not replace the artisan.');
-              }
-            }}
-          >
-            <input className="rounded border px-3 py-2" placeholder="Name, phone, email, or search result" value={providerUserId} onChange={(event) => setProviderUserId(event.target.value)} />
-            <button className="rounded bg-black px-3 py-2 text-white" type="submit">Replace artisan</button>
+        <section className="rounded-2xl border bg-white p-4 text-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Next action</p>
+          <p className="mt-2 rounded-xl bg-black px-3 py-2 text-white">{next}</p>
+        </section>
+        <section className="rounded-2xl border bg-white p-4 text-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Money</p>
+          <button className="mt-2 w-full rounded-xl border px-3 py-2 text-left" type="button" onClick={async () => {
+            setError('');
+            try { await api.post(`/admin/job-chats/${detail.id}/funding/confirm`, {}); load(); }
+            catch (err) { setError(err instanceof Error ? err.message : 'Could not confirm the payment.'); }
+          }}>Confirm a payment</button>
+          <button className="mt-2 w-full rounded-xl border px-3 py-2 text-left" type="button" onClick={async () => {
+            const result = await api.post<{ questions?: string[] }>(`/admin/job-chats/${detail.id}/agreements/generate`, {});
+            setError(result.questions?.join(' ') || '');
+            load();
+          }}>Open agreement</button>
+        </section>
+        <section className="rounded-2xl border bg-white p-4 text-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">People changes</p>
+          <p className="mt-2">Homeowner <span className="float-right">{detail.homeownerName}{detail.homeownerPhone ? ` · ${detail.homeownerPhone}` : ''}</span></p>
+          <p className="mt-1">Artisan <span className="float-right">{detail.providerName || 'None'}{detail.providerVerified ? ' · Verified' : ''}</span></p>
+          <form className="mt-2 grid gap-2" onSubmit={async (event) => {
+            event.preventDefault();
+            const value = providerUserId.trim();
+            const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+            const result = await api.post<{ providerLink: string }>(`/admin/job-chats/${detail.id}/replace`, uuid
+              ? { providerUserId: value }
+              : value.includes('@') ? { providerEmail: value } : value.replace(/\D/g, '').length >= 10 ? { providerPhone: value } : { providerName: value });
+            setLink(result.providerLink);
+            load();
+          }}>
+            <input className="rounded-xl border px-3 py-2" placeholder="Name, phone, or email" value={providerUserId} onChange={(event) => setProviderUserId(event.target.value)} />
+            <button className="rounded-xl border px-3 py-2 text-left" type="submit">Find another artisan</button>
           </form>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button className="rounded border px-3 py-2" type="button" onClick={async () => setLink((await api.post<{ link: string }>(`/admin/job-chats/${detail.id}/resend`, { role: 'homeowner' })).link)}>New homeowner link</button>
-            <button className="rounded border px-3 py-2" type="button" onClick={async () => setLink((await api.post<{ link: string }>(`/admin/job-chats/${detail.id}/resend`, { role: 'provider' })).link)}>New artisan link</button>
-            <button className="rounded border px-3 py-2" type="button" onClick={async () => {
-              setError('');
-              try {
-                const result = await api.post<{ questions?: string[] }>(`/admin/job-chats/${detail.id}/agreements/generate`, {});
-                setError(result.questions?.length ? result.questions.join(' ') : '');
-                load();
-              } catch (err) {
-                setError(err instanceof Error ? err.message : 'Could not write the agreement.');
-              }
-            }}>Create agreement</button>
-            <button className="rounded border px-3 py-2" type="button" onClick={async () => {
-              setError('');
-              try { await api.post(`/admin/job-chats/${detail.id}/funding/confirm`, {}); load(); }
-              catch (err) { setError(err instanceof Error ? err.message : 'Could not confirm the payment.'); }
-            }}>Confirm payment</button>
-            <button className="rounded border px-3 py-2" type="button" onClick={async () => {
-              setError('');
-              try { await api.post(`/admin/job-chats/${detail.id}/close`, {}); load(); }
-              catch (err) { setError(err instanceof Error ? err.message : 'Could not close the chat.'); }
-            }}>Close</button>
-          </div>
-          {link ? <p className="mt-3 break-all">{link}</p> : null}
-          {error ? <p className="mt-3 text-red-700">{error}</p> : null}
-          {detail.agreement ? <p className="mt-3">Agreement v{detail.agreement.version}: {detail.agreement.status}</p> : null}
-        </div>
+          <button className="mt-2 w-full rounded-xl border px-3 py-2 text-left" type="button" onClick={async () => setLink((await api.post<{ link: string }>(`/admin/job-chats/${detail.id}/resend`, { role: 'homeowner' })).link)}>Resend homeowner link</button>
+          <button className="mt-2 w-full rounded-xl border px-3 py-2 text-left" type="button" onClick={async () => setLink((await api.post<{ link: string }>(`/admin/job-chats/${detail.id}/resend`, { role: 'provider' })).link)}>Resend artisan link</button>
+          {link ? <p className="mt-2 break-all text-xs">{link}</p> : null}
+        </section>
+        <section className="rounded-2xl border bg-white p-4 text-sm">
+          <button className="w-full rounded-xl border border-red-200 px-3 py-2 text-left text-red-600" type="button" onClick={async () => { await api.post(`/admin/job-chats/${detail.id}/close`, {}); load(); }}>Close this job chat</button>
+          {detail.flags?.filter((flag) => !flag.dismissedAt).map((flag) => <p key={flag.id} className="mt-2 text-xs">Blocked contact attempt ({flag.kind}). The message was not sent.</p>)}
+          {error ? <p className="mt-2 text-red-600">{error}</p> : null}
+        </section>
       </aside>
     </main>
   );

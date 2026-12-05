@@ -752,6 +752,16 @@ model JobChat {
   activeProviderUserId  String?
   inspectionChoice      String    @default("undecided")
   inspectionFee         Float?
+  inspectionDay         String?
+  inspectionWindow      String?
+  inspectionAddress     String?
+  inspectionLatitude    Float?
+  inspectionLongitude   Float?
+  inspectionLandmark    String?
+  inspectionStatus      String?
+  inspectionProposedRole String?
+  enRouteAt             DateTime?
+  arrivedAt             DateTime?
   fundingDeclaredAt     DateTime?
   fundingConfirmedAt    DateTime?
   fundingAmount         Float?

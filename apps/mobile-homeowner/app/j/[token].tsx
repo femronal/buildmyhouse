@@ -26,6 +26,9 @@ export default function JobChatLinkScreen() {
   const [busy, setBusy] = useState(false);
   const [jobId, setJobId] = useState('');
   const [needsAccept, setNeedsAccept] = useState(false);
+  const [declineOpen, setDeclineOpen] = useState(false);
+  const [reason, setReason] = useState('busy');
+  const [secondsLeft, setSecondsLeft] = useState(10 * 60);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -77,16 +80,17 @@ export default function JobChatLinkScreen() {
     }
   };
 
-  const decline = async () => {
+  const decline = async (chosen?: string) => {
     setBusy(true);
     try {
       await fetch(`${API_BASE_URL}/job-chats/invitations/${token}/decline`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: 'not_this_time' }),
+        body: JSON.stringify({ reason: chosen || reason }),
       });
       setNeedsAccept(false);
       setJobId('');
+      setDeclineOpen(false);
       setError('Thanks. We will find someone else for this one.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not decline.');
@@ -94,6 +98,12 @@ export default function JobChatLinkScreen() {
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (!needsAccept) return;
+    const timer = setInterval(() => setSecondsLeft((value) => (value > 0 ? value - 1 : 0)), 1000);
+    return () => clearInterval(timer);
+  }, [needsAccept]);
 
   if (!preview && error) {
     return (
@@ -107,32 +117,57 @@ export default function JobChatLinkScreen() {
   if (jobId && !needsAccept) return <JobChatRoom jobId={jobId} />;
 
   if (needsAccept) {
+    const area = [preview.city, preview.state].filter(Boolean).join(', ');
+    const mins = String(Math.floor(secondsLeft / 60)).padStart(1, '0');
+    const secs = String(secondsLeft % 60).padStart(2, '0');
+    const reasons = [
+      ['busy', "I'm busy today", 'Keep sending me jobs'],
+      ['too_far', 'Too far for me', "We'll send closer jobs"],
+      ['wrong_work', 'Not my kind of work', 'Helps us match you better'],
+      ['other', 'Something else', 'Add a short note'],
+    ];
     return (
       <View style={styles.page}>
-        <Text style={styles.brand}>BUILDMYHOUSE</Text>
-        <Text style={styles.eyebrow}>A paid job near you</Text>
-        <Text style={styles.title}>{preview.title}</Text>
-        <Text style={styles.body}>{preview.serviceCategory} · {preview.city}, {preview.state}</Text>
-        <Text style={styles.body}>{preview.verified ? 'ID and papers checked by BuildMyHouse' : 'Not verified yet. We check before any paid work starts.'}</Text>
-        <Text style={styles.pay}>{preview.line}</Text>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Pressable style={styles.primary} disabled={busy} onPress={async () => {
-          setBusy(true);
-          setError('');
-          try {
-            await api.post(`/job-chats/${jobId}/accept`, {});
-            setNeedsAccept(false);
-          } catch (err) {
-            setError(err instanceof Error ? err.message : 'Could not join this job.');
-          } finally {
-            setBusy(false);
-          }
-        }}>
-          <Text style={styles.primaryText}>{busy ? 'Opening...' : "I'm free. Chat about this job"}</Text>
-        </Pressable>
-        <Pressable style={styles.quiet} onPress={decline} disabled={busy}>
-          <Text style={styles.quietText}>Not this time</Text>
-        </Pressable>
+        <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 24 }}>
+          <View style={styles.mapPanel}><Text style={styles.brand}>NEW JOB NEAR YOU</Text><Text style={styles.cardTitle}>{area || 'Area shared in the chat'}</Text></View>
+          <Text style={styles.eyebrow}>{preview.serviceCategory}</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={styles.title}>{preview.title}</Text>
+            <Text style={styles.timer}>{mins}:{secs}</Text>
+          </View>
+          <Text style={styles.body}>{area}</Text>
+          <Text style={styles.body}>{preview.verified ? 'Verified' : 'Not verified yet. We check before any paid work starts.'}</Text>
+          <Text style={styles.pay}>{preview.line}</Text>
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable style={styles.quietButton} onPress={() => setDeclineOpen(true)} disabled={busy}><Text style={styles.quietText}>Decline</Text></Pressable>
+            <Pressable style={[styles.primary, { flex: 1, backgroundColor: '#22C55E' }]} disabled={busy} onPress={async () => {
+              setBusy(true);
+              setError('');
+              try {
+                await api.post(`/job-chats/${jobId}/accept`, {});
+                setNeedsAccept(false);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Could not join this job.');
+              } finally {
+                setBusy(false);
+              }
+            }}><Text style={styles.primaryText}>{busy ? 'Opening...' : 'Accept job'}</Text></Pressable>
+          </View>
+          {declineOpen ? (
+            <View style={{ gap: 8 }}>
+              <Text style={styles.section}>Why can't you take it?</Text>
+              <Text style={styles.body}>One tap. The homeowner won't see your reason.</Text>
+              {reasons.map(([id, label, hint]) => (
+                <Pressable key={id} style={[styles.card, reason === id && { borderColor: '#111' }]} onPress={() => setReason(id)}>
+                  <Text style={styles.cardTitle}>{label}</Text>
+                  <Text style={styles.muted}>{hint}</Text>
+                </Pressable>
+              ))}
+              <Pressable style={styles.primary} onPress={() => decline(reason)} disabled={busy}><Text style={styles.primaryText}>Decline job</Text></Pressable>
+            </View>
+          ) : null}
+        </ScrollView>
       </View>
     );
   }
@@ -173,7 +208,7 @@ export default function JobChatLinkScreen() {
           </Pressable>
         ) : null}
         {preview.role === 'provider' ? (
-          <Pressable onPress={decline}><Text style={styles.quietText}>Not this time</Text></Pressable>
+          <Pressable onPress={() => decline('not_this_time')}><Text style={styles.quietText}>Not this time</Text></Pressable>
         ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -197,7 +232,9 @@ const styles = {
   link: { color: '#16A34A', fontWeight: '600' as const, paddingVertical: 8 },
   primary: { backgroundColor: '#111', borderRadius: 999, minHeight: 52, alignItems: 'center' as const, justifyContent: 'center' as const, paddingHorizontal: 16 },
   primaryText: { color: '#fff', fontWeight: '700' as const, textAlign: 'center' as const },
-  quiet: { minHeight: 44, alignItems: 'center' as const, justifyContent: 'center' as const },
+  quietButton: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 999, minHeight: 52, paddingHorizontal: 18, alignItems: 'center' as const, justifyContent: 'center' as const },
+  timer: { fontSize: 18, fontWeight: '700' as const },
+  mapPanel: { backgroundColor: '#f3f4f6', borderRadius: 16, minHeight: 140, padding: 16, justifyContent: 'flex-end' as const },
   quietText: { textAlign: 'center' as const, color: '#111', paddingVertical: 8 },
   input: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, paddingHorizontal: 12, minHeight: 48 },
 };

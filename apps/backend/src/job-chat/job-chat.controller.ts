@@ -43,9 +43,33 @@ export class JobChatController {
   send(
     @Req() req: { user: { sub: string; role?: string } },
     @Param('id') id: string,
-    @Body() body: { content: string; type?: string },
+    @Body() body: { content: string; type?: string; payload?: Record<string, unknown> },
   ) {
-    return this.jobs.send(req.user.sub, id, body.content, body.type || 'text', req.user.role);
+    return this.jobs.send(req.user.sub, id, body.content, body.type || 'text', req.user.role, body.payload);
+  }
+
+  @Post(':id/replacement')
+  @UseGuards(JwtAuthGuard)
+  replacement(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
+    return this.jobs.requestReplacement(req.user.sub, id);
+  }
+
+  @Post(':id/inspection/book')
+  @UseGuards(JwtAuthGuard)
+  bookInspection(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Body() body: { day: string; window: string; address?: string; latitude?: number | null; longitude?: number | null; landmark?: string }) {
+    return this.jobs.proposeInspection(req.user.sub, id, body);
+  }
+
+  @Post(':id/inspection/respond')
+  @UseGuards(JwtAuthGuard)
+  respondInspection(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Body() body: { action: 'accept' | 'propose' }) {
+    return this.jobs.respondInspection(req.user.sub, id, body.action);
+  }
+
+  @Post(':id/travel')
+  @UseGuards(JwtAuthGuard)
+  travel(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Body() body: { step: 'en_route' | 'arrived' }) {
+    return this.jobs.travel(req.user.sub, id, body.step);
   }
 
   @Post(':id/accept')
