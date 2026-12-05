@@ -688,6 +688,7 @@ export class JobChatService {
     latitude?: number | null;
     longitude?: number | null;
     landmark?: string;
+    fee?: number | null;
   }) {
     const job = await this.load(jobId);
     const viewer = this.viewer(job, userId);
@@ -708,6 +709,9 @@ export class JobChatService {
         inspectionLandmark: input.landmark?.trim() || job.inspectionLandmark,
         inspectionStatus: 'proposed',
         inspectionProposedRole: viewer.role,
+        ...(input.fee != null && Number.isFinite(Number(input.fee)) && Number(input.fee) >= 0
+          ? { inspectionFee: Math.round(Number(input.fee)) }
+          : {}),
         enRouteAt: null,
         arrivedAt: null,
       },
@@ -1429,9 +1433,16 @@ export class JobChatService {
     return { ok: true };
   }
 
+  async getAvailability(userId: string) {
+    const contractor = await this.prisma.contractor.findUnique({ where: { userId }, select: { availability: true } });
+    return { availability: contractor?.availability || 'unknown' };
+  }
+
   async setAvailability(userId: string, status: string) {
     const allowed = ['available', 'available_today', 'by_appointment', 'busy', 'unavailable', 'unknown'];
     if (!allowed.includes(status)) throw new BadRequestException('Choose an availability.');
+    const contractor = await this.prisma.contractor.findUnique({ where: { userId }, select: { id: true } });
+    if (!contractor) throw new BadRequestException('Your artisan profile is not ready for availability yet.');
     await this.prisma.contractor.update({
       where: { userId },
       data: { availability: status, availabilityConfirmedAt: new Date() },

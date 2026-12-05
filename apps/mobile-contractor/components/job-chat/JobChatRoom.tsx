@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { api } from '@/lib/api';
@@ -47,6 +47,10 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
       client={client}
       projectPath={(id) => `https://gc.buildmyhouse.app/contractor/gc-project-detail?id=${id}`}
       onUpload={upload}
+      onVerify={() => {
+        if (Platform.OS === 'web') window.location.assign('/contractor/verification');
+        else Linking.openURL('https://gc.buildmyhouse.app/contractor/verification');
+      }}
     />
   );
 }

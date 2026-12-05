@@ -26,6 +26,12 @@ export class JobChatController {
     return this.jobs.declineToken(token, body.reason);
   }
 
+  @Get('availability')
+  @UseGuards(JwtAuthGuard)
+  readAvailability(@Req() req: { user: { sub: string } }) {
+    return this.jobs.getAvailability(req.user.sub);
+  }
+
   @Post('availability')
   @UseGuards(JwtAuthGuard)
   availability(@Req() req: { user: { sub: string } }, @Body() body: { status: string }) {
@@ -68,7 +74,7 @@ export class JobChatController {
 
   @Post(':id/inspection/book')
   @UseGuards(JwtAuthGuard)
-  bookInspection(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Body() body: { day: string; window: string; address?: string; latitude?: number | null; longitude?: number | null; landmark?: string }) {
+  bookInspection(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Body() body: { day: string; window: string; address?: string; latitude?: number | null; longitude?: number | null; landmark?: string; fee?: number | null }) {
     return this.jobs.proposeInspection(req.user.sub, id, body);
   }
 

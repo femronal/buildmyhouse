@@ -1,0 +1,13 @@
+---
+description: Job Chat V1 follows the spec and wireframe in docs/design/job-chat
+alwaysApply: true
+---
+
+# Job Chat V1 design
+
+For any job chat work, read these two files and follow them. Do not restate the layout, states, or fees in a new plan, prompt, or doc.
+
+- Rules: `docs/design/job-chat/BMH_JOB_CHAT_V1_SPEC.md`
+- Screens: `docs/design/job-chat/BMH_JOB_CHAT_V1_WIREFRAME.html` (open in a browser)
+
+When the wireframe simplifies a step, the spec wins. When the spec's example naira math differs from `feesOnContractorAmount` in the backend, the live calculator wins. Layout, the collapsed job line, one next-step card, the composer, and sheets over the chat come from the wireframe.

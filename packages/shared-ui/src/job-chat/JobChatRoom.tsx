@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import PinDrop from './PinDrop';
 
 export type JobChatClient = {
   get: (path: string) => Promise<any>;
@@ -82,6 +83,7 @@ type Thread = {
   lastProviderMessageAt?: string | null;
   payLine?: string;
   monitoringLine?: string;
+  fundingDeclaredAt?: string | null;
   fundingConfirmedAt?: string | null;
   projectId?: string | null;
   providerBrief?: string | null;
@@ -134,21 +136,6 @@ function coordsFromMapsLink(value: string) {
   return { latitude, longitude };
 }
 
-function pointFromTilePress(center: { latitude: number; longitude: number }, x: number, y: number, width: number, height: number) {
-  const zoom = 15;
-  const n = 2 ** zoom;
-  const tileX = Math.floor(((center.longitude + 180) / 360) * n);
-  const latRad = (center.latitude * Math.PI) / 180;
-  const tileY = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
-  const world = 256 * n;
-  const nextX = (tileX + x / Math.max(width, 1)) * 256;
-  const nextY = (tileY + y / Math.max(height, 1)) * 256;
-  return {
-    latitude: (Math.atan(Math.sinh(Math.PI * (1 - (2 * nextY) / world))) * 180) / Math.PI,
-    longitude: (nextX / world) * 360 - 180,
-  };
-}
-
 function upcomingDays() {
   return Array.from({ length: 4 }, (_, index) => {
     const date = new Date();
@@ -171,21 +158,54 @@ function noReplyYet(thread: Thread) {
   return Date.now() - started >= 15 * 60 * 1000;
 }
 
-export default function JobChatRoom({ jobId, client, projectPath, onUpload }: {
+function conversationStarted(thread: Thread) {
+  return (thread.messages || []).some((message) => message.type === 'text' || message.type === 'image' || message.type === 'file' || message.type === 'location');
+}
+
+function shortBrief(value?: string | null) {
+  if (!value) return '';
+  const text = value.replace(/\s+/g, ' ').trim();
+  if (text.length <= 240) return text;
+  return `${text.slice(0, 237).trim()}...`;
+}
+
+function useVisualViewport() {
+  const [box, setBox] = useState<{ height: number; offset: number } | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const update = () => {
+      const view = window.visualViewport;
+      setBox({ height: view?.height || window.innerHeight, offset: view?.offsetTop || 0 });
+    };
+    update();
+    window.visualViewport?.addEventListener('resize', update);
+    window.visualViewport?.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    return () => {
+      window.visualViewport?.removeEventListener('resize', update);
+      window.visualViewport?.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+  return box;
+}
+
+const MATERIALS = ['To be agreed', 'Homeowner', 'Artisan', 'BuildMyHouse'];
+
+export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify }: {
   jobId: string;
   client: JobChatClient;
   projectPath?: (projectId: string) => string;
   onUpload?: (kind: 'image' | 'video' | 'file') => Promise<{ url: string; type: string; name?: string } | null>;
+  onVerify?: () => void;
 }) {
   const scrollRef = useRef<ScrollView>(null);
   const [thread, setThread] = useState<Thread | null>(null);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
   const [blocked, setBlocked] = useState('');
-  const [questions, setQuestions] = useState<string[]>([]);
-  const [sheet, setSheet] = useState<'attach' | 'pin' | 'address' | 'book' | 'quote' | 'fund' | null>(null);
+  const [sheet, setSheet] = useState<'attach' | 'pin' | 'address' | 'book' | 'quote' | 'fund' | 'decline' | null>(null);
   const [holdReply, setHoldReply] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [day, setDay] = useState(upcomingDays()[0].key);
   const [windowLabel, setWindowLabel] = useState(WINDOWS[2]);
   const [address, setAddress] = useState('');
@@ -196,8 +216,13 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload }: {
   const [stageName, setStageName] = useState('The agreed work');
   const [stageAmount, setStageAmount] = useState('');
   const [doneWhen, setDoneWhen] = useState('The agreed work is finished.');
-  const [suggestDecline, setSuggestDecline] = useState(false);
   const [sendError, setSendError] = useState('');
+  const [sheetError, setSheetError] = useState('');
+  const [jobOpen, setJobOpen] = useState(false);
+  const [exclusions, setExclusions] = useState('');
+  const [materialsBy, setMaterialsBy] = useState(MATERIALS[0]);
+  const [feeInput, setFeeInput] = useState('');
+  const viewport = useVisualViewport();
 
   const load = async () => {
     const next = await client.get(`/job-chats/${jobId}`);
@@ -225,7 +250,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload }: {
         setSendError('');
         return;
       }
-      setSuggestDecline(Boolean(body?.suggestDecline));
+      if (body?.suggestDecline) setSheet('decline');
       setDraft('');
       setBlocked('');
       setSendError('');
@@ -258,6 +283,16 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload }: {
     );
   };
 
+  const act = async (work: () => Promise<void>, fallback: string) => {
+    try {
+      setSendError('');
+      await work();
+      await load();
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : fallback);
+    }
+  };
+
   if (error && !thread) {
     return <View style={styles.page}><Text style={styles.title}>Could not open this job chat</Text><Text style={styles.body}>{error}</Text></View>;
   }
@@ -267,27 +302,65 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload }: {
   }
 
   const otherName = thread.viewerRole === 'provider' ? firstName(thread.homeownerName) : firstName(thread.providerName);
+  const roleLabel = thread.viewerRole === 'provider' ? 'Homeowner' : 'Artisan';
   const agreement = thread.agreement;
   const feeTotal = (agreement?.money?.monitoringFee || 0) + (agreement?.money?.coordinationFee || 0);
   const showNoReply = noReplyYet(thread) && !holdReply;
-  const segment = thread.arrivedAt ? 2 : thread.inspection?.status === 'accepted' ? 2 : agreement?.bothApproved ? 4 : agreement ? 3 : thread.inspection?.status ? 1 : 0;
+  const started = conversationStarted(thread);
+  const homeownerNotes = (thread.messages || []).filter((message) => message.senderRole === 'homeowner' && message.type === 'text').map((message) => message.content).join('\n');
+  const homeownerPhotos = (thread.messages || []).filter((message) => message.senderRole === 'homeowner' && message.type === 'image');
+  const screenStyle = [
+    styles.screen,
+    Platform.OS === 'web' && viewport ? { position: 'fixed' as const, top: viewport.offset, left: 0, right: 0, height: viewport.height } : null,
+  ];
+
+  const openQuote = () => {
+    setSheetError('');
+    if (agreement) {
+      setScope(agreement.scope || '');
+      setExclusions(agreement.exclusions || '');
+      setMaterialsBy(agreement.materialsBy || MATERIALS[0]);
+      const stage = agreement.money?.stages?.[0];
+      if (stage) {
+        setStageName(stage.name || 'The agreed work');
+        setStageAmount(stage.amount ? String(stage.amount) : '');
+        setDoneWhen(stage.doneWhen || 'The agreed work is finished.');
+      }
+    }
+    setSheet('quote');
+  };
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={screenStyle} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.header}>
-        <View style={styles.avatar}><Text style={styles.avatarText}>{otherName.slice(0, 2).toUpperCase()}</Text></View>
+        <Text style={styles.headerTitle} numberOfLines={1}>{otherName} · {roleLabel}{thread.area ? ` · ${thread.area}` : ''}</Text>
+      </View>
+      <Pressable style={styles.job} onPress={() => setJobOpen((open) => !open)}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>{thread.viewerRole === 'provider' ? thread.homeownerName || 'Homeowner' : thread.providerName || 'Your artisan'}</Text>
-          <Text style={styles.muted}>{thread.viewerRole === 'provider' ? `Homeowner · ${thread.area || ''}` : `${thread.serviceCategory || 'Artisan'}${thread.providerVerified ? ' · Verified' : ''}`}</Text>
+          <Text style={styles.pinTitle} numberOfLines={1}>{thread.title || 'Job'}</Text>
+          <Text style={styles.muted} numberOfLines={1}>{[thread.area, thread.urgency, `${thread.photoCount || 0} photos`].filter(Boolean).join(' · ')}</Text>
         </View>
-      </View>
-      <View style={styles.pinCard}>
-        <Text style={styles.pinTitle}>{thread.title}</Text>
-        <Text style={styles.muted}>{thread.area}{thread.urgency ? ` · ${thread.urgency}` : ''} · {thread.photoCount || 0} photos</Text>
-        <Text style={styles.note}>Reported by the homeowner. Not a confirmed diagnosis.</Text>
-        {thread.viewerRole === 'provider' && thread.providerBrief ? <Text style={styles.note}>{thread.providerBrief}</Text> : null}
-      </View>
-      <ScrollView ref={scrollRef} contentContainerStyle={styles.thread}>
+        <Text style={styles.body}>{jobOpen ? '⌃' : '⌄'}</Text>
+      </Pressable>
+      {jobOpen ? (
+        <View style={styles.expanded}>
+          <Text style={styles.kicker}>Homeowner's own words</Text>
+          <Text style={styles.body}>{homeownerNotes || 'The homeowner has not written a description yet.'}</Text>
+          {homeownerPhotos.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {homeownerPhotos.map((photo) => <Image key={photo.id} source={{ uri: photo.content }} style={styles.thumb} />)}
+            </ScrollView>
+          ) : null}
+          {thread.viewerRole !== 'homeowner' && thread.providerBrief ? (
+            <>
+              <Text style={styles.kicker}>Reported problem</Text>
+              <Text style={styles.body}>{shortBrief(thread.providerBrief)}</Text>
+            </>
+          ) : null}
+          <Text style={styles.muted}>Reported by the homeowner. Not a confirmed diagnosis.</Text>
+        </View>
+      ) : null}
+      <ScrollView ref={scrollRef} style={styles.messages} contentContainerStyle={styles.thread} keyboardShouldPersistTaps="handled">
         <Text style={styles.system}>{thread.monitoringLine}</Text>
         {thread.messages?.map((message) => {
           if (message.visibility === 'admins') return null;
@@ -324,73 +397,12 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload }: {
             </View>
           );
         })}
-        {questions.map((question) => <Text key={question} style={styles.system}>{question}</Text>)}
       </ScrollView>
 
-      <StatusCard
-        thread={thread}
-        otherName={otherName}
-        segment={segment}
-        showNoReply={showNoReply}
-        feeTotal={feeTotal}
-        busy={busy}
-        onBook={() => setSheet('book')}
-        onQuote={async () => {
-          setBusy(true);
-          try {
-            const body = await client.post(`/job-chats/${jobId}/agreements/generate`, {});
-            if (body.questions?.length) {
-              setQuestions(body.questions);
-              setSheet('quote');
-            } else {
-              setQuestions([]);
-              await load();
-            }
-          } finally {
-            setBusy(false);
-          }
-        }}
-        onAcceptInspection={async () => { await client.post(`/job-chats/${jobId}/inspection/respond`, { action: 'accept' }); await load(); }}
-        onNewTime={() => setSheet('book')}
-        onTravel={async (step) => { await client.post(`/job-chats/${jobId}/travel`, { step }); await load(); }}
-        onWait={() => setHoldReply(true)}
-        onReplace={async () => { await client.post(`/job-chats/${jobId}/replacement`, {}); await load(); }}
-        onApprove={async () => { if (agreement) { await client.post(`/job-chats/${jobId}/agreements/${agreement.id}/approve`, {}); await load(); } }}
-        onEdit={() => setSheet('quote')}
-        onFund={() => setSheet('fund')}
-        onDirections={() => {
-          const url = mapsUrl({ latitude: thread.inspection?.latitude, longitude: thread.inspection?.longitude, address: thread.inspection?.address || undefined });
-          if (url) Linking.openURL(url);
-        }}
-        onWithdraw={async () => { if (agreement) { await client.post(`/job-chats/${jobId}/agreements/${agreement.id}/withdraw`, {}); await load(); } }}
-        onRequestChanges={async () => { await send('Please change the agreement.'); }}
-      />
-      {thread.fundingConfirmedAt && thread.projectId && projectPath ? (
-        <Pressable onPress={() => Linking.openURL(projectPath(thread.projectId!))} style={styles.card}><Text style={styles.link}>Open the project</Text></Pressable>
-      ) : null}
-      {thread.viewerRole === 'provider' ? (
-        <View style={styles.card}>
-          <Text style={styles.kicker}>AVAILABILITY</Text>
-          <View style={styles.choiceRow}>
-            {['available', 'available_today', 'by_appointment', 'busy', 'unavailable'].map((status) => (
-              <Pressable key={status} style={styles.choice} onPress={() => client.post('/job-chats/availability', { status })}>
-                <Text style={styles.body}>{status.replace('_', ' ')}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      {suggestDecline ? (
-        <View style={styles.block}>
-          <Text style={styles.body}>This sounds like you cannot take the job. Decline it only if you mean to.</Text>
-          <Pressable onPress={async () => { await client.post(`/job-chats/${jobId}/decline`, { reason: 'not_available' }); setSuggestDecline(false); }}><Text style={styles.link}>Decline this job</Text></Pressable>
-        </View>
-      ) : null}
       {sendError ? (
         <View style={styles.block}>
           <Text style={styles.body}>{sendError}</Text>
-          <Pressable onPress={() => draft.trim() && send(draft.trim())}><Text style={styles.link}>Retry</Text></Pressable>
+          <Pressable onPress={() => setSendError('')}><Text style={styles.link}>Close</Text></Pressable>
         </View>
       ) : null}
       {blocked ? (
@@ -399,6 +411,30 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload }: {
           <Pressable onPress={() => setBlocked('')}><Text style={styles.link}>Edit message</Text></Pressable>
         </View>
       ) : null}
+
+      <StatusCard
+        thread={thread}
+        otherName={otherName}
+        started={started}
+        showNoReply={showNoReply}
+        feeTotal={feeTotal}
+        onBook={() => { setSheetError(''); setSheet('book'); }}
+        onQuote={openQuote}
+        onAcceptInspection={() => act(async () => { await client.post(`/job-chats/${jobId}/inspection/respond`, { action: 'accept' }); }, 'The time was not accepted.')}
+        onNewTime={() => { setSheetError(''); setSheet('book'); }}
+        onWait={() => setHoldReply(true)}
+        onReplace={() => act(async () => { await client.post(`/job-chats/${jobId}/replacement`, {}); }, 'Could not ask for another artisan.')}
+        onApprove={() => act(async () => { if (agreement) await client.post(`/job-chats/${jobId}/agreements/${agreement.id}/approve`, {}); }, 'The quote was not approved.')}
+        onEdit={openQuote}
+        onFund={() => { setSheetError(''); setSheet('fund'); }}
+        onOpenProject={() => { if (thread.projectId && projectPath) Linking.openURL(projectPath(thread.projectId)); }}
+        onVerify={onVerify}
+        onDirections={() => {
+          const url = mapsUrl({ latitude: thread.inspection?.latitude, longitude: thread.inspection?.longitude, address: thread.inspection?.address || undefined });
+          if (url) Linking.openURL(url);
+        }}
+        onRequestChanges={async () => { await send('Please change the agreement.'); }}
+      />
 
       {!thread.closed ? (
         <View style={styles.composer}>
@@ -444,8 +480,30 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload }: {
         </Sheet>
       ) : null}
       {sheet === 'book' ? (
-        <Sheet title="Book an inspection" onClose={() => setSheet(null)}>
-          <Text style={styles.muted}>{otherName} looks at the job, then sends a price.</Text>
+        <Sheet title="Suggest a time" action="Send" onClose={() => setSheet(null)} onSubmit={async () => {
+          const fee = feeInput.trim() ? Number(feeInput) : null;
+          if (fee != null && !(fee >= 0)) {
+            setSheetError('Enter the inspection fee in naira, or leave it blank.');
+            return;
+          }
+          const chosen = days.find((item) => item.key === day);
+          try {
+            await client.post(`/job-chats/${jobId}/inspection/book`, {
+              day: chosen ? `${chosen.label} ${chosen.day} ${chosen.month}` : day,
+              window: windowLabel,
+              address: address.trim() || thread.inspection?.address || thread.area,
+              latitude: thread.inspection?.latitude,
+              longitude: thread.inspection?.longitude,
+              fee,
+            });
+            setSheet(null);
+            setSheetError('');
+            await load();
+          } catch (err) {
+            setSheetError(err instanceof Error ? err.message : 'The time was not sent.');
+          }
+        }}>
+          <Text style={styles.label}>Day</Text>
           <View style={styles.choiceRow}>
             {days.map((item) => (
               <Pressable key={item.key} style={[styles.choice, day === item.key && styles.choiceOn]} onPress={() => setDay(item.key)}>
@@ -453,6 +511,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload }: {
               </Pressable>
             ))}
           </View>
+          <Text style={styles.label}>Window</Text>
           <View style={styles.choiceRow}>
             {WINDOWS.map((item) => (
               <Pressable key={item} style={[styles.choice, windowLabel === item && styles.choiceOn]} onPress={() => setWindowLabel(item)}>
@@ -460,39 +519,74 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload }: {
               </Pressable>
             ))}
           </View>
-          <Text style={styles.muted}>{thread.inspection?.address || address || thread.area}</Text>
-          <Text style={styles.muted}>Inspection fee: {thread.inspection?.feeLabel || 'Not priced yet'}</Text>
-          <Pressable style={styles.black} onPress={async () => {
-            const chosen = days.find((item) => item.key === day);
-            await client.post(`/job-chats/${jobId}/inspection/book`, {
-              day: chosen ? `${chosen.label} ${chosen.day} ${chosen.month}` : day,
-              window: windowLabel,
-              address: thread.inspection?.address || address || thread.area,
-              latitude: thread.inspection?.latitude,
-              longitude: thread.inspection?.longitude,
-            });
-            setSheet(null);
-            await load();
-          }}><Text style={styles.blackText}>Send request</Text></Pressable>
+          <Text style={styles.label}>Address</Text>
+          <TextInput value={address} onChangeText={setAddress} placeholder={thread.inspection?.address || thread.area || 'Inspection address'} style={styles.field} />
+          <Text style={styles.label}>Inspection fee (₦)</Text>
+          <TextInput value={feeInput} onChangeText={setFeeInput} placeholder={thread.inspection?.feeLabel || 'Not priced yet'} keyboardType="decimal-pad" style={styles.field} />
+          {sheetError ? <Text style={styles.error}>{sheetError}</Text> : null}
         </Sheet>
       ) : null}
       {sheet === 'quote' ? (
-        <Sheet title="Send quote" onClose={() => setSheet(null)}>
-          <TextInput value={scope} onChangeText={setScope} placeholder="Work to be done" style={styles.field} />
-          <TextInput value={stageName} onChangeText={setStageName} placeholder="Stage" style={styles.field} />
-          <TextInput value={stageAmount} onChangeText={setStageAmount} placeholder="Price in naira" keyboardType="number-pad" style={styles.field} />
-          <TextInput value={doneWhen} onChangeText={setDoneWhen} placeholder="Done when" style={styles.field} />
-          <Pressable style={styles.black} onPress={async () => {
+        <Sheet title="Send a quote" hint="Review your quotation before sending." action="Send quote" onClose={() => setSheet(null)} onSubmit={async () => {
+          const amount = Number(stageAmount);
+          if (!scope.trim()) {
+            setSheetError('Write the work to be done.');
+            return;
+          }
+          if (!(amount > 0)) {
+            setSheetError('Enter the price in naira.');
+            return;
+          }
+          try {
             await client.post(`/job-chats/${jobId}/agreements`, {
               title: thread.title,
               scope,
-              contractorAmount: Number(stageAmount),
+              exclusions,
+              materialsBy,
+              contractorAmount: amount,
               inspectionChoice: 'skipped',
-              stages: [{ name: stageName, amount: Number(stageAmount), doneWhen, duration: 'As agreed' }],
+              stages: [{ name: stageName || 'The agreed work', amount, doneWhen: doneWhen || 'The agreed work is finished.', duration: 'As agreed' }],
             });
             setSheet(null);
+            setSheetError('');
             await load();
-          }}><Text style={styles.blackText}>Send quote</Text></Pressable>
+          } catch (err) {
+            setSheetError(err instanceof Error ? err.message : 'The quote was not sent.');
+          }
+        }}>
+          <Text style={styles.label}>Scope</Text>
+          <TextInput value={scope} onChangeText={setScope} placeholder="Work to be done" style={styles.field} />
+          <Text style={styles.label}>What is not included</Text>
+          <TextInput value={exclusions} onChangeText={setExclusions} placeholder="Parts or work left out" style={styles.field} />
+          <Text style={styles.label}>Who buys materials?</Text>
+          <View style={styles.choiceRow}>
+            {MATERIALS.map((item) => (
+              <Pressable key={item} style={[styles.choice, materialsBy === item && styles.choiceOn]} onPress={() => setMaterialsBy(item)}>
+                <Text style={materialsBy === item ? styles.choiceOnText : styles.body}>{item}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.label}>Stage</Text>
+          <TextInput value={stageName} onChangeText={setStageName} placeholder="The agreed work" style={styles.field} />
+          <Text style={styles.label}>Price (₦)</Text>
+          <TextInput value={stageAmount} onChangeText={setStageAmount} placeholder="0" keyboardType="decimal-pad" style={styles.field} />
+          <Text style={styles.label}>Done when</Text>
+          <TextInput value={doneWhen} onChangeText={setDoneWhen} placeholder="The agreed work is finished." style={styles.field} />
+          {sheetError ? <Text style={styles.error}>{sheetError}</Text> : null}
+        </Sheet>
+      ) : null}
+      {sheet === 'decline' ? (
+        <Sheet title="Decline this job?" hint="If you are unavailable, BuildMyHouse can connect the homeowner with another artisan." action="Decline job" onClose={() => setSheet(null)} onSubmit={async () => {
+          try {
+            await client.post(`/job-chats/${jobId}/decline`, { reason: 'not_available' });
+            setSheet(null);
+            await load();
+          } catch (err) {
+            setSheetError(err instanceof Error ? err.message : 'The job was not declined.');
+          }
+        }}>
+          <Pressable onPress={() => setSheet(null)}><Text style={styles.link}>Continue chatting</Text></Pressable>
+          {sheetError ? <Text style={styles.error}>{sheetError}</Text> : null}
         </Sheet>
       ) : null}
       {sheet === 'fund' && agreement?.money ? (
@@ -501,185 +595,212 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload }: {
           <Text style={styles.body}>{thread.payLine}</Text>
           <Text style={styles.muted}>Bank transfer or card. BuildMyHouse confirms the payment before work starts.</Text>
           <Pressable style={styles.black} onPress={async () => {
-            await client.post(`/job-chats/${jobId}/funding/declare`, { amount: agreement.money?.firstStageDue });
-            setSheet(null);
-            await load();
+            try {
+              await client.post(`/job-chats/${jobId}/funding/declare`, { amount: agreement.money?.firstStageDue });
+              setSheetError('');
+              setSheet(null);
+              await load();
+            } catch (err) {
+              setSheetError(err instanceof Error ? err.message : 'The payment was not declared.');
+            }
           }}><Text style={styles.blackText}>I've sent {naira(agreement.money.firstStageDue)}</Text></Pressable>
+          {sheetError ? <Text style={styles.error}>{sheetError}</Text> : null}
         </Sheet>
       ) : null}
     </KeyboardAvoidingView>
   );
 }
 
-function StatusCard({ thread, otherName, segment, showNoReply, feeTotal, busy, onBook, onQuote, onAcceptInspection, onNewTime, onTravel, onWait, onReplace, onApprove, onEdit, onFund, onDirections, onWithdraw, onRequestChanges }: {
+function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook, onQuote, onAcceptInspection, onNewTime, onWait, onReplace, onApprove, onEdit, onFund, onDirections, onOpenProject, onVerify, onRequestChanges }: {
   thread: Thread;
   otherName: string;
-  segment: number;
+  started: boolean;
   showNoReply: boolean;
   feeTotal: number;
-  busy: boolean;
   onBook: () => void;
   onQuote: () => void;
   onAcceptInspection: () => void;
   onNewTime: () => void;
-  onTravel: (step: 'en_route' | 'arrived') => void;
   onWait: () => void;
   onReplace: () => void;
   onApprove: () => void;
   onEdit: () => void;
   onFund: () => void;
   onDirections: () => void;
-  onWithdraw: () => void;
+  onOpenProject: () => void;
+  onVerify?: () => void;
   onRequestChanges: () => void;
 }) {
   const agreement = thread.agreement;
   const inspection = thread.inspection;
-  let kicker = 'NEXT STEP';
+  const money = agreement?.money;
   let title = '';
   let line = '';
-  let actions: { label: string; onPress: () => void; solid?: boolean; green?: boolean }[] = [];
+  let waiting = '';
+  let actions: { label: string; onPress: () => void; solid?: boolean }[] = [];
+  const homeownerMoney = thread.viewerRole !== 'provider' && money;
 
-  if (thread.status === 'finding_replacement') {
-    kicker = 'FINDING SOMEONE';
+  if (thread.fundingConfirmedAt && thread.projectId) {
+    title = 'Your project is ready.';
+    actions = [{ label: 'Open the project', onPress: onOpenProject, solid: true }];
+  } else if (thread.status === 'finding_replacement') {
     title = 'Finding another artisan';
     line = 'Your photos and notes stay with the job. Your chat stays here.';
   } else if (showNoReply) {
-    kicker = '15 MIN, NO REPLY';
     title = `${otherName} hasn't answered yet`;
     line = 'You can give them more time, or we can find someone else now.';
     actions = [
-      { label: 'Give him 15 min', onPress: onWait },
-      { label: 'Find another plumber', onPress: onReplace, solid: true },
+      { label: 'Find another artisan', onPress: onReplace, solid: true },
+      { label: 'Give them 15 min', onPress: onWait },
     ];
-  } else if (agreement?.bothApproved && thread.viewerRole !== 'provider' && thread.providerVerified && !thread.fundingConfirmedAt) {
-    kicker = 'FUND STAGE 1';
-    title = `Pay ${naira(agreement.money?.firstStageDue)}`;
-    line = thread.payLine || '';
-    actions = [{ label: `Pay ${naira(agreement.money?.firstStageDue)}`, onPress: onFund, solid: true }];
-  } else if (agreement && agreement.status !== 'accepted' && !agreement.bothApproved) {
-    kicker = thread.viewerRole === 'provider' ? 'AGREEMENT SENT' : 'AGREEMENT';
-    title = agreement.title || agreement.scope;
-    const money = agreement.money;
-    const stages = (money?.stages || []).map((stage) => `${stage.name} ${naira(stage.amount)}`).filter(Boolean).join('. ');
-    line = thread.viewerRole === 'provider'
-      ? [agreement.scope, agreement.materialsBy ? `Materials: ${agreement.materialsBy}` : '', stages, `Full job price ${naira(money?.contractorAmount)}`, money?.line].filter(Boolean).join('. ')
-      : [agreement.scope, agreement.exclusions ? `Not included: ${agreement.exclusions}` : '', agreement.materialsBy ? `Materials: ${agreement.materialsBy}` : '', stages, `Job price ${naira(money?.contractorAmount)}. Fee ${naira(feeTotal)}. Contingency (20%) ${naira(money?.contingencyFee)}. Total ${naira(money?.totalPayable)}. First stage ${naira(money?.firstStageDue)}`].filter(Boolean).join(' ');
+  } else if (agreement?.bothApproved && !thread.providerVerified) {
+    title = thread.viewerRole === 'provider' ? 'Complete verification before work can begin.' : 'Waiting for artisan verification.';
+    if (thread.viewerRole === 'provider' && onVerify) actions = [{ label: 'Complete verification', onPress: onVerify, solid: true }];
+  } else if (agreement?.bothApproved && thread.providerVerified && !thread.fundingConfirmedAt) {
     if (thread.viewerRole === 'provider') {
-      actions = agreement.homeownerApproved
-        ? (agreement.approvedByMe ? [] : [{ label: 'Approve agreement', onPress: onApprove, solid: true }])
-        : [{ label: 'Edit agreement', onPress: onEdit }, { label: 'Regenerate', onPress: onQuote }, { label: 'Withdraw', onPress: onWithdraw }];
-    } else if (!agreement.approvedByMe) {
+      waiting = thread.fundingDeclaredAt ? 'Payment is waiting for confirmation.' : 'Waiting for the homeowner to pay the first stage.';
+    } else if (thread.fundingDeclaredAt) {
+      waiting = 'Payment is waiting for confirmation.';
+    } else {
+      title = 'Your first stage is ready for funding.';
+      line = thread.payLine || '';
+      actions = [{ label: 'Declare payment', onPress: onFund, solid: true }];
+    }
+  } else if (agreement && !agreement.bothApproved) {
+    title = (agreement.version || 1) > 1 ? 'The quotation has been updated.' : 'Review and approve the quotation.';
+    line = agreement.scope;
+    if (agreement.approvedByMe) waiting = 'Waiting for the other person to approve.';
+    else if (thread.viewerRole === 'provider') {
       actions = [
+        { label: (agreement.version || 1) > 1 ? 'Approve updated quote' : 'Approve', onPress: onApprove, solid: true },
+        { label: 'Send revised quotation', onPress: onEdit },
+      ];
+    } else {
+      actions = [
+        { label: (agreement.version || 1) > 1 ? 'Approve updated quote' : 'Approve', onPress: onApprove, solid: true },
         { label: 'Request changes', onPress: onRequestChanges },
-        { label: 'Approve agreement', onPress: onApprove, solid: true },
       ];
     }
-  } else if (inspection?.status === 'accepted' && thread.viewerRole === 'provider' && !thread.arrivedAt) {
-    kicker = 'INSPECTION';
-    title = thread.enRouteAt ? 'Heading there' : `${inspection.day}, ${inspection.window}`;
-    line = [inspection.address, inspection.landmark].filter(Boolean).join(' · ');
-    actions = thread.enRouteAt
-      ? [{ label: "I've arrived", onPress: () => onTravel('arrived'), green: true }]
-      : [{ label: 'Directions', onPress: onDirections }, { label: "I'm on my way", onPress: () => onTravel('en_route'), green: true }];
   } else if (inspection?.status === 'accepted') {
-    kicker = 'INSPECTION BOOKED';
-    title = `${inspection.day}, ${inspection.window}`;
-    line = thread.arrivedAt ? `${otherName} is at the gate.` : thread.enRouteAt ? `${otherName} is on the way.` : [inspection.address, inspection.feeLabel].filter(Boolean).join(' · ');
+    title = 'Your appointment time is agreed.';
+    line = [inspection.day, inspection.window, inspection.address, inspection.feeLabel].filter(Boolean).join(' · ');
+    if (thread.viewerRole === 'provider') actions = [{ label: 'Send a quote', onPress: onQuote, solid: true }];
   } else if (inspection?.status === 'proposed' || inspection?.status === 'rescheduled') {
-    const mine = thread.viewerRole === 'provider' ? 'The artisan' : 'The homeowner';
-    kicker = 'INSPECTION REQUEST';
-    title = `${inspection.day}, ${inspection.window}`;
-    line = [inspection.address, inspection.feeLabel].filter(Boolean).join(' · ');
-    const canAnswer = inspection.proposedRole && inspection.proposedRole !== thread.viewerRole;
-    actions = canAnswer
-      ? [
-        { label: 'New time', onPress: onNewTime },
-        { label: 'Accept', onPress: onAcceptInspection, green: true },
-      ]
-      : [{ label: 'New time', onPress: onNewTime }];
-    if (!canAnswer) line = 'Waiting for the other person to accept this time.';
-    if (inspection.status === 'rescheduled') line = `${mine === 'The artisan' ? otherName : 'You'} can pick another time.`;
-  } else if (thread.viewerRole === 'provider') {
-    kicker = 'YOUR NEXT STEP';
-    title = 'Suggest an inspection time';
-    line = 'Or send a quote if the photos are enough.';
+    const canAnswer = Boolean(inspection.proposedRole && inspection.proposedRole !== thread.viewerRole);
+    line = [inspection.day, inspection.window, inspection.address, inspection.feeLabel].filter(Boolean).join(' · ');
+    if (canAnswer) {
+      title = inspection.proposedRole === 'provider' ? 'Your artisan has suggested a time.' : `${otherName} has suggested a time.`;
+      actions = [
+        { label: 'Accept time', onPress: onAcceptInspection, solid: true },
+        { label: 'Suggest another time', onPress: onNewTime },
+      ];
+    } else {
+      waiting = 'Waiting for the other person to accept this time.';
+    }
+  } else if (thread.viewerRole === 'provider' && started) {
+    title = 'Ready to arrange the next step?';
     actions = [
-      { label: 'Send quote', onPress: onQuote },
       { label: 'Suggest a time', onPress: onBook, solid: true },
+      { label: 'Send a quote', onPress: onQuote },
     ];
+  } else if (thread.viewerRole === 'provider') {
+    waiting = 'You can message the homeowner now.';
+  } else if (started) {
+    waiting = '';
   } else if (thread.providerName) {
-    kicker = 'NEXT STEP';
-    title = `Book ${otherName}'s inspection`;
-    line = inspection?.feeLabel || 'Pick a time that works.';
-    actions = [{ label: 'Book inspection', onPress: onBook, solid: true }];
+    waiting = `You can message ${otherName} now.`;
   }
 
-  if (!title) return null;
+  if (!title && !waiting) return null;
   return (
-    <View style={styles.card}>
-      <Text style={styles.kicker}>{kicker}</Text>
-      <Text style={styles.pinTitle}>{title}</Text>
-      {line ? <Text style={styles.body}>{line}</Text> : null}
-      <View style={styles.bar}>{Array.from({ length: 5 }, (_, index) => <View key={index} style={[styles.seg, index <= segment && styles.segOn]} />)}</View>
-      {actions.length ? (
-        <View style={styles.choiceRow}>
-          {actions.map((action) => (
-            <Pressable key={action.label} style={[styles.action, action.solid && styles.black, action.green && styles.green]} disabled={busy} onPress={action.onPress}>
-              <Text style={action.solid || action.green ? styles.blackText : styles.body}>{busy ? '...' : action.label}</Text>
-            </Pressable>
-          ))}
+    <View style={styles.next}>
+      {title ? <Text style={styles.pinTitle}>{title}</Text> : null}
+      {waiting ? <Text style={styles.muted}>{waiting}</Text> : null}
+      {line ? <Text style={styles.body} numberOfLines={4}>{line}</Text> : null}
+      {homeownerMoney && agreement && !agreement.bothApproved ? (
+        <View style={styles.details}>
+          <Text style={styles.body}>Job price {naira(money?.contractorAmount)}</Text>
+          <Text style={styles.body}>Fee {naira(feeTotal)}</Text>
+          <Text style={styles.body}>Contingency {naira(money?.contingencyFee)}</Text>
+          <Text style={styles.body}>Total budget {naira(money?.totalPayable)}</Text>
+          <Text style={styles.pinTitle}>Due now {naira(money?.firstStageDue)}</Text>
+          {thread.payLine ? <Text style={styles.muted}>{thread.payLine}</Text> : null}
         </View>
       ) : null}
+      {thread.viewerRole === 'provider' && money && agreement && !agreement.bothApproved ? (
+        <>
+          <Text style={styles.body}>Your price {naira(money.contractorAmount)}</Text>
+          {money.line ? <Text style={styles.muted}>{money.line}</Text> : null}
+        </>
+      ) : null}
+      {inspection?.status === 'accepted' && thread.viewerRole === 'provider' ? (
+        <Pressable onPress={onDirections}><Text style={styles.link}>Directions</Text></Pressable>
+      ) : null}
+      {actions.map((action) => (
+        <Pressable key={action.label} style={[styles.stepButton, action.solid && styles.black]} onPress={action.onPress}>
+          <Text style={action.solid ? styles.blackText : styles.body}>{action.label}</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
 
-function PinDrop({ pin, onPick }: { pin: { latitude: number; longitude: number } | null; onPick: (next: { latitude: number; longitude: number }) => void }) {
-  const center = pin || DEFAULT_PIN;
-  if (Platform.OS !== 'web') {
-    const maps = require('react-native-maps');
-    const MapView = maps.default;
-    const Marker = maps.Marker;
-    return (
-      <MapView
-        style={styles.map}
-        initialRegion={{ ...center, latitudeDelta: 0.05, longitudeDelta: 0.05 }}
-        onPress={(event: { nativeEvent: { coordinate: { latitude: number; longitude: number } } }) => onPick(event.nativeEvent.coordinate)}
-      >
-        <Marker coordinate={center} />
-      </MapView>
-    );
-  }
-  const tile = tileUrl(center.latitude, center.longitude);
+function Sheet({ title, hint, action, children, onClose, onSubmit }: {
+  title: string;
+  hint?: string;
+  action?: string;
+  children: ReactNode;
+  onClose: () => void;
+  onSubmit?: () => void | Promise<void>;
+}) {
+  const [pending, setPending] = useState(false);
   return (
-    <Pressable
-      onPress={(event) => {
-        const native = event.nativeEvent as { locationX?: number; locationY?: number };
-        onPick(pointFromTilePress(center, native.locationX || 120, native.locationY || 55, 240, 110));
-      }}
-    >
-      {tile ? <Image source={{ uri: tile }} style={styles.map} /> : <View style={styles.map} />}
-      <Text style={styles.muted}>Tap the map to drop a pin.</Text>
-    </Pressable>
-  );
-}
-
-function Sheet({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
-  return (
-    <View style={styles.sheet}>
-      <View style={styles.sheetHead}>
-        <Text style={styles.pinTitle}>{title}</Text>
-        <Pressable onPress={onClose}><Text style={styles.body}>Close</Text></Pressable>
+    <View style={styles.overlay}>
+      <Pressable style={styles.backdrop} onPress={onClose} />
+      <View style={styles.sheet}>
+        <View style={styles.sheetHead}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.pinTitle}>{title}</Text>
+            {hint ? <Text style={styles.muted}>{hint}</Text> : null}
+          </View>
+          <Pressable onPress={onClose}><Text style={styles.body}>Close</Text></Pressable>
+        </View>
+        <ScrollView keyboardShouldPersistTaps="handled" style={styles.sheetScroll} contentContainerStyle={{ gap: 8 }}>
+          {children}
+        </ScrollView>
+        {onSubmit && action ? (
+          <Pressable
+            style={styles.black}
+            disabled={pending}
+            onPress={async () => {
+              setPending(true);
+              try { await onSubmit(); } finally { setPending(false); }
+            }}
+          >
+            <Text style={styles.blackText}>{pending ? 'Sending...' : action}</Text>
+          </Pressable>
+        ) : null}
       </View>
-      {children}
     </View>
   );
 }
 
 const styles = {
-  screen: { flex: 1, backgroundColor: '#fff' },
+  screen: { flex: 1, backgroundColor: '#fff', position: 'relative' as const },
   page: { flex: 1, backgroundColor: '#fff', padding: 24, gap: 8 },
-  header: { flexDirection: 'row' as const, gap: 12, alignItems: 'center' as const, padding: 16, borderBottomWidth: 1, borderBottomColor: '#eee' },
+  header: { paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#eee' },
+  job: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#eee' },
+  expanded: { maxHeight: 180, overflow: 'scroll' as const, backgroundColor: '#f3f4f6', paddingHorizontal: 16, paddingVertical: 10, gap: 6 },
+  messages: { flex: 1, minHeight: 0 },
+  thumb: { width: 72, height: 72, borderRadius: 8, backgroundColor: '#e5e7eb' },
+  next: { borderTopWidth: 1, borderTopColor: '#eee', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 8, gap: 8 },
+  stepButton: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, minHeight: 44, alignItems: 'center' as const, justifyContent: 'center' as const, paddingHorizontal: 14 },
+  label: { fontSize: 12, fontWeight: '600' as const, marginTop: 4 },
+  error: { color: '#a32d2d', fontSize: 13 },
+  details: { gap: 2 },
+  overlay: { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' as const, zIndex: 30 },
+  backdrop: { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)', zIndex: 1 },
+  sheetScroll: { maxHeight: 360 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#eee', alignItems: 'center' as const, justifyContent: 'center' as const },
   avatarText: { fontWeight: '700' as const },
   headerTitle: { fontSize: 16, fontWeight: '700' as const },
@@ -708,14 +829,14 @@ const styles = {
   body: { color: '#111', lineHeight: 20 },
   title: { fontSize: 22, fontWeight: '700' as const },
   link: { color: '#16A34A', fontWeight: '700' as const, paddingVertical: 6 },
-  composer: { flexDirection: 'row' as const, gap: 8, alignItems: 'center' as const, padding: 12 },
+  composer: { flexDirection: 'row' as const, gap: 8, alignItems: 'center' as const, padding: 12, borderTopWidth: 1, borderTopColor: '#eee', backgroundColor: '#fff' },
   plus: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#f3f4f6', alignItems: 'center' as const, justifyContent: 'center' as const },
   plusText: { fontSize: 22, lineHeight: 24 },
   input: { flex: 1, minHeight: 44, borderRadius: 22, backgroundColor: '#f3f4f6', paddingHorizontal: 14 },
   send: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#111', alignItems: 'center' as const, justifyContent: 'center' as const },
   sendText: { color: '#fff', fontSize: 18 },
   block: { marginHorizontal: 12, padding: 10, backgroundColor: '#FEF2F2', borderRadius: 12 },
-  sheet: { borderTopWidth: 1, borderTopColor: '#eee', padding: 16, gap: 8, backgroundColor: '#fff' },
+  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 10, maxHeight: '92%' as const, zIndex: 2 },
   sheetHead: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'center' as const },
   row: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },
   field: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, minHeight: 44, paddingHorizontal: 12 },
