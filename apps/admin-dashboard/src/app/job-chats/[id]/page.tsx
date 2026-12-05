@@ -32,6 +32,9 @@ type Detail = {
   inspection?: { day?: string | null; window?: string | null; status?: string | null; address?: string | null };
   messages: Message[];
   flags?: { id: string; kind: string; dismissedAt: string | null }[];
+  agreementVersions?: { id: string; version: number; status: string }[];
+  previousProviders?: { userId: string; leftAt: string; leftReason?: string | null }[];
+  events?: { id: string; type: string; createdAt: string }[];
   agreement: { id: string; version: number; status: string; scope: string; bothApproved?: boolean } | null;
 };
 
@@ -146,10 +149,16 @@ export default function JobChatDetailPage() {
           <button className="mt-2 w-full rounded-xl border px-3 py-2 text-left" type="button" onClick={async () => setLink((await api.post<{ link: string }>(`/admin/job-chats/${detail.id}/resend`, { role: 'homeowner' })).link)}>Resend homeowner link</button>
           <button className="mt-2 w-full rounded-xl border px-3 py-2 text-left" type="button" onClick={async () => setLink((await api.post<{ link: string }>(`/admin/job-chats/${detail.id}/resend`, { role: 'provider' })).link)}>Resend artisan link</button>
           {link ? <p className="mt-2 break-all text-xs">{link}</p> : null}
+          <button className="mt-2 w-full rounded-xl border px-3 py-2 text-left" type="button" onClick={async () => { await api.post(`/admin/job-chats/${detail.id}/remind`, {}); load(); }}>Remind</button>
+          <button className="mt-2 w-full rounded-xl border px-3 py-2 text-left" type="button" onClick={async () => { await api.post(`/admin/job-chats/${detail.id}/verification`, {}); load(); }}>Request verification</button>
+          {detail.projectId ? <Link className="mt-2 block rounded-xl border px-3 py-2" href={`/projects/${detail.projectId}`}>Open project</Link> : null}
+          {(detail.agreementVersions || []).map((version) => <p key={version.id} className="mt-1 text-xs">Version {version.version}: {version.status}</p>)}
+          {(detail.previousProviders || []).map((person) => <p key={person.userId} className="mt-1 text-xs">Previous artisan left {person.leftReason || ''}</p>)}
+          {(detail.events || []).slice(0, 8).map((event) => <p key={event.id} className="mt-1 text-xs">{event.type}</p>)}
         </section>
         <section className="rounded-2xl border bg-white p-4 text-sm">
           <button className="w-full rounded-xl border border-red-200 px-3 py-2 text-left text-red-600" type="button" onClick={async () => { await api.post(`/admin/job-chats/${detail.id}/close`, {}); load(); }}>Close this job chat</button>
-          {detail.flags?.filter((flag) => !flag.dismissedAt).map((flag) => <p key={flag.id} className="mt-2 text-xs">Blocked contact attempt ({flag.kind}). The message was not sent.</p>)}
+          {detail.flags?.filter((flag) => !flag.dismissedAt).map((flag) => <p key={flag.id} className="mt-2 text-xs">Contact was flagged for review ({flag.kind}).</p>)}
           {error ? <p className="mt-2 text-red-600">{error}</p> : null}
         </section>
       </aside>

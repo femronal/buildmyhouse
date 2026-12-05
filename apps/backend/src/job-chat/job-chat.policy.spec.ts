@@ -16,6 +16,11 @@ import {
   priceBreakdown,
   providerMoneyView,
   accountRoleFits,
+  contactAction,
+  suggestsDecline,
+  providerIsSilent,
+  withSafetyInspection,
+  withSingleInspectionStage,
 } from './job-chat.policy';
 
 const stages = [
@@ -196,5 +201,45 @@ describe('job chat policy', () => {
     const replacement = { role: 'provider' as const, userId: 'artisan-b', visibleFrom: new Date('2026-12-02T09:00:00Z'), leftAt: null };
     const pin = { id: 'pin', senderId: 'home', type: 'location', visibility: 'all', createdAt: new Date('2026-12-01T09:00:00Z'), content: '6.5244, 3.3792' };
     expect(canSeeMessage(replacement, pin, 'home')).toBe(true);
+  });
+
+  it('blocks a phone, flags an unclear line, and lets a price through', () => {
+    expect(contactAction('08031234567')).toBe('block');
+    expect(contactAction('ada@example.com')).toBe('block');
+    expect(contactAction('whatsapp me when you are close')).toBe('flag');
+    expect(contactAction('The coil is ₦50,000')).toBe('allow');
+    expect(contactAction('The pipe is 20 mm')).toBe('allow');
+    expect(suggestsDecline("I'm busy, I can't take this")).toBe(true);
+    expect(suggestsDecline('I can come tomorrow')).toBe(false);
+  });
+
+  it('forces an inspection on a hand-written structural quote and keeps one inspection stage', () => {
+    const handwritten = withSafetyInspection(normalizeAgreement({
+      title: 'Wall repair',
+      scope: 'There is a structural crack',
+      contractorAmount: 40000,
+      stages: [{ name: 'Repair', doneWhen: 'The wall is sound', amount: 40000, duration: '2 days' }],
+      inspectionChoice: 'skipped',
+    }), 'structural crack');
+    expect(handwritten.inspectionChoice).toBe('required');
+    const booked = withSingleInspectionStage(handwritten, 10000);
+    expect(booked.stages.filter((stage) => /inspect/i.test(stage.name))).toHaveLength(1);
+    expect(booked.stages[0].amount).toBe(10000);
+    expect(agreementProblems({ ...handwritten, inspectionChoice: 'required', inspectionFee: 0, stages: handwritten.stages })).not.toEqual([]);
+  });
+
+  it('closes a silent assignment after 15 minutes and keeps a booked inspection open', () => {
+    const joinedAt = new Date(Date.now() - 16 * 60 * 1000);
+    expect(providerIsSilent({ joinedAt, lastProviderMessageAt: null, agreementOpen: false })).toBe(true);
+    expect(providerIsSilent({ joinedAt, lastProviderMessageAt: new Date(), agreementOpen: false })).toBe(false);
+    expect(providerIsSilent({ joinedAt, lastProviderMessageAt: null, inspectionStatus: 'accepted', agreementOpen: false })).toBe(false);
+    expect(providerIsSilent({ joinedAt: new Date(), lastProviderMessageAt: null, agreementOpen: false })).toBe(false);
+  });
+
+  it('creates a draft project only after both approvals and a verified artisan, then activates once', () => {
+    expect(canConvert({ sameVersionApprovedByBoth: true, providerVerified: true, fundingConfirmed: false, projectId: null })).toBe('funding_pending');
+    expect(canConvert({ sameVersionApprovedByBoth: true, providerVerified: false, fundingConfirmed: true, projectId: null })).toBe('verification_pending');
+    expect(canConvert({ sameVersionApprovedByBoth: true, providerVerified: true, fundingConfirmed: true, projectId: null })).toBe('ready');
+    expect(canConvert({ sameVersionApprovedByBoth: true, providerVerified: true, fundingConfirmed: true, projectId: 'project-1' })).toBe('already_active');
   });
 });

@@ -23,6 +23,9 @@ type Row = {
   lastMessageAt?: string;
   inspectionDay?: string | null;
   inspectionStatus?: string | null;
+  declined?: boolean;
+  homeownerJoined?: boolean;
+  providerJoined?: boolean;
 };
 
 type Created = {
@@ -67,6 +70,7 @@ export default function JobChatsPage() {
   const [filter, setFilter] = useState('attention');
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<Created | null>(null);
+  const [summary, setSummary] = useState<{ minutesToReply: number | null; minutesToAgreement: number | null; minutesToPayment: number | null } | null>(null);
   const [query, setQuery] = useState('');
   const [artisanQuery, setArtisanQuery] = useState('');
   const [artisans, setArtisans] = useState<Artisan[]>([]);
@@ -81,6 +85,7 @@ export default function JobChatsPage() {
 
   const load = () => {
     api.get<Row[]>('/admin/job-chats').then(setRows).catch((err) => setError(err.message));
+    api.get<{ minutesToReply: number | null; minutesToAgreement: number | null; minutesToPayment: number | null }>('/admin/job-chats/summary').then(setSummary).catch(() => setSummary(null));
   };
 
   useEffect(() => { load(); }, []);
@@ -105,7 +110,15 @@ export default function JobChatsPage() {
       if (filter === 'all') return row.status !== 'closed';
       if (filter === 'no_reply') return (row.silentMinutes || 0) >= 15 && row.status !== 'project_active' && row.status !== 'closed';
       if (filter === 'inspection_today') return row.inspectionDay === new Date().toISOString().slice(0, 10) && !!row.inspectionStatus;
+      if (filter === 'declined') return Boolean(row.declined);
       if (filter === 'contact_shared') return row.openFlags > 0;
+      if (filter === 'awaiting_homeowner') return row.status === 'awaiting_participant' && !row.homeownerJoined;
+      if (filter === 'awaiting_artisan') return row.status === 'awaiting_participant' && !row.providerJoined;
+      if (filter === 'replacement') return row.status === 'finding_replacement';
+      if (filter === 'agreement') return row.status === 'awaiting_approval';
+      if (filter === 'verification') return row.status === 'verification_pending';
+      if (filter === 'funding') return row.status === 'funding_pending';
+      if (filter === 'converted') return row.status === 'project_active';
       if (filter === 'closed') return row.status === 'closed';
       return row.status === filter;
     });
@@ -116,12 +129,22 @@ export default function JobChatsPage() {
   const agreementReady = rows.filter((row) => row.status === 'awaiting_approval').length;
   const funding = rows.filter((row) => row.status === 'funding_pending').length;
   const active = rows.filter((row) => row.status === 'project_active').length;
-  const conversion = rows.length ? Math.round((active / rows.length) * 100) : 0;
+  const minutes = (value: number | null | undefined) => (value == null ? 'Not yet' : `${value} min`);
 
   const chips: Array<[string, string, number]> = [
     ['attention', 'Needs you', attention],
+    ['awaiting_homeowner', 'Awaiting homeowner', rows.filter((row) => row.status === 'awaiting_participant' && !row.homeownerJoined).length],
+    ['awaiting_artisan', 'Awaiting artisan', rows.filter((row) => row.status === 'awaiting_participant' && !row.providerJoined).length],
+    ['declined', 'Declined', rows.filter((row) => row.declined).length],
+    ['replacement', 'Replacement', rows.filter((row) => row.status === 'finding_replacement').length],
     ['no_reply', 'No reply 15 min+', rows.filter((row) => (row.silentMinutes || 0) >= 15 && row.status !== 'project_active' && row.status !== 'closed').length],
+    ['agreement', 'Agreement', rows.filter((row) => row.status === 'awaiting_approval').length],
+    ['verification', 'Verification', rows.filter((row) => row.status === 'verification_pending').length],
+    ['funding', 'Funding', rows.filter((row) => row.status === 'funding_pending').length],
     ['inspection_today', 'Inspection today', rows.filter((row) => row.inspectionDay === new Date().toISOString().slice(0, 10) && row.inspectionStatus).length],
+    ['converted', 'Converted', rows.filter((row) => row.status === 'project_active').length],
+    ['closed', 'Closed', rows.filter((row) => row.status === 'closed').length],
+    ['contact_shared', 'Contact flags', rows.filter((row) => row.openFlags > 0).length],
     ['all', 'All', openCount],
   ];
 
@@ -142,7 +165,9 @@ export default function JobChatsPage() {
           ['Agreement ready', agreementReady, ''],
           ['Funding to confirm', funding, ''],
           ['Active this week', active, ''],
-          ['Chat to funded', `${conversion}%`, ''],
+          ['First reply', minutes(summary?.minutesToReply), ''],
+          ['To agreement', minutes(summary?.minutesToAgreement), ''],
+          ['To payment', minutes(summary?.minutesToPayment), ''],
         ].map(([label, value, tone]) => (
           <div key={String(label)} className="rounded-2xl border bg-white px-4 py-3">
             <div className="text-xs text-gray-500">{label}</div>

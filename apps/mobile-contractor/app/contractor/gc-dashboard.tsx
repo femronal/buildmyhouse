@@ -274,6 +274,9 @@ export default function GCDashboardScreen() {
           <Text className="text-white text-3xl" style={{ fontFamily: 'Poppins_700Bold' }} numberOfLines={1}>
             {displayName}
           </Text>
+          <TouchableOpacity onPress={() => router.push('/job-chats' as any)}>
+            <Text className="text-emerald-400 text-sm mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>Job chats</Text>
+          </TouchableOpacity>
         </View>
         <View className="flex-row flex-shrink-0">
           <TouchableOpacity

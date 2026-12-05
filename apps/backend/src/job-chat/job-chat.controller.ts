@@ -26,6 +26,12 @@ export class JobChatController {
     return this.jobs.declineToken(token, body.reason);
   }
 
+  @Post('availability')
+  @UseGuards(JwtAuthGuard)
+  availability(@Req() req: { user: { sub: string } }, @Body() body: { status: string }) {
+    return this.jobs.setAvailability(req.user.sub, body.status);
+  }
+
   @Get('mine')
   @UseGuards(JwtAuthGuard)
   mine(@Req() req: { user: { sub: string } }) {
@@ -36,6 +42,12 @@ export class JobChatController {
   @UseGuards(JwtAuthGuard)
   open(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
     return this.jobs.open(req.user.sub, id);
+  }
+
+  @Post(':id/messages/read')
+  @UseGuards(JwtAuthGuard)
+  markRead(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
+    return this.jobs.markRead(req.user.sub, id);
   }
 
   @Post(':id/messages')
@@ -104,6 +116,12 @@ export class JobChatController {
     @Body() body: { choice: 'required' | 'skipped' | 'undecided'; fee?: number | null },
   ) {
     return this.jobs.setInspection(req.user.sub, id, body.choice, body.fee);
+  }
+
+  @Post(':id/agreements/:agreementId/withdraw')
+  @UseGuards(JwtAuthGuard)
+  withdraw(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Param('agreementId') agreementId: string) {
+    return this.jobs.withdrawAgreement(req.user.sub, id, agreementId);
   }
 
   @Post(':id/agreements/:agreementId/approve')

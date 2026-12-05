@@ -329,6 +329,7 @@ jobs:
           AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET_CONTRACTOR }}
         run: |
           node ../mobile-homeowner/scripts/publish-web-assets.mjs
+          node ./scripts/sync-cloudfront-redirects.mjs
           if [ -n "$AWS_CLOUDFRONT_CONTRACTOR_ID" ]; then
             aws cloudfront create-invalidation --distribution-id "$AWS_CLOUDFRONT_CONTRACTOR_ID" --paths "/*" --region "$AWS_REGION"
           fi

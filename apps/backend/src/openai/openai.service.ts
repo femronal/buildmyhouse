@@ -1189,6 +1189,39 @@ export class OpenAIService {
       return null;
     }
   }
+
+  async draftReplacementBrief(params: {
+    title: string;
+    area: string;
+    urgency: string;
+    homeownerText: string;
+    photoCount: number;
+  }): Promise<string | null> {
+    if (!this.hasApiKey) return null;
+    const model = process.env.JOB_CHAT_AI_MODEL?.trim() || this.model || 'gpt-4o';
+    try {
+      const completion = await this.openai.chat.completions.create({
+        model,
+        temperature: 0,
+        max_tokens: 400,
+        messages: [
+          {
+            role: 'system',
+            content: 'Write a short job brief for a replacement artisan. Use only the homeowner report below. Do not invent a diagnosis, a price, a distance, or a count of artisans. Say that the text is what the homeowner reported, not a confirmed diagnosis. Do not include another artisan\'s words.',
+          },
+          {
+            role: 'user',
+            content: `Title: ${params.title}\nArea: ${params.area}\nUrgency: ${params.urgency}\nPhotos from the homeowner: ${params.photoCount}\n\n${params.homeownerText || 'The homeowner has not written a description yet.'}`,
+          },
+        ],
+      });
+      const text = completion.choices[0]?.message?.content?.trim();
+      return text || null;
+    } catch (error) {
+      this.logger.warn(`Replacement brief failed: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
 }
 
 

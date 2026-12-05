@@ -760,6 +760,7 @@ model JobChat {
   inspectionLandmark    String?
   inspectionStatus      String?
   inspectionProposedRole String?
+  providerBrief         String?   @db.Text
   enRouteAt             DateTime?
   arrivedAt             DateTime?
   fundingDeclaredAt     DateTime?
@@ -954,6 +955,8 @@ model Contractor {
   projects                        Int       @default(0)
   verified                        Boolean   @default(false)
   verifiedAt                      DateTime?
+  availability                    String    @default("unknown")
+  availabilityConfirmedAt         DateTime?
   imageUrl                        String?
   hiringFee                       Float
   type                            String // 'general_contractor' | 'subcontractor'

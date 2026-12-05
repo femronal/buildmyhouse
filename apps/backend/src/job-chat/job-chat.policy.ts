@@ -41,6 +41,31 @@ const CONTACT_LINK = /\b(?:https?:\/\/)?(?:wa\.me|api\.whatsapp\.com|whatsapp\.c
 const CONTACT_INTENT = /\b(?:whatsapp|what'?s\s*app|telegram|signal|snapchat|instagram|call me|text me|dm me|ping me|reach me|holla me|message me|my number|your number|phone number|drop your|send (?:me )?your (?:number|contact|whatsapp)|add me on|contact me)\b/i;
 const PHONE_CANDIDATE = /(?:\+\d[\d\s().-]{7,}\d|\b0[7-9][\d\s().-]{8,}\d\b|\b234[7-9]\d{8,9}\b)/g;
 
+export function contactAction(text: string): 'block' | 'flag' | 'allow' {
+  const kind = detectContact(text);
+  if (kind === 'phone' || kind === 'email' || kind === 'link') return 'block';
+  if (kind === 'intent') return 'flag';
+  return 'allow';
+}
+
+export function suggestsDecline(text: string): boolean {
+  return /\b(?:can'?t take|cannot take|not available|too busy|i(?:'m| am) busy|pass on this|not my (?:kind|type) of work|too far for me)\b/i.test(String(text || ''));
+}
+
+export function providerIsSilent(input: {
+  joinedAt: Date | null;
+  lastProviderMessageAt: Date | null;
+  inspectionStatus?: string | null;
+  agreementOpen: boolean;
+  now?: number;
+  minutes?: number;
+}): boolean {
+  if (!input.joinedAt || input.lastProviderMessageAt || input.agreementOpen) return false;
+  if (input.inspectionStatus === 'proposed' || input.inspectionStatus === 'accepted') return false;
+  const minutes = input.minutes ?? 15;
+  return (input.now ?? Date.now()) - input.joinedAt.getTime() >= minutes * 60 * 1000;
+}
+
 export function detectContact(text: string): ContactKind | null {
   const value = String(text || '');
   if (EMAIL.test(value) || OBFUSCATED_EMAIL.test(value)) return 'email';
@@ -249,6 +274,22 @@ export function pricesAreInSource(amount: number, source: string): boolean {
   const digits = String(Math.round(amount));
   const withCommas = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return source.includes(digits) || source.includes(withCommas);
+}
+
+export function withSafetyInspection(input: AgreementInput, source: string): AgreementInput {
+  if (!MANDATORY_INSPECTION.test(`${source}\n${input.scope}\n${input.title}`)) return input;
+  return { ...input, inspectionChoice: 'required' };
+}
+
+export function withSingleInspectionStage(input: AgreementInput, fee: number | null): AgreementInput {
+  if (input.inspectionChoice !== 'required') return input;
+  const amount = roundMoney(fee || input.inspectionFee || 0);
+  if (!(amount > 0)) return input;
+  const stages = [
+    { name: 'Inspection', doneWhen: 'The visit is done and the findings are written down.', amount, duration: '1 visit' },
+    ...input.stages.filter((stage) => !/inspect/i.test(stage.name)),
+  ];
+  return normalizeAgreement({ ...input, stages, inspectionFee: amount, contractorAmount: 0 });
 }
 
 export function replacementBrief(input: { title: string; city: string; state: string; urgency: string; homeownerText: string }): string {

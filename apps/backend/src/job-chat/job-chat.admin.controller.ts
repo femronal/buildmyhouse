@@ -71,6 +71,18 @@ export class JobChatAdminController {
     return this.jobs.dismissFlag(flagId);
   }
 
+  @Post(':id/remind')
+  @RequirePermissions('projects.edit')
+  remind(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
+    return this.jobs.remind(req.user.sub, id);
+  }
+
+  @Post(':id/verification')
+  @RequirePermissions('projects.edit')
+  verification(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
+    return this.jobs.requestVerification(req.user.sub, id);
+  }
+
   @Post(':id/close')
   @RequirePermissions('projects.edit')
   close(@Req() req: { user: { sub: string } }, @Param('id') id: string) {

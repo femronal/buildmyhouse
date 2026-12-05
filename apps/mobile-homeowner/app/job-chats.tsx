@@ -31,7 +31,8 @@ export default function JobChatsScreen() {
         return;
       }
       try {
-        setRows(await api.get('/job-chats/mine'));
+        const rows = await api.get('/job-chats/mine') as Row[];
+        setRows(rows.filter((row) => row.role !== 'provider'));
       } catch {
         setRows([]);
       }

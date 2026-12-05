@@ -42,6 +42,13 @@ export default function JobChatLinkScreen() {
       .catch((err) => setError(err.message));
   }, [token]);
 
+  useEffect(() => {
+    if (preview?.role !== 'provider' || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const host = window.location.host;
+    if (host.includes('localhost') || host.startsWith('gc.')) return;
+    window.location.replace(`https://gc.buildmyhouse.app/j/${token}`);
+  }, [preview, token]);
+
   const maskedEmail = useMemo(() => {
     const [user, host] = email.split('@');
     if (!user || !host) return email;
