@@ -39,6 +39,25 @@ import {
   withSingleInspectionStage,
 } from './job-chat.policy';
 
+function writtenQuote(title: string, transcript: string) {
+  const prices = [...transcript.matchAll(/₦\s*([0-9][0-9,]*)/g)]
+    .map((match) => Number(match[1].replace(/,/g, '')))
+    .filter((amount) => amount > 0);
+  const total = prices.length ? prices[prices.length - 1] : 0;
+  const first = total ? Math.round(total * 0.4) : 0;
+  return {
+    scope: transcript.trim().slice(0, 500) || title,
+    exclusions: '',
+    materialsBy: 'To be agreed',
+    materialsNote: '',
+    stages: [
+      { name: 'Preparation and materials', duration: 'As agreed', amount: first, doneWhen: 'Materials are on site and the area is ready.' },
+      { name: title || 'The work and handover', duration: 'As agreed', amount: total ? total - first : 0, doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
+    ],
+    questions: total ? [] : ['What is the price of each stage in naira?'],
+  };
+}
+
 const INVITE_DAYS = 7;
 const CODE_MINUTES = 10;
 const MAX_CODE_ATTEMPTS = 5;
@@ -530,8 +549,18 @@ export class JobChatService {
     });
     if (burst >= 20) throw new BadRequestException('Too many messages. Wait a minute and try again.');
     const unlocked = Boolean(job.fundingConfirmedAt) && await this.providerVerified(job.activeProviderUserId);
-    const contact = !unlocked && (type === 'text' || type === 'file') ? detectContact(content) : null;
-    const action = contact ? contactAction(content) : 'allow';
+    const checkingContact = !unlocked && (type === 'text' || type === 'file');
+    const recentRows = checkingContact
+      ? await this.prisma.message.findMany({
+        where: { conversationId: job.conversationId, type: 'text', visibility: 'all' },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+        select: { content: true },
+      })
+      : [];
+    const recent = recentRows.map((row) => row.content).join('\n');
+    const contact = checkingContact ? detectContact(content, recent) : null;
+    const action = contact ? contactAction(content, recent) : 'allow';
     if (action === 'block' && contact) {
       await this.prisma.contactShareFlag.create({ data: { jobChatId: jobId, userId, kind: contact } });
       await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'contact_blocked', actorId: userId, payload: { kind: contact } } });
@@ -788,6 +817,57 @@ export class JobChatService {
     return { ok: true, bothApproved: both };
   }
 
+  async requestChanges(userId: string, jobId: string, agreementId: string) {
+    const job = await this.load(jobId);
+    if (job.closedAt) throw new ForbiddenException('This job chat is closed.');
+    if (job.homeownerUserId !== userId) throw new ForbiddenException('Only the homeowner can ask for changes.');
+    if (job.fundingConfirmedAt || job.fundingDeclaredAt) {
+      throw new BadRequestException('Payment has already started, so this quotation stays as it is.');
+    }
+    const agreement = await this.prisma.jobAgreement.findFirst({ where: { id: agreementId, jobChatId: jobId } });
+    if (!agreement || agreement.status === 'invalidated' || agreement.status === 'withdrawn') {
+      throw new BadRequestException('This quotation is no longer open.');
+    }
+    if (agreement.status === 'accepted') {
+      await this.prisma.jobAgreement.update({ where: { id: agreementId }, data: { status: 'proposed' } });
+    }
+    await this.prisma.jobAgreementApproval.deleteMany({ where: { agreementId } });
+    await this.prisma.jobChat.update({ where: { id: jobId }, data: { status: 'awaiting_approval' } });
+    await this.system(jobId, job.conversationId, userId, 'The homeowner asked for changes to the quotation.', 'system', { kind: `changes_${agreementId}` });
+    await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'changes_requested', actorId: userId, payload: { agreementId } } });
+    return { ok: true };
+  }
+
+  async suggestQuote(userId: string, jobId: string, input: { transcript?: string; audioBase64?: string; mimeType?: string }) {
+    const job = await this.load(jobId);
+    const viewer = this.viewer(job, userId);
+    if (!viewer || viewer.role !== 'provider' || job.activeProviderUserId !== userId) {
+      throw new ForbiddenException('Only the artisan on this job can build the quotation.');
+    }
+    let voice = '';
+    if (input.audioBase64) {
+      const audio = Buffer.from(input.audioBase64, 'base64');
+      if (audio.length > 8 * 1024 * 1024) throw new BadRequestException('That voice note is too long.');
+      voice = (await this.openai.transcribeJobAudio(audio, input.mimeType || 'audio/webm')) || '';
+    }
+    const homeowner = (await this.homeownerText(job.conversationId, job.homeownerUserId)).join('\n');
+    const providerRows = job.activeProviderUserId
+      ? await this.prisma.message.findMany({
+        where: { conversationId: job.conversationId, senderId: job.activeProviderUserId, type: 'text', visibility: 'all' },
+        orderBy: { createdAt: 'asc' },
+        select: { content: true },
+      })
+      : [];
+    const transcript = [homeowner, providerRows.map((row) => row.content).join('\n'), input.transcript || '', voice].filter(Boolean).join('\n');
+    const suggested = await this.openai.suggestJobQuote({
+      title: job.title,
+      area: formatArea(job.city, job.state),
+      transcript,
+    });
+    const draft = suggested || writtenQuote(job.title, transcript);
+    return { ...draft, voiceTranscript: voice };
+  }
+
   async declareFunding(userId: string, jobId: string, amount: number) {
     const job = await this.load(jobId);
     if (job.homeownerUserId !== userId) throw new ForbiddenException('Only the homeowner can say a payment was sent.');
@@ -809,7 +889,10 @@ export class JobChatService {
 
   async confirmFunding(adminId: string, jobId: string) {
     const job = await this.load(jobId);
-    if (job.fundingConfirmedAt) return { projectId: job.projectId, duplicate: true };
+    if (job.fundingConfirmedAt && job.projectId) {
+      await this.copyJobChatIntoProject(job, job.projectId);
+      return { projectId: job.projectId, duplicate: true };
+    }
     if (!job.fundingDeclaredAt) throw new BadRequestException('The homeowner has not said a payment was sent.');
     const agreement = await this.acceptedAgreement(jobId);
     const verified = await this.providerVerified(job.activeProviderUserId);
@@ -902,6 +985,7 @@ export class JobChatService {
       await tx.jobChatEvent.create({ data: { jobChatId: jobId, type: 'project_activated', actorId: adminId, payload: { projectId: project.id } } });
       return project.id;
     });
+    if (projectId) await this.copyJobChatIntoProject(job, projectId);
     await this.notice(job, 'payment', 'A payment was confirmed', `${job.title}: the first stage payment was confirmed.`);
     await this.notice(job, 'project', 'The project is open', `${job.title} is now a BuildMyHouse project.`);
     return { projectId, duplicate: false };
@@ -1088,6 +1172,12 @@ export class JobChatService {
         materialsBy: agreement.materialsBy,
         aiGenerated: agreement.aiGenerated,
         approvedByMe: approvalIds.includes(viewer.userId),
+        changesRequested: shown.some((message) => (
+          message.createdAt > agreement.createdAt && (
+            (message.senderId === job.homeownerUserId && /please change the agreement/i.test(message.content || ''))
+            || (message.payload as { kind?: string } | null)?.kind === `changes_${agreement.id}`
+          )
+        )),
         homeownerApproved: Boolean(job.homeownerUserId && approvalIds.includes(job.homeownerUserId)),
         bothApproved: this.bothApproved(job, approvalIds),
         approvals: viewer.role === 'admin' ? approvalIds : undefined,
@@ -1242,6 +1332,89 @@ export class JobChatService {
     const longitude = Number((payload as { longitude?: unknown }).longitude);
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
     return { latitude, longitude };
+  }
+
+  private async copyJobChatIntoProject(job: { id: string; conversationId: string; homeownerUserId: string | null; activeProviderUserId: string | null }, projectId: string) {
+    if (!job.homeownerUserId || !job.activeProviderUserId) return;
+    const candidates = await this.prisma.conversation.findMany({
+      where: {
+        kind: 'direct',
+        projectId,
+        participants: { some: { id: job.homeownerUserId } },
+      },
+      include: { participants: { select: { id: true } } },
+    });
+    let conversation = candidates.find((row) => row.participants.some((person) => person.id === job.activeProviderUserId));
+    if (!conversation) {
+      conversation = await this.prisma.conversation.create({
+        data: {
+          kind: 'direct',
+          projectId,
+          participants: { connect: [{ id: job.homeownerUserId }, { id: job.activeProviderUserId }] },
+        },
+        include: { participants: { select: { id: true } } },
+      });
+    }
+    const copied = await this.prisma.message.findFirst({
+      where: { conversationId: conversation.id, payload: { path: ['kind'], equals: 'pre_job_imported' } },
+    });
+    if (copied) return;
+    await this.prisma.message.deleteMany({
+      where: {
+        conversationId: conversation.id,
+        OR: [
+          { payload: { path: ['importedFromJobChat'], equals: job.id } },
+          { payload: { path: ['jobChatId'], equals: job.id } },
+        ],
+      },
+    });
+    const source = await this.prisma.message.findMany({
+      where: { conversationId: job.conversationId, visibility: 'all' },
+      orderBy: { createdAt: 'asc' },
+    });
+    for (const message of source) {
+      if (message.type === 'system' && /joined this job chat/i.test(message.content || '')) continue;
+      let content = message.content;
+      let type = message.type === 'card' ? 'text' : message.type;
+      if (type === 'location') {
+        const pin = message.payload as { address?: string } | null;
+        content = pin?.address ? `Location: ${pin.address}` : (content || 'A location was shared.');
+        type = 'text';
+      }
+      if (!content) continue;
+      await this.prisma.message.create({
+        data: {
+          conversationId: conversation.id,
+          senderId: message.senderId,
+          content,
+          type,
+          visibility: 'all',
+          read: true,
+          payload: { importedFromJobChat: job.id, originalId: message.id },
+          createdAt: message.createdAt,
+        },
+      });
+    }
+    const firstAt = source[0]?.createdAt || new Date();
+    await this.prisma.message.create({
+      data: {
+        conversationId: conversation.id,
+        senderId: job.homeownerUserId,
+        type: 'system',
+        content: 'The job has started. New messages belong in this project chat.',
+        payload: { kind: 'job_started', jobChatId: job.id },
+      },
+    });
+    await this.prisma.message.create({
+      data: {
+        conversationId: conversation.id,
+        senderId: job.homeownerUserId,
+        type: 'system',
+        content: 'Conversation before this job was paid for.',
+        payload: { kind: 'pre_job_imported', jobChatId: job.id },
+        createdAt: new Date(firstAt.getTime() - 1000),
+      },
+    });
   }
 
   private async system(jobId: string, conversationId: string, senderId: string, content: string, type = 'system', payload?: { kind?: string }) {

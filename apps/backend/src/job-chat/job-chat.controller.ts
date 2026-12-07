@@ -114,6 +114,16 @@ export class JobChatController {
     return this.jobs.generateAgreement(req.user.sub, id, req.user.role);
   }
 
+  @Post(':id/agreements/suggest')
+  @UseGuards(JwtAuthGuard)
+  suggest(
+    @Req() req: { user: { sub: string } },
+    @Param('id') id: string,
+    @Body() body: { transcript?: string; audioBase64?: string; mimeType?: string },
+  ) {
+    return this.jobs.suggestQuote(req.user.sub, id, body || {});
+  }
+
   @Post(':id/inspection')
   @UseGuards(JwtAuthGuard)
   inspection(
@@ -134,6 +144,12 @@ export class JobChatController {
   @UseGuards(JwtAuthGuard)
   approve(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Param('agreementId') agreementId: string) {
     return this.jobs.approve(req.user.sub, id, agreementId);
+  }
+
+  @Post(':id/agreements/:agreementId/changes')
+  @UseGuards(JwtAuthGuard)
+  changes(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Param('agreementId') agreementId: string) {
+    return this.jobs.requestChanges(req.user.sub, id, agreementId);
   }
 
   @Post(':id/funding/declare')

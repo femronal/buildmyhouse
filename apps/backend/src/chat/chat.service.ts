@@ -185,14 +185,9 @@ export class ChatService {
     // Try to find existing conversation
     const existing = await this.prisma.conversation.findFirst({
       where: {
-        participants: {
-          every: {
-            id: {
-              in: userIds,
-            },
-          },
-        },
+        kind: 'direct',
         projectId: projectId || null,
+        AND: userIds.map((id) => ({ participants: { some: { id } } })),
       },
       include: {
         participants: true,

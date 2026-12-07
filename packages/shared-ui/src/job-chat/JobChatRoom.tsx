@@ -27,6 +27,7 @@ type Agreement = {
   title: string;
   scope: string;
   approvedByMe?: boolean;
+  changesRequested?: boolean;
   homeownerApproved?: boolean;
   bothApproved?: boolean;
   exclusions?: string;
@@ -191,13 +192,19 @@ function useVisualViewport() {
 }
 
 const MATERIALS = ['To be agreed', 'Homeowner', 'Artisan', 'BuildMyHouse'];
+type StageDraft = { name: string; amount: string; duration: string; doneWhen: string };
+const STARTER_STAGES: StageDraft[] = [
+  { name: 'Preparation and materials', amount: '', duration: 'As agreed', doneWhen: 'Materials are on site and the area is ready.' },
+  { name: 'The work and handover', amount: '', duration: 'As agreed', doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
+];
 
-export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify }: {
+export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify, onMoreWork }: {
   jobId: string;
   client: JobChatClient;
   projectPath?: (projectId: string) => string;
   onUpload?: (kind: 'image' | 'video' | 'file') => Promise<{ url: string; type: string; name?: string } | null>;
   onVerify?: () => void;
+  onMoreWork?: () => void;
 }) {
   const scrollRef = useRef<ScrollView>(null);
   const [thread, setThread] = useState<Thread | null>(null);
@@ -213,9 +220,12 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   const [mapsLink, setMapsLink] = useState('');
   const [pin, setPin] = useState<{ latitude: number; longitude: number } | null>(null);
   const [scope, setScope] = useState('');
-  const [stageName, setStageName] = useState('The agreed work');
-  const [stageAmount, setStageAmount] = useState('');
-  const [doneWhen, setDoneWhen] = useState('The agreed work is finished.');
+  const [stagesDraft, setStagesDraft] = useState<StageDraft[]>(STARTER_STAGES);
+  const [materialsNote, setMaterialsNote] = useState('');
+  const [questions, setQuestions] = useState<string[]>([]);
+  const [suggesting, setSuggesting] = useState(false);
+  const [listening, setListening] = useState(false);
+  const recorder = useRef<any>(null);
   const [sendError, setSendError] = useState('');
   const [sheetError, setSheetError] = useState('');
   const [jobOpen, setJobOpen] = useState(false);
@@ -316,18 +326,87 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
 
   const openQuote = () => {
     setSheetError('');
+    setQuestions([]);
     if (agreement) {
       setScope(agreement.scope || '');
       setExclusions(agreement.exclusions || '');
       setMaterialsBy(agreement.materialsBy || MATERIALS[0]);
-      const stage = agreement.money?.stages?.[0];
-      if (stage) {
-        setStageName(stage.name || 'The agreed work');
-        setStageAmount(stage.amount ? String(stage.amount) : '');
-        setDoneWhen(stage.doneWhen || 'The agreed work is finished.');
+      const stages = agreement.money?.stages || [];
+      if (stages.length) {
+        setStagesDraft(stages.map((stage) => ({
+          name: stage.name || 'Stage',
+          amount: stage.amount ? String(stage.amount) : '',
+          duration: stage.duration || 'As agreed',
+          doneWhen: stage.doneWhen || 'This stage is finished.',
+        })));
       }
     }
     setSheet('quote');
+  };
+
+  const fillSuggestion = (draft: any) => {
+    if (draft?.scope) setScope(String(draft.scope));
+    if (typeof draft?.exclusions === 'string') setExclusions(draft.exclusions);
+    if (draft?.materialsBy) setMaterialsBy(String(draft.materialsBy));
+    if (typeof draft?.materialsNote === 'string') setMaterialsNote(draft.materialsNote);
+    if (Array.isArray(draft?.stages) && draft.stages.length) {
+      setStagesDraft(draft.stages.map((stage: any) => ({
+        name: stage.name || 'Stage',
+        amount: stage.amount ? String(stage.amount) : '',
+        duration: stage.duration || 'As agreed',
+        doneWhen: stage.doneWhen || 'This stage is finished.',
+      })));
+    }
+    const nextQuestions = Array.isArray(draft?.questions) ? draft.questions.map(String) : [];
+    if (draft?.voiceTranscript) nextQuestions.unshift(`Heard: ${draft.voiceTranscript}`);
+    setQuestions(nextQuestions);
+  };
+
+  const suggestFromChat = async (extra?: { audioBase64?: string; mimeType?: string }) => {
+    setSuggesting(true);
+    setSheetError('');
+    try {
+      fillSuggestion(await client.post(`/job-chats/${jobId}/agreements/suggest`, extra || {}));
+    } catch (err) {
+      setSheetError(err instanceof Error ? err.message : 'The suggestion was not ready.');
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
+  const toggleVoice = async () => {
+    const host = globalThis as { MediaRecorder?: any; navigator?: { mediaDevices?: { getUserMedia: (options: { audio: boolean }) => Promise<any> } } };
+    if (Platform.OS !== 'web' || !host.MediaRecorder || !host.navigator?.mediaDevices) {
+      setSheetError('A voice note works in the phone browser.');
+      return;
+    }
+    if (listening && recorder.current) {
+      recorder.current.stop();
+      return;
+    }
+    try {
+      const stream = await host.navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new host.MediaRecorder(stream);
+      const chunks: any[] = [];
+      rec.ondataavailable = (event: { data?: { size?: number } }) => { if (event.data?.size) chunks.push(event.data); };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((track: { stop: () => void }) => track.stop());
+        setListening(false);
+        const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+        const audioBase64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+          reader.onerror = () => reject(new Error('The voice note could not be read.'));
+          reader.readAsDataURL(blob);
+        });
+        await suggestFromChat({ audioBase64, mimeType: blob.type });
+      };
+      recorder.current = rec;
+      rec.start();
+      setListening(true);
+    } catch {
+      setSheetError('The microphone could not be used.');
+    }
   };
 
   return (
@@ -428,12 +507,16 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
         onEdit={openQuote}
         onFund={() => { setSheetError(''); setSheet('fund'); }}
         onOpenProject={() => { if (thread.projectId && projectPath) Linking.openURL(projectPath(thread.projectId)); }}
+        onMoreWork={onMoreWork}
         onVerify={onVerify}
         onDirections={() => {
           const url = mapsUrl({ latitude: thread.inspection?.latitude, longitude: thread.inspection?.longitude, address: thread.inspection?.address || undefined });
           if (url) Linking.openURL(url);
         }}
-        onRequestChanges={async () => { await send('Please change the agreement.'); }}
+        onRequestChanges={() => act(async () => {
+          if (!agreement) return;
+          await client.post(`/job-chats/${jobId}/agreements/${agreement.id}/changes`, {});
+        }, 'The change request was not sent.')}
       />
 
       {!thread.closed ? (
@@ -527,25 +610,31 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
         </Sheet>
       ) : null}
       {sheet === 'quote' ? (
-        <Sheet title="Send a quote" hint="Review your quotation before sending." action="Send quote" onClose={() => setSheet(null)} onSubmit={async () => {
-          const amount = Number(stageAmount);
+        <Sheet title="Send a quote" hint="These prices are suggestions. Change them, then send." action="Send quote" onClose={() => setSheet(null)} onSubmit={async () => {
           if (!scope.trim()) {
             setSheetError('Write the work to be done.');
             return;
           }
-          if (!(amount > 0)) {
-            setSheetError('Enter the price in naira.');
+          const stages = stagesDraft.map((stage) => ({
+            name: stage.name.trim() || 'Stage',
+            amount: Number(stage.amount),
+            duration: stage.duration.trim() || 'As agreed',
+            doneWhen: stage.doneWhen.trim() || 'This stage is finished.',
+          }));
+          if (stages.some((stage) => !(stage.amount > 0))) {
+            setSheetError('Enter a price in naira for every stage.');
             return;
           }
+          const scopeText = materialsNote.trim() ? `${scope.trim()}\n\nMaterials: ${materialsNote.trim()}` : scope.trim();
           try {
             await client.post(`/job-chats/${jobId}/agreements`, {
               title: thread.title,
-              scope,
+              scope: scopeText,
               exclusions,
               materialsBy,
-              contractorAmount: amount,
+              contractorAmount: stages.reduce((sum, stage) => sum + stage.amount, 0),
               inspectionChoice: 'skipped',
-              stages: [{ name: stageName || 'The agreed work', amount, doneWhen: doneWhen || 'The agreed work is finished.', duration: 'As agreed' }],
+              stages,
             });
             setSheet(null);
             setSheetError('');
@@ -554,6 +643,15 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
             setSheetError(err instanceof Error ? err.message : 'The quote was not sent.');
           }
         }}>
+          <View style={styles.choiceRow}>
+            <Pressable style={styles.choice} onPress={() => { void suggestFromChat(); }} disabled={suggesting}>
+              <Text style={styles.body}>{suggesting ? 'Reading the chat...' : 'Suggest stages from the chat'}</Text>
+            </Pressable>
+            <Pressable style={styles.choice} onPress={() => { void toggleVoice(); }}>
+              <Text style={styles.body}>{listening ? 'Stop and use the note' : 'Record a voice note'}</Text>
+            </Pressable>
+          </View>
+          {questions.map((question) => <Text key={question} style={styles.note}>{question}</Text>)}
           <Text style={styles.label}>Scope</Text>
           <TextInput value={scope} onChangeText={setScope} placeholder="Work to be done" style={styles.field} />
           <Text style={styles.label}>What is not included</Text>
@@ -566,12 +664,28 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
               </Pressable>
             ))}
           </View>
-          <Text style={styles.label}>Stage</Text>
-          <TextInput value={stageName} onChangeText={setStageName} placeholder="The agreed work" style={styles.field} />
-          <Text style={styles.label}>Price (₦)</Text>
-          <TextInput value={stageAmount} onChangeText={setStageAmount} placeholder="0" keyboardType="decimal-pad" style={styles.field} />
-          <Text style={styles.label}>Done when</Text>
-          <TextInput value={doneWhen} onChangeText={setDoneWhen} placeholder="The agreed work is finished." style={styles.field} />
+          <Text style={styles.label}>Materials</Text>
+          <TextInput value={materialsNote} onChangeText={setMaterialsNote} placeholder="What needs to be bought" style={styles.field} />
+          {stagesDraft.map((stage, index) => (
+            <View key={`stage-${index}`} style={styles.details}>
+              <Text style={styles.label}>Stage {index + 1}</Text>
+              <TextInput value={stage.name} onChangeText={(value) => setStagesDraft((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, name: value } : row))} placeholder="Stage name" style={styles.field} />
+              <Text style={styles.label}>Duration</Text>
+              <TextInput value={stage.duration} onChangeText={(value) => setStagesDraft((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, duration: value } : row))} placeholder="As agreed" style={styles.field} />
+              <Text style={styles.label}>Price (₦)</Text>
+              <TextInput value={stage.amount} onChangeText={(value) => setStagesDraft((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, amount: value } : row))} placeholder="0" keyboardType="decimal-pad" style={styles.field} />
+              <Text style={styles.label}>Done when</Text>
+              <TextInput value={stage.doneWhen} onChangeText={(value) => setStagesDraft((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, doneWhen: value } : row))} placeholder="This stage is finished." style={styles.field} />
+              {stagesDraft.length > 1 ? (
+                <Pressable onPress={() => setStagesDraft((rows) => rows.filter((_, rowIndex) => rowIndex !== index))}>
+                  <Text style={styles.link}>Remove stage</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ))}
+          <Pressable onPress={() => setStagesDraft((rows) => [...rows, { name: 'Another stage', amount: '', duration: 'As agreed', doneWhen: 'This stage is finished.' }])}>
+            <Text style={styles.link}>Add a stage</Text>
+          </Pressable>
           {sheetError ? <Text style={styles.error}>{sheetError}</Text> : null}
         </Sheet>
       ) : null}
@@ -611,7 +725,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   );
 }
 
-function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook, onQuote, onAcceptInspection, onNewTime, onWait, onReplace, onApprove, onEdit, onFund, onDirections, onOpenProject, onVerify, onRequestChanges }: {
+function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook, onQuote, onAcceptInspection, onNewTime, onWait, onReplace, onApprove, onEdit, onFund, onDirections, onOpenProject, onMoreWork, onVerify, onRequestChanges }: {
   thread: Thread;
   otherName: string;
   started: boolean;
@@ -628,6 +742,7 @@ function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook,
   onFund: () => void;
   onDirections: () => void;
   onOpenProject: () => void;
+  onMoreWork?: () => void;
   onVerify?: () => void;
   onRequestChanges: () => void;
 }) {
@@ -641,8 +756,10 @@ function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook,
   const homeownerMoney = thread.viewerRole !== 'provider' && money;
 
   if (thread.fundingConfirmedAt && thread.projectId) {
-    title = 'Your project is ready.';
+    title = 'This job chat is finished.';
+    line = 'The messages from before payment are in the project chat.';
     actions = [{ label: 'Open the project', onPress: onOpenProject, solid: true }];
+    if (onMoreWork) actions.push({ label: 'See new jobs', onPress: onMoreWork });
   } else if (thread.status === 'finding_replacement') {
     title = 'Finding another artisan';
     line = 'Your photos and notes stay with the job. Your chat stays here.';
@@ -668,16 +785,21 @@ function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook,
     }
   } else if (agreement && !agreement.bothApproved) {
     title = (agreement.version || 1) > 1 ? 'The quotation has been updated.' : 'Review and approve the quotation.';
-    line = agreement.scope;
-    if (agreement.approvedByMe) waiting = 'Waiting for the other person to approve.';
-    else if (thread.viewerRole === 'provider') {
+    const stages = agreement.money?.stages || [];
+    line = stages.length
+      ? stages.map((stage) => `${stage.name} · ${stage.duration || 'As agreed'} · ${naira(stage.amount)}`).join('\n')
+      : agreement.scope;
+    if (agreement.changesRequested) waiting = 'The homeowner asked for changes.';
+    else if (agreement.approvedByMe) waiting = 'Waiting for the other person to approve.';
+    const approveLabel = (agreement.version || 1) > 1 ? 'Approve updated quote' : 'Approve';
+    if (thread.viewerRole === 'provider' && (!agreement.approvedByMe || agreement.changesRequested)) {
       actions = [
-        { label: (agreement.version || 1) > 1 ? 'Approve updated quote' : 'Approve', onPress: onApprove, solid: true },
-        { label: 'Send revised quotation', onPress: onEdit },
+        { label: approveLabel, onPress: onApprove, solid: true },
+        { label: 'Edit quotation', onPress: onEdit },
       ];
-    } else {
+    } else if (thread.viewerRole !== 'provider' && (!agreement.approvedByMe || agreement.changesRequested)) {
       actions = [
-        { label: (agreement.version || 1) > 1 ? 'Approve updated quote' : 'Approve', onPress: onApprove, solid: true },
+        { label: approveLabel, onPress: onApprove, solid: true },
         { label: 'Request changes', onPress: onRequestChanges },
       ];
     }
@@ -698,10 +820,10 @@ function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook,
       waiting = 'Waiting for the other person to accept this time.';
     }
   } else if (thread.viewerRole === 'provider' && started) {
-    title = 'Ready to arrange the next step?';
+    title = 'Does this job need an inspection?';
     actions = [
       { label: 'Suggest a time', onPress: onBook, solid: true },
-      { label: 'Send a quote', onPress: onQuote },
+      { label: 'Quote without a visit', onPress: onQuote },
     ];
   } else if (thread.viewerRole === 'provider') {
     waiting = 'You can message the homeowner now.';
@@ -716,7 +838,7 @@ function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook,
     <View style={styles.next}>
       {title ? <Text style={styles.pinTitle}>{title}</Text> : null}
       {waiting ? <Text style={styles.muted}>{waiting}</Text> : null}
-      {line ? <Text style={styles.body} numberOfLines={4}>{line}</Text> : null}
+      {line ? <Text style={styles.body} numberOfLines={8}>{line}</Text> : null}
       {homeownerMoney && agreement && !agreement.bothApproved ? (
         <View style={styles.details}>
           <Text style={styles.body}>Job price {naira(money?.contractorAmount)}</Text>
@@ -759,12 +881,10 @@ function Sheet({ title, hint, action, children, onClose, onSubmit }: {
       <Pressable style={styles.backdrop} onPress={onClose} />
       <View style={styles.sheet}>
         <View style={styles.sheetHead}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.pinTitle}>{title}</Text>
-            {hint ? <Text style={styles.muted}>{hint}</Text> : null}
-          </View>
+          <Text style={[styles.pinTitle, { flex: 1 }]}>{title}</Text>
           <Pressable onPress={onClose}><Text style={styles.body}>Close</Text></Pressable>
         </View>
+        {hint ? <Text style={styles.muted}>{hint}</Text> : null}
         <ScrollView keyboardShouldPersistTaps="handled" style={styles.sheetScroll} contentContainerStyle={{ gap: 8 }}>
           {children}
         </ScrollView>
@@ -800,7 +920,7 @@ const styles = {
   details: { gap: 2 },
   overlay: { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' as const, zIndex: 30 },
   backdrop: { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)', zIndex: 1 },
-  sheetScroll: { maxHeight: 360 },
+  sheetScroll: { maxHeight: 520 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#eee', alignItems: 'center' as const, justifyContent: 'center' as const },
   avatarText: { fontWeight: '700' as const },
   headerTitle: { fontSize: 16, fontWeight: '700' as const },
@@ -832,14 +952,14 @@ const styles = {
   composer: { flexDirection: 'row' as const, gap: 8, alignItems: 'center' as const, padding: 12, borderTopWidth: 1, borderTopColor: '#eee', backgroundColor: '#fff' },
   plus: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#f3f4f6', alignItems: 'center' as const, justifyContent: 'center' as const },
   plusText: { fontSize: 22, lineHeight: 24 },
-  input: { flex: 1, minHeight: 44, borderRadius: 22, backgroundColor: '#f3f4f6', paddingHorizontal: 14 },
+  input: { flex: 1, minHeight: 44, borderRadius: 22, backgroundColor: '#f3f4f6', paddingHorizontal: 14, fontSize: 16 },
   send: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#111', alignItems: 'center' as const, justifyContent: 'center' as const },
   sendText: { color: '#fff', fontSize: 18 },
   block: { marginHorizontal: 12, padding: 10, backgroundColor: '#FEF2F2', borderRadius: 12 },
   sheet: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 10, maxHeight: '92%' as const, zIndex: 2 },
   sheetHead: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'center' as const },
   row: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },
-  field: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, minHeight: 44, paddingHorizontal: 12 },
+  field: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, minHeight: 44, paddingHorizontal: 12, fontSize: 16 },
   choiceRow: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8 },
   choice: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 },
   choiceOn: { backgroundColor: '#111', borderColor: '#111' },

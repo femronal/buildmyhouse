@@ -37,12 +37,16 @@ export type ContactKind = 'phone' | 'email' | 'link' | 'intent';
 
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
 const OBFUSCATED_EMAIL = /\b[a-z0-9._%+-]+\s+at\s+[a-z0-9.-]+\s+dot\s+[a-z]{2,}\b/i;
-const CONTACT_LINK = /\b(?:https?:\/\/)?(?:wa\.me|api\.whatsapp\.com|whatsapp\.com|t\.me|telegram\.me|instagram\.com|ig\.me)\b/i;
-const CONTACT_INTENT = /\b(?:whatsapp|what'?s\s*app|telegram|signal|snapchat|instagram|call me|text me|dm me|ping me|reach me|holla me|message me|my number|your number|phone number|drop your|send (?:me )?your (?:number|contact|whatsapp)|add me on|contact me)\b/i;
+const CONTACT_LINK = /\b(?:https?:\/\/)?(?:wa\.me|api\.whatsapp\.com|whatsapp\.com|t\.me|telegram\.me|instagram\.com|ig\.me|facebook\.com|fb\.com|fb\.me|m\.me|fb\.watch)\b/i;
+const AT_HANDLE = /(?:^|\s)@[A-Za-z0-9._]{3,30}\b/;
+const NAMED_HANDLE = /\b(?:my\s+)?(?:instagram|insta|\big\b|facebook|\bfb\b|whatsapp|what'?s\s*app)\s*(?:handle\s*)?(?:is|:|@)\s*@?[A-Za-z0-9][A-Za-z0-9._]{2,30}/i;
+const SHARE_CONTEXT = /\b(?:my|your|send|share|drop|add)\b.{0,40}\b(?:instagram|insta|\big\b|facebook|\bfb\b|whatsapp|what'?s\s*app|handle)\b|\b(?:instagram|insta|facebook|whatsapp|handle)\s*(?:is|:|handle)/i;
+const CONTACT_INTENT = /\b(?:whatsapp|what'?s\s*app|telegram|signal|snapchat|instagram|facebook|call me|text me|dm me|ping me|reach me|holla me|message me|my number|your number|phone number|drop your|send (?:me )?your (?:number|contact|whatsapp|handle)|add me on|contact me|my handle|your handle)\b/i;
+const NOT_A_HANDLE = /^(?:ok|okay|yes|no|thanks|thank you|hello|hi|fine|sure|done|today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|lagos|price|naira)$/i;
 const PHONE_CANDIDATE = /(?:\+\d[\d\s().-]{7,}\d|\b0[7-9][\d\s().-]{8,}\d\b|\b234[7-9]\d{8,9}\b)/g;
 
-export function contactAction(text: string): 'block' | 'flag' | 'allow' {
-  const kind = detectContact(text);
+export function contactAction(text: string, recent = ''): 'block' | 'flag' | 'allow' {
+  const kind = detectContact(text, recent);
   if (kind === 'phone' || kind === 'email' || kind === 'link') return 'block';
   if (kind === 'intent') return 'flag';
   return 'allow';
@@ -66,10 +70,19 @@ export function providerIsSilent(input: {
   return (input.now ?? Date.now()) - input.joinedAt.getTime() >= minutes * 60 * 1000;
 }
 
-export function detectContact(text: string): ContactKind | null {
+function looksLikeSharedHandle(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > 40 || /\s/.test(trimmed) || NOT_A_HANDLE.test(trimmed)) return false;
+  if (/^@[A-Za-z0-9._]{3,30}$/.test(trimmed)) return true;
+  if (/^[A-Za-z0-9][A-Za-z0-9._-]{1,40}\.(?:ng|com)$/i.test(trimmed)) return true;
+  return /^[A-Za-z][A-Za-z0-9._]{4,30}$/.test(trimmed);
+}
+
+export function detectContact(text: string, recent = ''): ContactKind | null {
   const value = String(text || '');
   if (EMAIL.test(value) || OBFUSCATED_EMAIL.test(value)) return 'email';
-  if (CONTACT_LINK.test(value)) return 'link';
+  if (CONTACT_LINK.test(value) || AT_HANDLE.test(value) || NAMED_HANDLE.test(value)) return 'link';
+  if (SHARE_CONTEXT.test(recent) && looksLikeSharedHandle(value)) return 'link';
   const matches = value.match(PHONE_CANDIDATE) || [];
   for (const match of matches) {
     if (isMoneyOrMeasure(value, match)) continue;
@@ -83,7 +96,7 @@ export function detectContact(text: string): ContactKind | null {
 }
 
 export const CONTACT_BLOCKED_LINE =
-  'Phone numbers, emails, and other ways to contact each other cannot be sent in a job chat. Edit the message and take them out.';
+  'Phone numbers, email addresses, and social handles cannot be sent in a job chat yet. Edit the message and take them out.';
 
 function isMoneyOrMeasure(source: string, match: string): boolean {
   const at = source.toLowerCase().indexOf(match.toLowerCase());

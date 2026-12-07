@@ -51,6 +51,10 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
         if (Platform.OS === 'web') window.location.assign('/contractor/verification');
         else Linking.openURL('https://gc.buildmyhouse.app/contractor/verification');
       }}
+      onMoreWork={() => {
+        if (Platform.OS === 'web') window.location.assign('/job-chats');
+        else Linking.openURL('https://gc.buildmyhouse.app/job-chats');
+      }}
     />
   );
 }

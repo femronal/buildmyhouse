@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import OpenAI from 'openai';
+import OpenAI, { toFile } from 'openai';
 import { cleanEvidence, parseDescribedStages, StageEvidence } from '../contractors/stage-evidence';
 
 export interface PlanAnalysis {
@@ -1219,6 +1219,81 @@ export class OpenAIService {
       return text || null;
     } catch (error) {
       this.logger.warn(`Replacement brief failed: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
+
+  async transcribeJobAudio(audio: Buffer, mimeType: string): Promise<string | null> {
+    if (!this.hasApiKey || !audio.length) return null;
+    const type = (mimeType || 'audio/webm').split(';')[0];
+    const ext = type.includes('mp4') || type.includes('m4a') ? 'm4a' : type.includes('mpeg') ? 'mp3' : type.includes('wav') ? 'wav' : 'webm';
+    const models = ['gpt-4o-mini-transcribe', 'whisper-1'];
+    for (const model of models) {
+      try {
+        const file = await toFile(audio, `note.${ext}`, { type });
+        const result = await this.openai.audio.transcriptions.create({ file, model });
+        const text = result.text?.trim();
+        if (text) return text;
+      } catch (error) {
+        this.logger.warn(`Voice note transcription failed on ${model}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return null;
+  }
+
+  async suggestJobQuote(params: { title: string; area: string; transcript: string }): Promise<{
+    scope: string;
+    exclusions: string;
+    materialsBy: string;
+    materialsNote: string;
+    stages: { name: string; duration: string; amount: number; doneWhen: string }[];
+    questions: string[];
+  } | null> {
+    if (!this.hasApiKey || !params.transcript.trim()) return null;
+    const model = process.env.JOB_CHAT_AI_MODEL?.trim() || this.model || 'gpt-4o';
+    try {
+      const completion = await this.openai.chat.completions.create({
+        model,
+        temperature: 0.2,
+        response_format: { type: 'json_object' },
+        messages: [
+          {
+            role: 'system',
+            content: 'You draft a quotation an artisan will review and can change before sending. Return JSON with scope, exclusions, materialsBy, materialsNote, stages, and questions. materialsBy must be one of: To be agreed, Homeowner, Artisan, BuildMyHouse. Each stage has name, duration, amount, and doneWhen. amount is a number of naira. Use 2 or 3 stages: preparation, the work, and checking or handover. If the conversation states one total price, split that total across the stages. Do not add a fee or a contingency. If no price was stated, set each amount to 0 and ask what each stage costs in naira. Do not invent a diagnosis. Write plain sentences. Do not use an em dash.',
+          },
+          {
+            role: 'user',
+            content: `Job: ${params.title}\nArea: ${params.area}\n\n${params.transcript}`,
+          },
+        ],
+      });
+      const raw = completion.choices[0]?.message?.content || '';
+      const parsed = JSON.parse(raw) as {
+        scope?: string;
+        exclusions?: string;
+        materialsBy?: string;
+        materialsNote?: string;
+        stages?: { name?: string; duration?: string; amount?: number; doneWhen?: string }[];
+        questions?: string[];
+      };
+      const allowed = ['To be agreed', 'Homeowner', 'Artisan', 'BuildMyHouse'];
+      const stages = (parsed.stages || []).slice(0, 4).map((stage) => ({
+        name: String(stage.name || 'Stage').slice(0, 80),
+        duration: String(stage.duration || 'As agreed').slice(0, 40),
+        amount: Number(stage.amount) > 0 ? Math.round(Number(stage.amount)) : 0,
+        doneWhen: String(stage.doneWhen || 'This stage is finished.').slice(0, 160),
+      })).filter((stage) => stage.name);
+      if (stages.length < 2) return null;
+      return {
+        scope: String(parsed.scope || params.title).slice(0, 800),
+        exclusions: String(parsed.exclusions || ''),
+        materialsBy: allowed.includes(String(parsed.materialsBy)) ? String(parsed.materialsBy) : 'To be agreed',
+        materialsNote: String(parsed.materialsNote || ''),
+        stages,
+        questions: Array.isArray(parsed.questions) ? parsed.questions.map((item) => String(item)).slice(0, 4) : [],
+      };
+    } catch (error) {
+      this.logger.warn(`Quote suggestion failed: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     }
   }

@@ -207,6 +207,11 @@ describe('job chat policy', () => {
     expect(contactAction('08031234567')).toBe('block');
     expect(contactAction('ada@example.com')).toBe('block');
     expect(contactAction('whatsapp me when you are close')).toBe('flag');
+    expect(contactAction('Instagram: Petsworld.ng')).toBe('block');
+    expect(contactAction('My WhatsApp handle is @ade_builds')).toBe('block');
+    expect(contactAction('@ade_builds')).toBe('block');
+    expect(contactAction('Petsworld.ng', 'please share your instagram handle')).toBe('block');
+    expect(contactAction('okay', 'please share your instagram handle')).toBe('allow');
     expect(contactAction('The coil is ₦50,000')).toBe('allow');
     expect(contactAction('The pipe is 20 mm')).toBe('allow');
     expect(suggestsDecline("I'm busy, I can't take this")).toBe(true);

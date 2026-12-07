@@ -210,6 +210,15 @@ export default function ChatScreen() {
   };
 
   const renderMessage = (msg: Message) => {
+    if (msg.type === 'system') {
+      return (
+        <View key={msg.id} className="mb-4 items-center px-6">
+          <Text className="text-gray-500 text-center text-xs" style={{ fontFamily: 'Poppins_400Regular' }}>
+            {msg.content}
+          </Text>
+        </View>
+      );
+    }
     const isUser = msg.senderId === currentUser?.id;
     
     return (

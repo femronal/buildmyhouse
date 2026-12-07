@@ -418,6 +418,15 @@ export default function ContractorChatScreen() {
           )}
           
           {messages.map((message: Message) => {
+            if (message.type === 'system') {
+              return (
+                <View key={message.id} className="mb-3 items-center px-6">
+                  <Text className="text-gray-400 text-xs text-center" style={{ fontFamily: 'Poppins_400Regular' }}>
+                    {message.content}
+                  </Text>
+                </View>
+              );
+            }
             const isMe = message.senderId === currentUser?.id;
             const isImageMessage =
               message.type === 'image' ||

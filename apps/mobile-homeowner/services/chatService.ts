@@ -4,7 +4,7 @@ export interface Message {
   id: string;
   senderId: string;
   content: string;
-  type: 'text' | 'image' | 'file';
+  type: 'text' | 'image' | 'file' | 'system';
   read: boolean;
   createdAt: string;
   sender?: {
