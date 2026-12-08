@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'expo-router';
 import { ArrowRight, CheckCircle } from 'phosphor-react-native';
 import type { ServiceExperienceContent } from '@/lib/service-experience-content';
+import { heroAssuranceForPage, heroKickerForPage, heroLeadForPage, heroSecondaryLabel } from '@/lib/seo-copy-overrides';
 import { buildServiceExperienceJsonLd } from '@/lib/service-experience-seo';
 import { useWebSeo } from '@/lib/seo';
 import ServiceExperienceSeoHead from '@/components/service-experience/ServiceExperienceSeoHead';
@@ -157,15 +158,15 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
         <section className="bmh-svc-hero-section relative flex min-h-[100svh] flex-col gap-6 overflow-hidden px-5 pb-8 pt-28 md:min-h-screen md:flex-row md:items-center md:justify-normal md:gap-0 md:py-24 md:px-8 lg:px-12">
           <div className="bmh-svc-hero-copy relative z-20 w-full max-w-[420px] shrink-0 md:max-w-[420px]">
             <p className="bmh-svc-section-label mb-8">
-              Verified {content.headline} · {content.locationLabel}
+              {heroKickerForPage(content)}
             </p>
-            <h1 className="bmh-svc-hero-lead">{content.heroLead}</h1>
+            <h1 className="bmh-svc-hero-lead">{heroLeadForPage(content)}</h1>
             <div className="mt-10 flex flex-wrap gap-3">
               <CtaLink href={content.primaryCta.href} label={content.primaryCta.label} primary />
-              <CtaLink href={content.secondaryCta.href} label={content.secondaryCta.label} />
+              <CtaLink href={content.secondaryCta.href} label={heroSecondaryLabel(content)} />
             </div>
             <p className="mt-6 max-w-sm text-sm leading-relaxed" style={{ color: 'rgba(243,240,232,.52)' }}>
-              Describe the fault once, match a verified worker, and approve each stage with photo evidence before you pay.
+              {heroAssuranceForPage(content)}
             </p>
           </div>
 

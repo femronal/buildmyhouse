@@ -23,9 +23,9 @@ export const LAGOS_REPAIR_SERVICES: Record<LagosRepairSlug, LagosRepairService> 
   'plumbing-repair': {
     slug: 'plumbing-repair',
     title: 'Plumbing Repair in Lagos',
-    metaTitle: 'Burst Pipe & Blocked Drain Repair in Lagos | Verified Plumbers',
+    metaTitle: 'Plumber in Lagos: Leaks, Blocked Drains & Pipe Repair',
     summary:
-      'Fix burst pipes, blocked drains, and leaking fixtures in Lagos with verified plumbers, staged updates, and evidence before payment.',
+      "Leak still dripping after the last plumber? Book plumbing repair in Lagos, see the quote before work starts, and approve it only when it's fixed.",
     intro:
       'Lagos plumbing faults often start small and escalate fast — from ceiling stains to full bathroom flooding. BuildMyHouse helps you define the repair scope, match verified plumbers, and track each stage with photo evidence before you approve payment.',
     bullets: [

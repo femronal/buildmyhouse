@@ -1,5 +1,6 @@
 import { LAGOS_REPAIR_SERVICES, type LagosRepairSlug } from '@/lib/lagos-repair-services';
 import { SERVICE_SEO_PAGES, type ServiceSeoSlug } from '@/lib/home-landing-content';
+import { applyServiceSeoCopy } from '@/lib/seo-copy-overrides';
 
 export type ServiceExperienceReview = {
   quote: string;
@@ -393,7 +394,7 @@ const SERVICE_KIND_COPY: Record<
   'window-repair': {
     headline: 'Windows',
     heroLead:
-      'Repair aluminium windows, glass panels, and sliding fittings in Lagos with verified specialists and staged approvals.',
+      'Repair aluminium windows, glass panels, and sliding fittings in Lagos with specialists and staged approvals.',
     heroMeta: 'Inspect before replace — hinges, locks, glass, sealing, and frame alignment scoped before work begins.',
     pillars: [
       { title: 'Inspect first', body: 'Diagnosis decides whether sealing, securing, or full replacement is actually needed.' },
@@ -675,7 +676,8 @@ for (const slug of Object.keys(LAGOS_REPAIR_SERVICES) as LagosRepairSlug[]) {
 }
 
 export function getServiceExperienceContent(canonicalPath: string): ServiceExperienceContent | null {
-  return REGISTRY.get(canonicalPath) ?? null;
+  const content = REGISTRY.get(canonicalPath) ?? null;
+  return content ? applyServiceSeoCopy(content) : null;
 }
 
 export function getAllServiceExperiencePaths(): string[] {

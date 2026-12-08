@@ -10,6 +10,7 @@ import {
   type Article,
 } from '@/lib/articles';
 import { getSnapshotArticleBySlug, getSnapshotArticleSlugs } from '@/lib/cms-snapshot';
+import { seoCopyForPath } from '@/lib/seo-copy-overrides';
 import { useWebSeo } from '@/lib/seo';
 
 export function generateStaticParams() {
@@ -60,12 +61,24 @@ export default function ArticleDetailPage() {
     [localArticle, remoteArticle, snapshotArticle],
   );
 
+  const canonicalPath = article?.canonicalPath || (slug ? `/articles/${slug}` : '/articles');
+  const seoCopy = seoCopyForPath(canonicalPath);
+
   useWebSeo({
-    title: article?.seoTitle || article?.title || 'BuildMyHouse Article',
-    description: article?.description || 'BuildMyHouse educational content for homeowners and diaspora users.',
-    canonicalPath: article?.canonicalPath || (slug ? `/articles/${slug}` : '/articles'),
+    title: seoCopy?.title || article?.seoTitle || article?.title || 'BuildMyHouse Article',
+    description:
+      seoCopy?.description ||
+      article?.description ||
+      'BuildMyHouse educational content for homeowners and diaspora users.',
+    canonicalPath,
     robots: !article && lookupComplete ? 'noindex,nofollow' : 'index,follow',
-    jsonLd: article ? getArticleSchema(article) : undefined,
+    jsonLd: article
+      ? getArticleSchema(
+          seoCopy
+            ? { ...article, seoTitle: seoCopy.title, description: seoCopy.description }
+            : article,
+        )
+      : undefined,
   });
 
   if (!article && !lookupComplete) {

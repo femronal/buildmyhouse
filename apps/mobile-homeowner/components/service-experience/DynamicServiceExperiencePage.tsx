@@ -7,6 +7,7 @@ import UnknownLagosServicePage from '@/components/service-experience/UnknownLago
 import type { ServiceExperienceContent } from '@/lib/service-experience-content';
 import { getSnapshotServicePageByPath } from '@/lib/cms-snapshot';
 import { fetchPublishedServicePageByPath, mapCmsServicePageToExperience } from '@/lib/cms-service-pages';
+import { applyServiceSeoCopy } from '@/lib/seo-copy-overrides';
 import { getServiceExperienceContent } from '@/lib/service-experience-content';
 
 type DynamicServiceExperiencePageProps = {
@@ -17,7 +18,7 @@ function initialServiceContent(resolvedPath: string): ServiceExperienceContent |
   const snapshotPage = getSnapshotServicePageByPath(resolvedPath);
   if (snapshotPage?.payload) {
     try {
-      return mapCmsServicePageToExperience(snapshotPage);
+      return applyServiceSeoCopy(mapCmsServicePageToExperience(snapshotPage));
     } catch {
       // Incomplete CMS payload falls through to the bundled page.
     }
@@ -53,14 +54,16 @@ export default function DynamicServiceExperiencePage({ canonicalPath }: DynamicS
           // The build rewrites known bad CMS links in the snapshot. Keep those
           // hrefs so a later fetch does not put the redirect and 404 targets back.
           const seededLinks = mapCmsServicePageToExperience(snapshotPage);
-          setContent({
-            ...mapped,
-            primaryCta: seededLinks.primaryCta,
-            secondaryCta: seededLinks.secondaryCta,
-            articleLinks: seededLinks.articleLinks,
-          });
+          setContent(
+            applyServiceSeoCopy({
+              ...mapped,
+              primaryCta: seededLinks.primaryCta,
+              secondaryCta: seededLinks.secondaryCta,
+              articleLinks: seededLinks.articleLinks,
+            }),
+          );
         } else {
-          setContent(mapped);
+          setContent(applyServiceSeoCopy(mapped));
         }
       } else if (!hasSeed) {
         setContent(getServiceExperienceContent(resolvedPath));

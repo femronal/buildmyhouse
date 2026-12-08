@@ -1,0 +1,44 @@
+{
+  "/articles/why-nigeria-has-no-constant-electricity-mini-grids": {
+    "title": "Why Doesn't Nigeria Have Constant Electricity? Real Reasons",
+    "description": "Grid collapse, gas shortages, theft and old lines. Here's why the light keeps going, and what it means for powering your family house in Nigeria.",
+    "ctas": [
+      {
+        "placement": "intro",
+        "href": "/start/upgrade",
+        "prompt": "Planning an inverter or solar upgrade for the family house?",
+        "label": "Start a tracked project"
+      },
+      {
+        "placement": "end",
+        "href": "/start/upgrade",
+        "prompt": "Planning an inverter or solar upgrade for the family house?",
+        "label": "Start a tracked project"
+      }
+    ]
+  },
+  "/articles/pumping-machine-repair-maintenance-nigeria-cost-common-faults-technician": {
+    "title": "Pumping Machine Repair in Nigeria: Common Faults & Costs",
+    "description": "Pump running but no water in the tank? Common pumping machine faults, rough repair costs, and what to check before you pay a technician.",
+    "ctas": [
+      {
+        "placement": "end",
+        "href": "/start/repair",
+        "prompt": "Want a technician to look at the pump?",
+        "label": "Start a tracked repair"
+      }
+    ]
+  },
+  "/services/fan-repair-nigeria": {
+    "title": "Fan Repair Near You in Nigeria: Standing & Ceiling Fans",
+    "description": "Fan humming, wobbling or not spinning? Book a standing or ceiling fan repair, see the quote before work starts, and approve it when it's done."
+  },
+  "/services/window-repair-nigeria": {
+    "title": "Window Repair Near You in Nigeria: Aluminium & Sliding",
+    "description": "Sliding window stuck, leaking or won't lock? Get aluminium window repair, see the scope and price first, and approve the work when it's done."
+  },
+  "/services/lagos/plumbing-repair": {
+    "title": "Plumber in Lagos: Leaks, Blocked Drains & Pipe Repair",
+    "description": "Leak still dripping after the last plumber? Book plumbing repair in Lagos, see the quote before work starts, and approve it only when it's fixed."
+  }
+}
