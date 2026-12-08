@@ -874,11 +874,13 @@ function QuoteMark({ kind, light }: { kind: 'spark' | 'mic'; light?: boolean }) 
   if (kind === 'spark') {
     return <Text style={{ color: light ? '#fff' : '#16A34A', fontSize: 22, lineHeight: 26 }}>✦</Text>;
   }
+  const color = light ? '#fff' : '#16A34A';
   return (
-    <View style={{ alignItems: 'center' }}>
-      <View style={{ width: 12, height: 16, borderRadius: 6, borderWidth: 2, borderColor: light ? '#fff' : '#16A34A' }} />
-      <View style={{ width: 2, height: 5, backgroundColor: light ? '#fff' : '#16A34A' }} />
-      <View style={{ width: 10, height: 2, backgroundColor: light ? '#fff' : '#16A34A' }} />
+    <View style={{ width: 18, height: 22, alignItems: 'center' }}>
+      <View style={{ width: 8, height: 12, borderRadius: 4, backgroundColor: color }} />
+      <View style={{ position: 'absolute', top: 6, width: 14, height: 9, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, borderWidth: 2, borderColor: color, borderTopWidth: 0 }} />
+      <View style={{ width: 2, height: 4, backgroundColor: color }} />
+      <View style={{ width: 10, height: 2, borderRadius: 1, backgroundColor: color }} />
     </View>
   );
 }
