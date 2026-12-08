@@ -215,10 +215,15 @@ describe('job chat policy', () => {
     expect(contactAction('okay', 'please share your instagram handle')).toBe('allow');
     expect(contactAction('The coil is ₦50,000')).toBe('allow');
     expect(contactAction('The pipe is 20 mm')).toBe('allow');
-    expect(blocksSplitNumbers('36', ['080', '55'])).toBe(true);
+    expect(blocksSplitNumbers('365', ['081', '390'])).toBe(true);
+    expect(blocksSplitNumbers('365 and the last one now', ['081', '390'])).toBe(true);
+    expect(blocksSplitNumbers('1234567', ['0803'])).toBe(true);
+    expect(blocksSplitNumbers('390', ['081'])).toBe(false);
+    expect(blocksSplitNumbers('36', ['080', '55'])).toBe(false);
     expect(blocksSplitNumbers('55', ['080'])).toBe(false);
-    expect(blocksSplitNumbers('The pipe is 20 mm', ['080', '55'])).toBe(false);
-    expect(blocksSplitNumbers('₦10,000', ['080', '55'])).toBe(false);
+    expect(blocksSplitNumbers('365', ['081', 'see you soon', '390'])).toBe(false);
+    expect(blocksSplitNumbers('The pipe is 20 mm', ['081', '390'])).toBe(false);
+    expect(blocksSplitNumbers('₦10,000', ['081', '390'])).toBe(false);
     expect(suggestsDecline("I'm busy, I can't take this")).toBe(true);
     expect(suggestsDecline('I can come tomorrow')).toBe(false);
   });

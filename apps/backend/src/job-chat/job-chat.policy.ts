@@ -111,9 +111,27 @@ export function isNumberFragment(text: string): boolean {
   return /^[\d\s.-]+$/.test(trimmed);
 }
 
+function digitsInRunningLine(text: string): string | null {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return null;
+  if (/[₦$]|naira|\b(?:mm|cm|km|kg|sqm)\b/i.test(trimmed)) return null;
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length < 2) return null;
+  return digits;
+}
+
 export function blocksSplitNumbers(text: string, earlier: string[]): boolean {
-  if (!isNumberFragment(text)) return false;
-  return earlier.filter((line) => isNumberFragment(line)).length >= 2;
+  const parts: string[] = [];
+  for (const line of [...earlier, text].reverse()) {
+    const digits = digitsInRunningLine(line);
+    if (!digits) break;
+    parts.push(digits);
+  }
+  const joined = parts.reverse().join('');
+  if (isNigerianPhone(joined)) return true;
+  if (/^0[7-9]/.test(joined) && joined.length >= 9) return true;
+  if (/^234[7-9]/.test(joined) && joined.length >= 12) return true;
+  return false;
 }
 
 function isMoneyOrMeasure(source: string, match: string): boolean {

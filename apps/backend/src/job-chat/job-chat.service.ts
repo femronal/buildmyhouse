@@ -596,6 +596,26 @@ export class JobChatService {
       where: { conversationId: job.conversationId, senderId: userId, createdAt: { gte: new Date(Date.now() - 60 * 1000) } },
     });
     if (burst >= 20) throw new BadRequestException('Too many messages. Wait a minute and try again.');
+    const clientMessageId = String(payload?.clientMessageId || '').trim();
+    if (clientMessageId) {
+      const already = await this.prisma.message.findFirst({
+        where: { conversationId: job.conversationId, senderId: userId, payload: { path: ['clientMessageId'], equals: clientMessageId } },
+      });
+      if (already) return { ok: true, messageId: already.id, suggestDecline: false };
+    }
+    if ((type || 'text') === 'text') {
+      const duplicate = await this.prisma.message.findFirst({
+        where: {
+          conversationId: job.conversationId,
+          senderId: userId,
+          type: 'text',
+          content,
+          createdAt: { gte: new Date(Date.now() - 10 * 1000) },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (duplicate) return { ok: true, messageId: duplicate.id, suggestDecline: false };
+    }
     const unlocked = Boolean(job.fundingConfirmedAt) && await this.providerVerified(job.activeProviderUserId);
     const checkingContact = !unlocked && (type === 'text' || type === 'file');
     const recentRows = checkingContact
@@ -607,9 +627,21 @@ export class JobChatService {
       })
       : [];
     const recent = recentRows.map((row) => row.content).join('\n');
-    const ownEarlier = recentRows.filter((row) => row.senderId === userId).map((row) => row.content).reverse();
+    const ownRecent = checkingContact && type === 'text'
+      ? await this.prisma.message.findMany({
+        where: {
+          conversationId: job.conversationId,
+          senderId: userId,
+          type: 'text',
+          visibility: 'all',
+          createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+        },
+        orderBy: { createdAt: 'asc' },
+        select: { content: true },
+      })
+      : [];
     const contact = checkingContact ? detectContact(content, recent) : null;
-    const splitNumbers = checkingContact && type === 'text' && blocksSplitNumbers(content, ownEarlier);
+    const splitNumbers = checkingContact && type === 'text' && blocksSplitNumbers(content, ownRecent.map((row) => row.content));
     const action = splitNumbers ? 'block' : contact ? contactAction(content, recent) : 'allow';
     const contactKind = splitNumbers ? 'phone' : contact;
     if (action === 'block' && contactKind) {

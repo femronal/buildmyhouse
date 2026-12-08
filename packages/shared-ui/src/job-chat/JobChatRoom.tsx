@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import PinDrop from './PinDrop';
 
 export type JobChatClient = {
@@ -230,8 +230,10 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   const [quoteStep, setQuoteStep] = useState<'choose' | 'review'>('choose');
   const [sendingLabel, setSendingLabel] = useState('');
   const [composerFocused, setComposerFocused] = useState(false);
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
+  const messageKey = useRef('');
   const recorder = useRef<any>(null);
-  const cardOpen = useRef(new Animated.Value(1)).current;
   const [sendError, setSendError] = useState('');
   const [sheetError, setSheetError] = useState('');
   const [jobOpen, setJobOpen] = useState(false);
@@ -256,15 +258,24 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
     return () => clearInterval(timer);
   }, [thread?.id, thread?.ended]);
 
-  useEffect(() => {
-    Animated.timing(cardOpen, { toValue: composerFocused ? 0 : 1, duration: 220, useNativeDriver: false }).start();
-  }, [cardOpen, composerFocused]);
-
   const days = useMemo(() => upcomingDays(), []);
 
   const send = async (content: string, type = 'text', payload?: LocationPayload) => {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    if (!messageKey.current) {
+      const cryptoRef = globalThis.crypto;
+      messageKey.current = cryptoRef?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    }
+    const clientMessageId = messageKey.current;
     try {
-      const body = await client.post(`/job-chats/${jobId}/messages`, { content, type, payload });
+      const body = await client.post(`/job-chats/${jobId}/messages`, {
+        content,
+        type,
+        clientMessageId,
+        payload: { ...(payload || {}), clientMessageId },
+      });
       if (body?.code === 'contact_blocked') {
         setBlocked(body.message);
         setSendError('');
@@ -272,12 +283,16 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
       }
       if (body?.suggestDecline) setSheet('decline');
       setDraft('');
+      messageKey.current = '';
       setBlocked('');
       setSendError('');
       setSheet(null);
       await load();
     } catch (err) {
       setSendError(err instanceof Error ? err.message : 'The message was not sent.');
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
     }
   };
 
@@ -459,14 +474,15 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
 
   return (
     <KeyboardAvoidingView style={screenStyle} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Animated.View style={{ overflow: 'hidden', opacity: cardOpen, maxHeight: cardOpen.interpolate({ inputRange: [0, 1], outputRange: [0, jobOpen ? 720 : 136] }) }}>
+      {composerFocused ? null : (
+      <View>
       <View style={styles.header}>
         <Text style={styles.headerTitle} numberOfLines={1}>{otherName} · {roleLabel}{thread.area ? ` · ${thread.area}` : ''}</Text>
       </View>
       <Pressable style={styles.job} onPress={() => setJobOpen((open) => !open)}>
         <View style={{ flex: 1 }}>
           <Text style={styles.pinTitle} numberOfLines={1}>{thread.title || 'Job'}</Text>
-          <Text style={styles.muted} numberOfLines={1}>{[thread.area, thread.urgency, `${thread.photoCount || 0} photos`].filter(Boolean).join(' · ')}</Text>
+          <Text style={styles.muted} numberOfLines={1}>{[thread.area, thread.urgency, `${thread.photoCount || 0} ${(thread.photoCount || 0) === 1 ? 'photo' : 'photos'}`].filter(Boolean).join(' · ')}</Text>
         </View>
         <Text style={styles.body}>{jobOpen ? '⌃' : '⌄'}</Text>
       </Pressable>
@@ -488,7 +504,8 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
           <Text style={styles.muted}>Reported by the homeowner. Not a confirmed diagnosis.</Text>
         </View>
       ) : null}
-      </Animated.View>
+      </View>
+      )}
       <ScrollView ref={scrollRef} style={styles.messages} contentContainerStyle={styles.thread} keyboardShouldPersistTaps="handled">
         <Text style={styles.system}>{thread.monitoringLine}</Text>
         {thread.messages?.map((message) => {
@@ -558,6 +575,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
         </View>
       ) : null}
 
+      {composerFocused ? null : (
       <StatusCard
         thread={thread}
         otherName={otherName}
@@ -585,12 +603,19 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
           await client.post(`/job-chats/${jobId}/agreements/${agreement.id}/changes`, {});
         }, 'The change request was not sent.')}
       />
+      )}
 
       {!thread.closed ? (
         <View style={styles.composer}>
-          <Pressable style={styles.plus} onPress={() => setSheet('attach')}><Text style={styles.plusText}>+</Text></Pressable>
-          <TextInput value={draft} onChangeText={setDraft} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} placeholder="Message" placeholderTextColor="#737373" style={styles.input} />
-          <Pressable style={styles.send} onPress={() => draft.trim() && send(draft.trim())}><Text style={styles.sendText}>↑</Text></Pressable>
+          <Pressable style={styles.plus} onPress={() => { setComposerFocused(false); setSheet('attach'); }}><Text style={styles.plusText}>+</Text></Pressable>
+          <TextInput value={draft} onChangeText={setDraft} onFocus={() => { setComposerFocused(true); setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 30); }} onSubmitEditing={() => { if (!sending && draft.trim()) void send(draft.trim()); }} onBlur={() => {
+            setTimeout(() => {
+              const active = Platform.OS === 'web' && typeof document !== 'undefined' ? document.activeElement as HTMLElement | null : null;
+              if (active?.getAttribute?.('placeholder') === 'Message') return;
+              setComposerFocused(false);
+            }, 0);
+          }} placeholder="Message" placeholderTextColor="#737373" style={styles.input} />
+          <Pressable style={[styles.send, sending && styles.sendBusy]} disabled={sending} onPress={() => { if (!sending && draft.trim()) void send(draft.trim()); }}><Text style={styles.sendText}>↑</Text></Pressable>
         </View>
       ) : null}
 
@@ -677,18 +702,16 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
         </Sheet>
       ) : null}
       {sheet === 'quote' && quoteStep === 'choose' ? (
-        <Sheet title="Send a quote" hint="A quote is how this becomes a professional job." onClose={() => setSheet(null)}>
-          <PulseChoice
-            label={suggesting ? 'Writing the quote...' : 'Let BuildMyHouse write the quote from this chat'}
-            onPress={() => { void suggestFromChat(); }}
-            busy={suggesting || listening}
-          />
-          <PulseChoice
-            label={listening ? 'Tap to stop. We are listening.' : suggesting ? 'Turning the voice note into a quote...' : 'Record a voice note. BuildMyHouse will turn it into a quote.'}
-            onPress={() => { void toggleVoice(); }}
-            busy={suggesting && !listening}
-          />
-          <Pressable onPress={() => setQuoteStep('review')}><Text style={styles.link}>Write the stages yourself</Text></Pressable>
+        <Sheet title="Send a quote" hint="A quote is how this becomes a professional job." onClose={() => { if (listening) void toggleVoice(); setSheet(null); }}>
+          {listening ? (
+            <RecordingCard onStop={() => { void toggleVoice(); }} />
+          ) : (
+            <>
+              <QuoteChoice index={0} tone="primary" icon="spark" label={suggesting ? 'Writing your quote...' : 'Let BuildMyHouse write the quote from this chat'} busy={suggesting} disabled={suggesting} onPress={() => { void suggestFromChat(); }} />
+              <QuoteChoice index={1} tone="secondary" icon="mic" label="Record a voice note. BuildMyHouse will turn it into a quote." disabled={suggesting} onPress={() => { void toggleVoice(); }} />
+              <WriteStages index={2} onPress={() => setQuoteStep('review')} />
+            </>
+          )}
           {sheetError ? <Text style={styles.error}>{sheetError}</Text> : null}
         </Sheet>
       ) : null}
@@ -829,22 +852,125 @@ function WaitingMark() {
   return <Animated.View style={[styles.waitDot, { transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }]} />;
 }
 
-function PulseChoice({ label, onPress, busy }: { label: string; onPress: () => void; busy?: boolean }) {
-  const scale = useRef(new Animated.Value(1)).current;
+function useReduceMotion() {
+  const [reduce, setReduce] = useState(false);
   useEffect(() => {
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(scale, { toValue: 1.02, duration: 800, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 1, duration: 800, useNativeDriver: true }),
-    ]));
-    loop.start();
-    return () => loop.stop();
-  }, [scale]);
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.matchMedia) {
+      const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+      setReduce(media.matches);
+      const onChange = () => setReduce(media.matches);
+      media.addEventListener?.('change', onChange);
+      return () => media.removeEventListener?.('change', onChange);
+    }
+    let alive = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((value) => { if (alive) setReduce(value); });
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
+    return () => { alive = false; sub.remove(); };
+  }, []);
+  return reduce;
+}
+
+function QuoteMark({ kind, light }: { kind: 'spark' | 'mic'; light?: boolean }) {
+  if (kind === 'spark') {
+    return <Text style={{ color: light ? '#fff' : '#16A34A', fontSize: 22, lineHeight: 26 }}>✦</Text>;
+  }
   return (
-    <Animated.View style={{ transform: [{ scale }] }}>
-      <Pressable style={styles.bigChoice} onPress={onPress} disabled={busy}>
-        <Text style={styles.bigChoiceText}>{label}</Text>
+    <View style={{ alignItems: 'center' }}>
+      <View style={{ width: 12, height: 16, borderRadius: 6, borderWidth: 2, borderColor: light ? '#fff' : '#16A34A' }} />
+      <View style={{ width: 2, height: 5, backgroundColor: light ? '#fff' : '#16A34A' }} />
+      <View style={{ width: 10, height: 2, backgroundColor: light ? '#fff' : '#16A34A' }} />
+    </View>
+  );
+}
+
+function QuoteChoice({ label, icon, tone, onPress, disabled, busy, index }: {
+  label: string;
+  icon: 'spark' | 'mic';
+  tone: 'primary' | 'secondary';
+  onPress: () => void;
+  disabled?: boolean;
+  busy?: boolean;
+  index: number;
+}) {
+  const reduce = useReduceMotion();
+  const scale = useRef(new Animated.Value(1)).current;
+  const rise = useRef(new Animated.Value(reduce ? 1 : 0)).current;
+  const [hover, setHover] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  useEffect(() => {
+    if (reduce) return;
+    Animated.timing(rise, { toValue: 1, duration: 220, delay: 90 + index * 40, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true }).start();
+  }, [index, reduce, rise]);
+  const fill = tone === 'primary'
+    ? (pressed ? '#1F1F1F' : hover ? '#262626' : '#111')
+    : (pressed ? '#E5E5E5' : hover ? '#F5F5F5' : '#fff');
+  return (
+    <Animated.View style={{ opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }, { scale }] }}>
+      <Pressable
+        disabled={disabled}
+        onHoverIn={() => setHover(true)}
+        onHoverOut={() => setHover(false)}
+        onPressIn={() => {
+          setPressed(true);
+          Animated.timing(scale, { toValue: 0.97, duration: reduce ? 0 : 120, useNativeDriver: true }).start();
+        }}
+        onPressOut={() => {
+          setPressed(false);
+          Animated.timing(scale, { toValue: 1, duration: reduce ? 0 : 120, useNativeDriver: true }).start();
+        }}
+        onPress={onPress}
+        style={[styles.quoteChoice, tone === 'primary' ? styles.quotePrimary : styles.quoteSecondary, { backgroundColor: fill }, disabled && tone === 'secondary' ? { opacity: 0.5 } : null]}
+      >
+        <View style={[styles.quoteIcon, tone === 'primary' ? styles.quoteIconOn : styles.quoteIconOff]}>
+          {busy ? <ActivityIndicator color={tone === 'primary' ? '#fff' : '#16A34A'} /> : <QuoteMark kind={icon} light={tone === 'primary'} />}
+        </View>
+        <Text style={[styles.quoteLabel, tone === 'primary' && styles.quoteLabelOn]}>{label}</Text>
+        <Text style={[styles.quoteChevron, tone === 'primary' && styles.quoteLabelOn]}>›</Text>
       </Pressable>
     </Animated.View>
+  );
+}
+
+function WriteStages({ onPress, index }: { onPress: () => void; index: number }) {
+  const reduce = useReduceMotion();
+  const rise = useRef(new Animated.Value(reduce ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduce) return;
+    Animated.timing(rise, { toValue: 1, duration: 220, delay: 90 + index * 40, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true }).start();
+  }, [index, reduce, rise]);
+  return (
+    <Animated.View style={{ opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
+      <Pressable style={styles.writePill} onPress={onPress}>
+        <Text style={styles.writeIcon}>✎</Text>
+        <Text style={styles.writeText}>Write the stages yourself</Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+function RecordingCard({ onStop }: { onStop: () => void }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds((value) => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const bars = [8, 16, 12, 22, 10, 18, 26, 14, 20, 9, 17, 24, 11, 19, 13, 21];
+  return (
+    <View style={styles.recordCard}>
+      <View style={styles.recordTop}>
+        <View style={styles.recordDot} />
+        <View style={styles.wave}>
+          {bars.map((height, index) => <View key={index} style={[styles.waveBar, { height }]} />)}
+        </View>
+        <Text style={styles.recordTime}>{clock}</Text>
+      </View>
+      <Pressable style={styles.recordStop} onPress={onStop}>
+        <View style={styles.recordSquare} />
+        <Text style={styles.blackText}>Stop and make the quote</Text>
+      </Pressable>
+      <Text style={styles.recordHint}>BuildMyHouse turns your voice note into a quote.</Text>
+    </View>
   );
 }
 
@@ -1008,16 +1134,32 @@ function Sheet({ title, hint, action, children, onClose, onSubmit }: {
   onSubmit?: () => void | Promise<void>;
 }) {
   const [pending, setPending] = useState(false);
+  const { width } = useWindowDimensions();
+  const wide = width >= 768;
+  const reduce = useReduceMotion();
+  const backdrop = useRef(new Animated.Value(reduce ? 1 : 0)).current;
+  const sheet = useRef(new Animated.Value(reduce ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduce) return;
+    Animated.parallel([
+      Animated.timing(backdrop, { toValue: 1, duration: 250, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true }),
+      Animated.timing(sheet, { toValue: 1, duration: 250, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true }),
+    ]).start();
+  }, [backdrop, reduce, sheet]);
+  const sheetMotion = wide
+    ? { opacity: sheet, transform: [{ scale: sheet.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1] }) }] }
+    : { opacity: sheet, transform: [{ translateY: sheet.interpolate({ inputRange: [0, 1], outputRange: [280, 0] }) }] };
   return (
-    <View style={styles.overlay}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.sheet}>
+    <View style={[styles.overlay, wide && styles.overlayWide]}>
+      <Animated.View style={[styles.backdrop, { opacity: backdrop }]} />
+      <Pressable style={styles.backdropTap} onPress={onClose} />
+      <Animated.View style={[styles.sheet, wide && styles.sheetWide, sheetMotion]}>
         <View style={styles.sheetHead}>
           <Text style={[styles.pinTitle, { flex: 1 }]}>{title}</Text>
-          <Pressable onPress={onClose}><Text style={styles.body}>Close</Text></Pressable>
+          <Pressable style={styles.closePill} onPress={onClose}><Text style={styles.closeText}>Close</Text></Pressable>
         </View>
         {hint ? <Text style={styles.muted}>{hint}</Text> : null}
-        <ScrollView keyboardShouldPersistTaps="handled" style={styles.sheetScroll} contentContainerStyle={{ gap: 8 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={styles.sheetScroll} contentContainerStyle={{ gap: 10 }}>
           {children}
         </ScrollView>
         {onSubmit && action ? (
@@ -1032,7 +1174,7 @@ function Sheet({ title, hint, action, children, onClose, onSubmit }: {
             <Text style={styles.blackText}>{pending ? 'Sending...' : action}</Text>
           </Pressable>
         ) : null}
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -1051,7 +1193,9 @@ const styles = {
   error: { color: '#a32d2d', fontSize: 13 },
   details: { gap: 2 },
   overlay: { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' as const, zIndex: 30 },
-  backdrop: { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)', zIndex: 1 },
+  overlayWide: { justifyContent: 'center' as const, alignItems: 'center' as const, padding: 24 },
+  backdrop: { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)' },
+  backdropTap: { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0 },
   sheetScroll: { maxHeight: 520 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#eee', alignItems: 'center' as const, justifyContent: 'center' as const },
   avatarText: { fontWeight: '700' as const },
@@ -1074,8 +1218,29 @@ const styles = {
   mineWrap: { alignSelf: 'flex-end' as const, maxWidth: '80%' as const },
   receipt: { color: '#737373', fontSize: 12, marginTop: 4, textAlign: 'right' as const },
   sendingRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8 },
-  bigChoice: { backgroundColor: '#111', borderRadius: 18, padding: 18, minHeight: 84, justifyContent: 'center' as const },
-  bigChoiceText: { color: '#fff', fontSize: 18, fontWeight: '700' as const, lineHeight: 24 },
+  quoteChoice: { minHeight: 72, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12 },
+  quotePrimary: { backgroundColor: '#111', shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 4 },
+  quoteSecondary: { backgroundColor: '#fff', borderWidth: 2, borderColor: '#111' },
+  quoteIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center' as const, justifyContent: 'center' as const },
+  quoteIconOn: { backgroundColor: '#22C55E' },
+  quoteIconOff: { backgroundColor: '#DCFCE7' },
+  quoteLabel: { flex: 1, color: '#111', fontSize: 16, fontWeight: '700' as const, lineHeight: 21 },
+  quoteLabelOn: { color: '#fff' },
+  quoteChevron: { color: '#737373', fontSize: 28, lineHeight: 30 },
+  writePill: { alignSelf: 'center' as const, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, borderWidth: 1, borderColor: '#E5E5E5', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#fff' },
+  writeIcon: { color: '#111', fontSize: 16 },
+  writeText: { color: '#111', fontSize: 15, fontWeight: '700' as const, textDecorationLine: 'underline' as const },
+  recordCard: { borderWidth: 1, borderColor: '#E5E5E5', borderRadius: 16, padding: 14, gap: 12, backgroundColor: '#fff' },
+  recordTop: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10 },
+  recordDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#DC2626' },
+  wave: { flex: 1, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 3, height: 28 },
+  waveBar: { width: 3, borderRadius: 2, backgroundColor: '#22C55E' },
+  recordTime: { color: '#111', fontWeight: '700' as const },
+  recordStop: { backgroundColor: '#111', borderRadius: 999, minHeight: 48, alignItems: 'center' as const, justifyContent: 'center' as const, flexDirection: 'row' as const, gap: 8 },
+  recordSquare: { width: 12, height: 12, backgroundColor: '#fff' },
+  recordHint: { textAlign: 'center' as const, color: '#737373', fontSize: 13 },
+  closePill: { backgroundColor: '#F3F4F6', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  closeText: { color: '#525252', fontWeight: '600' as const },
   waitingRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8 },
   waitDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: '#d4d4d4', borderTopColor: '#111' },
   locationCard: { alignSelf: 'flex-start' as const, width: 240, borderWidth: 1, borderColor: '#eee', borderRadius: 16, overflow: 'hidden' as const, padding: 10, gap: 4 },
@@ -1093,9 +1258,11 @@ const styles = {
   plusText: { fontSize: 22, lineHeight: 24 },
   input: { flex: 1, minHeight: 44, borderRadius: 22, backgroundColor: '#f3f4f6', paddingHorizontal: 14, fontSize: 16 },
   send: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#111', alignItems: 'center' as const, justifyContent: 'center' as const },
+  sendBusy: { opacity: 0.4 },
   sendText: { color: '#fff', fontSize: 18 },
   block: { marginHorizontal: 12, padding: 10, backgroundColor: '#FEF2F2', borderRadius: 12 },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 10, maxHeight: '92%' as const, zIndex: 2 },
+  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, gap: 10, maxHeight: '92%' as const, zIndex: 2, shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 8 },
+  sheetWide: { width: 500, maxWidth: '100%' as const, borderRadius: 24, maxHeight: '86%' as const },
   sheetHead: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'center' as const },
   row: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },
   field: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, minHeight: 44, paddingHorizontal: 12, fontSize: 16 },

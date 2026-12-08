@@ -243,5 +243,5 @@ const styles = {
   timer: { fontSize: 18, fontWeight: '700' as const },
   mapPanel: { backgroundColor: '#f3f4f6', borderRadius: 16, minHeight: 140, padding: 16, justifyContent: 'flex-end' as const },
   quietText: { textAlign: 'center' as const, color: '#111', paddingVertical: 8 },
-  input: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, paddingHorizontal: 12, minHeight: 48 },
+  input: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, paddingHorizontal: 12, minHeight: 48, fontSize: 16 },
 };

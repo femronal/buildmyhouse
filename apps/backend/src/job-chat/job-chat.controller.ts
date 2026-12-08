@@ -61,9 +61,10 @@ export class JobChatController {
   send(
     @Req() req: { user: { sub: string; role?: string } },
     @Param('id') id: string,
-    @Body() body: { content: string; type?: string; payload?: Record<string, unknown> },
+    @Body() body: { content: string; type?: string; payload?: Record<string, unknown>; clientMessageId?: string },
   ) {
-    return this.jobs.send(req.user.sub, id, body.content, body.type || 'text', req.user.role, body.payload);
+    const payload = { ...(body.payload || {}), ...(body.clientMessageId ? { clientMessageId: body.clientMessageId } : {}) };
+    return this.jobs.send(req.user.sub, id, body.content, body.type || 'text', req.user.role, Object.keys(payload).length ? payload : undefined);
   }
 
   @Post(':id/replacement')
