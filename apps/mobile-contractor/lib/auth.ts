@@ -89,17 +89,37 @@ export async function signInWithGoogle(): Promise<AuthResult | null> {
   }
 }
 
+const ACTIVITY_KEY = 'auth_last_active';
+const IDLE_MS = 24 * 60 * 60 * 1000;
+
+function storage() {
+  return require('@react-native-async-storage/async-storage').default;
+}
+
+export async function touchAuthActivity(): Promise<void> {
+  await storage().setItem(ACTIVITY_KEY, String(Date.now()));
+}
+
 export async function storeAuthToken(token: string): Promise<void> {
-  const AsyncStorage = require('@react-native-async-storage/async-storage').default;
-  await AsyncStorage.setItem('auth_token', token);
+  await storage().setItem('auth_token', token);
+  await touchAuthActivity();
 }
 
 export async function getAuthToken(): Promise<string | null> {
-  const AsyncStorage = require('@react-native-async-storage/async-storage').default;
-  return await AsyncStorage.getItem('auth_token');
+  const box = storage();
+  const token = await box.getItem('auth_token');
+  if (!token) return null;
+  const last = Number(await box.getItem(ACTIVITY_KEY) || 0);
+  if (last && Date.now() - last > IDLE_MS) {
+    await clearAuthToken();
+    return null;
+  }
+  if (!last) await touchAuthActivity();
+  return token;
 }
 
 export async function clearAuthToken(): Promise<void> {
-  const AsyncStorage = require('@react-native-async-storage/async-storage').default;
-  await AsyncStorage.removeItem('auth_token');
+  const box = storage();
+  await box.removeItem('auth_token');
+  await box.removeItem(ACTIVITY_KEY);
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import PinDrop from './PinDrop';
 
 export type JobChatClient = {
@@ -87,6 +87,8 @@ type Thread = {
   fundingDeclaredAt?: string | null;
   fundingConfirmedAt?: string | null;
   projectId?: string | null;
+  paymentAccount?: { bankName: string; accountNumber: string; accountName: string } | null;
+  paymentCode?: string | null;
   providerBrief?: string | null;
   messages?: ChatMessage[];
   agreement?: Agreement | null;
@@ -225,7 +227,11 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   const [questions, setQuestions] = useState<string[]>([]);
   const [suggesting, setSuggesting] = useState(false);
   const [listening, setListening] = useState(false);
+  const [quoteStep, setQuoteStep] = useState<'choose' | 'review'>('choose');
+  const [sendingLabel, setSendingLabel] = useState('');
+  const [composerFocused, setComposerFocused] = useState(false);
   const recorder = useRef<any>(null);
+  const cardOpen = useRef(new Animated.Value(1)).current;
   const [sendError, setSendError] = useState('');
   const [sheetError, setSheetError] = useState('');
   const [jobOpen, setJobOpen] = useState(false);
@@ -250,6 +256,10 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
     return () => clearInterval(timer);
   }, [thread?.id, thread?.ended]);
 
+  useEffect(() => {
+    Animated.timing(cardOpen, { toValue: composerFocused ? 0 : 1, duration: 220, useNativeDriver: false }).start();
+  }, [cardOpen, composerFocused]);
+
   const days = useMemo(() => upcomingDays(), []);
 
   const send = async (content: string, type = 'text', payload?: LocationPayload) => {
@@ -272,9 +282,17 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   };
 
   const sendPhoto = async (kind: 'image' | 'video' | 'file' = 'image') => {
-    const uploaded = await onUpload?.(kind);
-    if (!uploaded?.url) return;
-    await send(uploaded.url, kind === 'image' ? 'image' : 'file');
+    setSheet(null);
+    setSendingLabel(kind === 'video' ? 'Sending video...' : kind === 'file' ? 'Sending file...' : 'Sending photo...');
+    try {
+      const uploaded = await onUpload?.(kind);
+      if (!uploaded?.url) return;
+      await send(uploaded.url, kind === 'image' ? 'image' : 'file');
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : 'The file was not sent.');
+    } finally {
+      setSendingLabel('');
+    }
   };
 
   const useGps = async () => {
@@ -327,6 +345,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   const openQuote = () => {
     setSheetError('');
     setQuestions([]);
+    setQuoteStep(agreement ? 'review' : 'choose');
     if (agreement) {
       setScope(agreement.scope || '');
       setExclusions(agreement.exclusions || '');
@@ -359,10 +378,12 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
     }
     const nextQuestions = Array.isArray(draft?.questions) ? draft.questions.map(String) : [];
     if (draft?.voiceTranscript) nextQuestions.unshift(`Heard: ${draft.voiceTranscript}`);
+    if (draft?.voiceMissing) nextQuestions.unshift('The voice note was not heard. Record it again, or check this quote from the chat.');
     setQuestions(nextQuestions);
+    setQuoteStep('review');
   };
 
-  const suggestFromChat = async (extra?: { audioBase64?: string; mimeType?: string }) => {
+  const suggestFromChat = async (extra?: { audioBase64?: string; mimeType?: string; transcript?: string }) => {
     setSuggesting(true);
     setSheetError('');
     try {
@@ -374,43 +395,71 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
     }
   };
 
+  const readAudio = (blob: Blob) => new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+    reader.onerror = () => reject(new Error('The voice note could not be read.'));
+    reader.readAsDataURL(blob);
+  });
+
   const toggleVoice = async () => {
-    const host = globalThis as { MediaRecorder?: any; navigator?: { mediaDevices?: { getUserMedia: (options: { audio: boolean }) => Promise<any> } } };
-    if (Platform.OS !== 'web' || !host.MediaRecorder || !host.navigator?.mediaDevices) {
-      setSheetError('A voice note works in the phone browser.');
-      return;
-    }
+    const host = globalThis as { MediaRecorder?: any; navigator?: { mediaDevices?: { getUserMedia: (options: { audio: boolean }) => Promise<any> } }; document?: { createElement: (tag: string) => any } };
     if (listening && recorder.current) {
       recorder.current.stop();
       return;
     }
-    try {
-      const stream = await host.navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new host.MediaRecorder(stream);
-      const chunks: any[] = [];
-      rec.ondataavailable = (event: { data?: { size?: number } }) => { if (event.data?.size) chunks.push(event.data); };
-      rec.onstop = async () => {
-        stream.getTracks().forEach((track: { stop: () => void }) => track.stop());
+    if (Platform.OS === 'web' && host.MediaRecorder && host.navigator?.mediaDevices) {
+      try {
+        const stream = await host.navigator.mediaDevices.getUserMedia({ audio: true });
+        const rec = new host.MediaRecorder(stream);
+        const chunks: any[] = [];
+        rec.ondataavailable = (event: { data?: { size?: number } }) => { if (event.data?.size) chunks.push(event.data); };
+        rec.onstop = async () => {
+          stream.getTracks().forEach((track: { stop: () => void }) => track.stop());
+          setListening(false);
+          const blob = new Blob(chunks, { type: rec.mimeType || 'audio/mp4' });
+          if (!blob.size) {
+            setSheetError('The voice note was empty. Try again.');
+            return;
+          }
+          await suggestFromChat({ audioBase64: await readAudio(blob), mimeType: blob.type });
+        };
+        recorder.current = rec;
+        rec.start();
+        setListening(true);
+        setSheetError('');
+        return;
+      } catch {
         setListening(false);
-        const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
-        const audioBase64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
-          reader.onerror = () => reject(new Error('The voice note could not be read.'));
-          reader.readAsDataURL(blob);
-        });
-        await suggestFromChat({ audioBase64, mimeType: blob.type });
-      };
-      recorder.current = rec;
-      rec.start();
-      setListening(true);
-    } catch {
-      setSheetError('The microphone could not be used.');
+      }
     }
+    if (Platform.OS !== 'web' || !host.document) {
+      setSheetError('Record the voice note from the phone browser.');
+      return;
+    }
+    const input = host.document.createElement('input');
+    input.type = 'file';
+    input.accept = 'audio/*';
+    input.capture = 'user';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      setSuggesting(true);
+      try {
+        const audioBase64 = await readAudio(file);
+        await suggestFromChat({ audioBase64, mimeType: file.type || 'audio/mp4' });
+      } catch (err) {
+        setSheetError(err instanceof Error ? err.message : 'The voice note was not sent.');
+      } finally {
+        setSuggesting(false);
+      }
+    };
+    input.click();
   };
 
   return (
     <KeyboardAvoidingView style={screenStyle} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Animated.View style={{ overflow: 'hidden', opacity: cardOpen, maxHeight: cardOpen.interpolate({ inputRange: [0, 1], outputRange: [0, jobOpen ? 720 : 136] }) }}>
       <View style={styles.header}>
         <Text style={styles.headerTitle} numberOfLines={1}>{otherName} · {roleLabel}{thread.area ? ` · ${thread.area}` : ''}</Text>
       </View>
@@ -439,6 +488,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
           <Text style={styles.muted}>Reported by the homeowner. Not a confirmed diagnosis.</Text>
         </View>
       ) : null}
+      </Animated.View>
       <ScrollView ref={scrollRef} style={styles.messages} contentContainerStyle={styles.thread} keyboardShouldPersistTaps="handled">
         <Text style={styles.system}>{thread.monitoringLine}</Text>
         {thread.messages?.map((message) => {
@@ -451,31 +501,48 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
             const url = mapsUrl(payload);
             const tile = tileUrl(payload.latitude, payload.longitude);
             return (
-              <View key={message.id} style={styles.locationCard}>
-                {tile ? <Image source={{ uri: tile }} style={styles.map} /> : null}
-                <Text style={styles.pinTitle}>{payload.address || message.content}</Text>
-                {payload.landmark ? <Text style={styles.muted}>{payload.landmark}</Text> : null}
-                {url ? <Pressable onPress={() => Linking.openURL(url)}><Text style={styles.link}>{thread.viewerRole === 'provider' ? 'Get directions' : 'Open in Google Maps'}</Text></Pressable> : null}
+              <View key={message.id} style={message.mine ? styles.mineWrap : undefined}>
+                <View style={styles.locationCard}>
+                  {tile ? <Image source={{ uri: tile }} style={styles.map} /> : null}
+                  <Text style={styles.pinTitle}>{payload.address || message.content}</Text>
+                  {payload.landmark ? <Text style={styles.muted}>{payload.landmark}</Text> : null}
+                  {url ? <Pressable onPress={() => Linking.openURL(url)}><Text style={styles.link}>{thread.viewerRole === 'provider' ? 'Get directions' : 'Open in Google Maps'}</Text></Pressable> : null}
+                </View>
+                <Receipt message={message} />
               </View>
             );
           }
           if (message.type === 'image') {
-            return <Image key={message.id} source={{ uri: message.content }} style={[styles.photo, message.mine ? styles.photoMine : null]} />;
+            return (
+              <View key={message.id} style={message.mine ? styles.mineWrap : undefined}>
+                <Image source={{ uri: message.content }} style={[styles.photo, message.mine ? styles.photoMine : null]} />
+                <Receipt message={message} />
+              </View>
+            );
           }
           if (message.type === 'file') {
             return (
-              <Pressable key={message.id} style={[styles.bubble, message.mine ? styles.mine : styles.theirs]} onPress={() => Linking.openURL(message.content)}>
-                <Text style={message.mine ? styles.mineText : styles.theirText}>Open document or video</Text>
-              </Pressable>
+              <View key={message.id} style={message.mine ? styles.mineWrap : undefined}>
+                <Pressable style={[styles.bubble, message.mine ? styles.mine : styles.theirs]} onPress={() => Linking.openURL(message.content)}>
+                  <Text style={message.mine ? styles.mineText : styles.theirText}>{message.content.includes('video') || message.content.endsWith('.mp4') ? 'Open video' : 'Open document'}</Text>
+                </Pressable>
+                <Receipt message={message} />
+              </View>
             );
           }
           return (
             <View key={message.id} style={[styles.bubble, message.mine ? styles.mine : styles.theirs]}>
               <Text style={message.mine ? styles.mineText : styles.theirText}>{message.content}</Text>
-              <Text style={message.mine ? styles.mineTime : styles.time}>{clock(message.createdAt)}{message.mine ? (message.read ? '  ✓✓' : '  ✓') : ''}</Text>
+              <Text style={message.mine ? styles.mineTime : styles.time}>{clock(message.createdAt)}{message.mine ? (message.read ? '  Seen' : '  Sent') : ''}</Text>
             </View>
           );
         })}
+        {sendingLabel ? (
+          <View style={[styles.bubble, styles.mine, styles.sendingRow]}>
+            <ActivityIndicator color="#fff" />
+            <Text style={styles.mineText}>{sendingLabel}</Text>
+          </View>
+        ) : null}
       </ScrollView>
 
       {sendError ? (
@@ -522,7 +589,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
       {!thread.closed ? (
         <View style={styles.composer}>
           <Pressable style={styles.plus} onPress={() => setSheet('attach')}><Text style={styles.plusText}>+</Text></Pressable>
-          <TextInput value={draft} onChangeText={setDraft} placeholder="Message" placeholderTextColor="#737373" style={styles.input} />
+          <TextInput value={draft} onChangeText={setDraft} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} placeholder="Message" placeholderTextColor="#737373" style={styles.input} />
           <Pressable style={styles.send} onPress={() => draft.trim() && send(draft.trim())}><Text style={styles.sendText}>↑</Text></Pressable>
         </View>
       ) : null}
@@ -609,8 +676,24 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
           {sheetError ? <Text style={styles.error}>{sheetError}</Text> : null}
         </Sheet>
       ) : null}
-      {sheet === 'quote' ? (
-        <Sheet title="Send a quote" hint="These prices are suggestions. Change them, then send." action="Send quote" onClose={() => setSheet(null)} onSubmit={async () => {
+      {sheet === 'quote' && quoteStep === 'choose' ? (
+        <Sheet title="Send a quote" hint="A quote is how this becomes a professional job." onClose={() => setSheet(null)}>
+          <PulseChoice
+            label={suggesting ? 'Writing the quote...' : 'Let BuildMyHouse write the quote from this chat'}
+            onPress={() => { void suggestFromChat(); }}
+            busy={suggesting || listening}
+          />
+          <PulseChoice
+            label={listening ? 'Tap to stop. We are listening.' : suggesting ? 'Turning the voice note into a quote...' : 'Record a voice note. BuildMyHouse will turn it into a quote.'}
+            onPress={() => { void toggleVoice(); }}
+            busy={suggesting && !listening}
+          />
+          <Pressable onPress={() => setQuoteStep('review')}><Text style={styles.link}>Write the stages yourself</Text></Pressable>
+          {sheetError ? <Text style={styles.error}>{sheetError}</Text> : null}
+        </Sheet>
+      ) : null}
+      {sheet === 'quote' && quoteStep === 'review' ? (
+        <Sheet title="Send a quote" hint="Check this quote and change anything that is wrong. Then send." action="Send quote" onClose={() => setSheet(null)} onSubmit={async () => {
           if (!scope.trim()) {
             setSheetError('Write the work to be done.');
             return;
@@ -643,18 +726,13 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
             setSheetError(err instanceof Error ? err.message : 'The quote was not sent.');
           }
         }}>
-          <View style={styles.choiceRow}>
-            <Pressable style={styles.choice} onPress={() => { void suggestFromChat(); }} disabled={suggesting}>
-              <Text style={styles.body}>{suggesting ? 'Reading the chat...' : 'Suggest stages from the chat'}</Text>
-            </Pressable>
-            <Pressable style={styles.choice} onPress={() => { void toggleVoice(); }}>
-              <Text style={styles.body}>{listening ? 'Stop and use the note' : 'Record a voice note'}</Text>
-            </Pressable>
-          </View>
           {questions.map((question) => <Text key={question} style={styles.note}>{question}</Text>)}
-          <Text style={styles.label}>Scope</Text>
+          <Pressable onPress={() => { void suggestFromChat({ transcript: [scope, materialsNote, exclusions].filter(Boolean).join('\n') }); }}>
+            <Text style={styles.link}>{suggesting ? 'Writing another quote...' : 'Write it again'}</Text>
+          </Pressable>
+          <Text style={styles.label}>The work</Text>
           <TextInput value={scope} onChangeText={setScope} placeholder="Work to be done" style={styles.field} />
-          <Text style={styles.label}>What is not included</Text>
+          <Text style={styles.label}>Left out</Text>
           <TextInput value={exclusions} onChangeText={setExclusions} placeholder="Parts or work left out" style={styles.field} />
           <Text style={styles.label}>Who buys materials?</Text>
           <View style={styles.choiceRow}>
@@ -664,17 +742,17 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
               </Pressable>
             ))}
           </View>
-          <Text style={styles.label}>Materials</Text>
+          <Text style={styles.label}>Materials to buy</Text>
           <TextInput value={materialsNote} onChangeText={setMaterialsNote} placeholder="What needs to be bought" style={styles.field} />
           {stagesDraft.map((stage, index) => (
             <View key={`stage-${index}`} style={styles.details}>
               <Text style={styles.label}>Stage {index + 1}</Text>
               <TextInput value={stage.name} onChangeText={(value) => setStagesDraft((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, name: value } : row))} placeholder="Stage name" style={styles.field} />
-              <Text style={styles.label}>Duration</Text>
+              <Text style={styles.label}>How long</Text>
               <TextInput value={stage.duration} onChangeText={(value) => setStagesDraft((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, duration: value } : row))} placeholder="As agreed" style={styles.field} />
-              <Text style={styles.label}>Price (₦)</Text>
+              <Text style={styles.label}>Your price (₦)</Text>
               <TextInput value={stage.amount} onChangeText={(value) => setStagesDraft((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, amount: value } : row))} placeholder="0" keyboardType="decimal-pad" style={styles.field} />
-              <Text style={styles.label}>Done when</Text>
+              <Text style={styles.label}>Finished when</Text>
               <TextInput value={stage.doneWhen} onChangeText={(value) => setStagesDraft((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, doneWhen: value } : row))} placeholder="This stage is finished." style={styles.field} />
               {stagesDraft.length > 1 ? (
                 <Pressable onPress={() => setStagesDraft((rows) => rows.filter((_, rowIndex) => rowIndex !== index))}>
@@ -707,7 +785,18 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
         <Sheet title="Fund stage 1" onClose={() => setSheet(null)}>
           <Text style={styles.pinTitle}>{naira(agreement.money.firstStageDue)}</Text>
           <Text style={styles.body}>{thread.payLine}</Text>
-          <Text style={styles.muted}>Bank transfer or card. BuildMyHouse confirms the payment before work starts.</Text>
+          {thread.paymentAccount ? (
+            <View style={styles.details}>
+              <Text style={styles.label}>Pay into this BuildMyHouse account</Text>
+              <Text style={styles.body}>{thread.paymentAccount.bankName}</Text>
+              <Text style={styles.pinTitle}>{thread.paymentAccount.accountNumber}</Text>
+              <Text style={styles.body}>{thread.paymentAccount.accountName}</Text>
+            </View>
+          ) : (
+            <Text style={styles.muted}>BuildMyHouse will show the account here once it is saved in admin.</Text>
+          )}
+          <Text style={styles.body}>Use this as the payment description: {thread.paymentCode || 'the project code'}</Text>
+          <Text style={styles.muted}>Bank transfer. BuildMyHouse confirms the payment before work starts.</Text>
           <Pressable style={styles.black} onPress={async () => {
             try {
               await client.post(`/job-chats/${jobId}/funding/declare`, { amount: agreement.money?.firstStageDue });
@@ -722,6 +811,40 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
         </Sheet>
       ) : null}
     </KeyboardAvoidingView>
+  );
+}
+
+function Receipt({ message }: { message: ChatMessage }) {
+  if (!message.mine) return null;
+  return <Text style={styles.receipt}>{message.read ? 'Seen' : 'Sent'}</Text>;
+}
+
+function WaitingMark() {
+  const spin = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 900, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [spin]);
+  return <Animated.View style={[styles.waitDot, { transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }]} />;
+}
+
+function PulseChoice({ label, onPress, busy }: { label: string; onPress: () => void; busy?: boolean }) {
+  const scale = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(scale, { toValue: 1.02, duration: 800, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 1, duration: 800, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [scale]);
+  return (
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <Pressable style={styles.bigChoice} onPress={onPress} disabled={busy}>
+        <Text style={styles.bigChoiceText}>{label}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -807,6 +930,10 @@ function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook,
     title = 'Your appointment time is agreed.';
     line = [inspection.day, inspection.window, inspection.address, inspection.feeLabel].filter(Boolean).join(' · ');
     if (thread.viewerRole === 'provider') actions = [{ label: 'Send a quote', onPress: onQuote, solid: true }];
+    line = [line, thread.viewerRole === 'provider'
+      ? 'Ask the client to pay through BuildMyHouse. That brings more jobs, a stronger rating, and work with Nigerians abroad. BuildMyHouse does not take a commission from your price.'
+      : 'After the visit, agree a price you are happy with. Pay only through BuildMyHouse. Paying in the app avoids problems, and it does not add to the job cost.'
+    ].filter(Boolean).join('\n');
   } else if (inspection?.status === 'proposed' || inspection?.status === 'rescheduled') {
     const canAnswer = Boolean(inspection.proposedRole && inspection.proposedRole !== thread.viewerRole);
     line = [inspection.day, inspection.window, inspection.address, inspection.feeLabel].filter(Boolean).join(' · ');
@@ -837,8 +964,13 @@ function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook,
   return (
     <View style={styles.next}>
       {title ? <Text style={styles.pinTitle}>{title}</Text> : null}
-      {waiting ? <Text style={styles.muted}>{waiting}</Text> : null}
-      {line ? <Text style={styles.body} numberOfLines={8}>{line}</Text> : null}
+      {waiting ? (
+        <View style={styles.waitingRow}>
+          <WaitingMark />
+          <Text style={styles.muted}>{waiting}</Text>
+        </View>
+      ) : null}
+      {line ? <Text style={styles.body} numberOfLines={12}>{line}</Text> : null}
       {homeownerMoney && agreement && !agreement.bothApproved ? (
         <View style={styles.details}>
           <Text style={styles.body}>Job price {naira(money?.contractorAmount)}</Text>
@@ -939,6 +1071,13 @@ const styles = {
   time: { color: '#737373', fontSize: 11, marginTop: 4, textAlign: 'right' as const },
   photo: { width: 180, height: 140, borderRadius: 12, backgroundColor: '#eee' },
   photoMine: { alignSelf: 'flex-end' as const },
+  mineWrap: { alignSelf: 'flex-end' as const, maxWidth: '80%' as const },
+  receipt: { color: '#737373', fontSize: 12, marginTop: 4, textAlign: 'right' as const },
+  sendingRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8 },
+  bigChoice: { backgroundColor: '#111', borderRadius: 18, padding: 18, minHeight: 84, justifyContent: 'center' as const },
+  bigChoiceText: { color: '#fff', fontSize: 18, fontWeight: '700' as const, lineHeight: 24 },
+  waitingRow: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8 },
+  waitDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: '#d4d4d4', borderTopColor: '#111' },
   locationCard: { alignSelf: 'flex-start' as const, width: 240, borderWidth: 1, borderColor: '#eee', borderRadius: 16, overflow: 'hidden' as const, padding: 10, gap: 4 },
   map: { width: '100%' as const, height: 110, borderRadius: 12, backgroundColor: '#e5e7eb' },
   card: { marginHorizontal: 12, marginBottom: 8, padding: 14, borderWidth: 1, borderColor: '#eee', borderRadius: 18, gap: 6 },

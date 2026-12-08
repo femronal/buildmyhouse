@@ -13,7 +13,6 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useResponsivePadding } from "@/lib/responsive-layout";
 import { needsContractorIntroOnboarding } from "@/lib/onboarding";
 import { api } from "@/lib/api";
-import { clearAuthToken } from "@/lib/auth";
 import { InviteClientSheet } from "@/components/InviteClientSheet";
 import { buildGcWhatsAppSupportUrl } from "@/lib/whatsapp-support";
 
@@ -41,7 +40,7 @@ export default function GCDashboardScreen() {
   const { showAlert } = useAppAlert();
   const { data: profileData } = useGCProfile();
   const { data: bankAccounts = [] } = useBankAccounts();
-  const { data: currentUser, isLoading: loadingCurrentUser } = useCurrentUser();
+  const { data: currentUser, isLoading: loadingCurrentUser, isError: currentUserError } = useCurrentUser();
   const isAuthenticated = !!currentUser?.id;
   const { data: unreadData } = useUnreadCount(isAuthenticated);
   const notificationUnreadCount = unreadData?.unreadCount ?? 0;
@@ -53,16 +52,15 @@ export default function GCDashboardScreen() {
   const deleteProjectMutation = useDeleteProject();
 
   useEffect(() => {
-    if (loadingCurrentUser) return;
+    if (loadingCurrentUser || currentUserError) return;
     if (!currentUser?.id) {
-      void clearAuthToken();
       router.replace('/');
       return;
     }
     if (needsContractorIntroOnboarding(currentUser)) {
       router.replace('/contractor/onboarding');
     }
-  }, [currentUser, loadingCurrentUser, router]);
+  }, [currentUser, currentUserError, loadingCurrentUser, router]);
 
   useEffect(() => {
     if (!listingIntro || loadingCurrentUser || !currentUser) return;

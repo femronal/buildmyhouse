@@ -1,4 +1,4 @@
-import { getAuthToken } from './auth';
+import { getAuthToken, touchAuthActivity } from './auth';
 import { friendlyUploadError } from './upload-rules';
 
 export const API_BASE_URL =
@@ -24,9 +24,11 @@ export const api = {
     
     if (!response.ok) {
       const error = await response.json().catch(() => ({ message: 'Request failed' }));
-      throw new Error(error.message || 'Failed to fetch data');
+      const err = new Error(error.message || 'Failed to fetch data');
+      (err as Error & { status?: number }).status = response.status;
+      throw err;
     }
-    
+    void touchAuthActivity();
     return response.json();
   },
 
@@ -72,6 +74,7 @@ export const api = {
         throw error;
       }
 
+      void touchAuthActivity();
       const result = await response.json();
       return result;
     } catch (error: any) {
@@ -92,8 +95,11 @@ export const api = {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ message: 'Request failed' }));
-      throw new Error(error.message || 'Failed to update resource');
+      const err = new Error(error.message || 'Failed to update resource');
+      (err as Error & { status?: number }).status = response.status;
+      throw err;
     }
+    void touchAuthActivity();
 
     return response.json();
   },

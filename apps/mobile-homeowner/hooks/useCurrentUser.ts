@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { getAuthToken } from '@/lib/auth';
+import { clearAuthToken, getAuthToken } from '@/lib/auth';
 
 interface User {
   id: string;
@@ -28,10 +28,15 @@ export function useCurrentUser() {
       if (!token) {
         throw new Error('Not authenticated');
       }
-      return api.get('/auth/me');
+      try {
+        return await api.get('/auth/me');
+      } catch (error: any) {
+        if (error?.status === 401) await clearAuthToken();
+        throw error;
+      }
     },
-    retry: false,
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    retry: 1,
+    staleTime: 5 * 60 * 1000,
   });
 }
 

@@ -4,8 +4,6 @@ import {
   ArrowLeft,
   Send,
   Paperclip,
-  Check,
-  CheckCheck,
   Trash2,
   AlertCircle,
   MessageCircle,
@@ -63,6 +61,7 @@ export default function ContractorChatScreen() {
   const queryClient = useQueryClient();
   
   const [newMessage, setNewMessage] = useState("");
+  const [composerFocused, setComposerFocused] = useState(false);
   const [uploadNotice, setUploadNotice] = useState("");
   const scrollViewRef = useRef<ScrollView>(null);
 
@@ -352,7 +351,7 @@ export default function ContractorChatScreen() {
         >
           {/* Project Context Card - Similar to WhatsApp */}
           {projectId && project && (
-            <View className="mb-4 bg-[#1E3A5F] rounded-xl p-4 border border-blue-900/50">
+            <View className={`bg-[#1E3A5F] rounded-xl border border-blue-900/50 overflow-hidden transition-all duration-300 ${composerFocused ? 'max-h-0 mb-0 opacity-0 p-0' : 'max-h-96 mb-4 p-4 opacity-100'}`}>
               <View className="flex-row items-center mb-3">
                 <View className="w-10 h-10 bg-blue-600/20 rounded-full items-center justify-center mr-3">
                   <FileText size={20} color="#3B82F6" strokeWidth={2} />
@@ -460,14 +459,10 @@ export default function ContractorChatScreen() {
                     {formatTime(message.createdAt)}
                   </Text>
                   {isMe && (
-                  <View className="ml-1">
-                    {message.read ? (
-                      <CheckCheck size={14} color="#3B82F6" strokeWidth={2} />
-                    ) : (
-                      <Check size={14} color="#6B7280" strokeWidth={2} />
-                    )}
-                  </View>
-                )}
+                  <Text className="text-gray-400 text-xs ml-1" style={{ fontFamily: 'Poppins_400Regular' }}>
+                    {message.read ? 'Seen' : 'Sent'}
+                  </Text>
+                  )}
               </View>
             </View>
             );
@@ -501,6 +496,8 @@ export default function ContractorChatScreen() {
                 placeholderTextColor="#6B7280"
                 value={newMessage}
                 onChangeText={setNewMessage}
+                onFocus={() => setComposerFocused(true)}
+                onBlur={() => setComposerFocused(false)}
                 onSubmitEditing={() => {
                   if (newMessage.trim() && !sendMessageMutation.isPending) {
                     sendMessageMutation.mutate(newMessage.trim());

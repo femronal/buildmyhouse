@@ -7,12 +7,15 @@ import { JwtAuthService } from '../auth/jwt-auth.service';
 import { EmailService } from '../email/email.service';
 import { OpenAIService } from '../openai/openai.service';
 import { WebSocketService } from '../websocket/websocket.service';
+import { parseFundingAccount, paymentReference } from '../funding/funding-invoice';
 import {
   AgreementInput,
   CONTACT_BLOCKED_LINE,
   HOMEOWNER_PAY_LINE,
+  HOMEOWNER_VISIT_NOTE,
   MONITORING_LINE,
   PROVIDER_PAY_LINE,
+  PROVIDER_VISIT_NOTE,
   REPLACEMENT_LINE,
   Viewer,
   accountRoleFits,
@@ -21,6 +24,7 @@ import {
   canReassign,
   canSeeMessage,
   detectContact,
+  blocksSplitNumbers,
   distanceKm,
   draftFromConversation,
   contactAction,
@@ -39,12 +43,55 @@ import {
   withSingleInspectionStage,
 } from './job-chat.policy';
 
-function writtenQuote(title: string, transcript: string) {
-  const prices = [...transcript.matchAll(/₦\s*([0-9][0-9,]*)/g)]
+function draftTotal(title: string, transcript: string): number {
+  const prices = [...`${title}\n${transcript}`.matchAll(/₦\s*([0-9][0-9,]*)/g)]
     .map((match) => Number(match[1].replace(/,/g, '')))
     .filter((amount) => amount > 0);
-  const total = prices.length ? prices[prices.length - 1] : 0;
-  const first = total ? Math.round(total * 0.4) : 0;
+  if (prices.length) return prices[prices.length - 1];
+  const text = `${title} ${transcript}`.toLowerCase();
+  if (/full build|new house|storey|duplex|bungalow/.test(text)) return 8000000;
+  if (/renovat|extension|remod|apartment/.test(text)) return 2500000;
+  if (/rewir|roof|plumb|foundation|tiling|painting/.test(text)) return 450000;
+  if (/bulb|tap|socket|leak|lock|door|pump/.test(text)) return 25000;
+  return 80000;
+}
+
+function ensurePriced(draft: {
+  scope: string;
+  exclusions: string;
+  materialsBy: string;
+  materialsNote: string;
+  stages: { name: string; duration: string; amount: number; doneWhen: string }[];
+  questions: string[];
+}, title: string, transcript: string, skipInspection: boolean) {
+  const total = draftTotal(title, transcript);
+  let stages = (draft.stages || []).filter((stage) => !skipInspection || !/inspect/i.test(stage.name));
+  if (stages.length < 2) {
+    const first = Math.round(total * 0.4);
+    stages = [
+      { name: 'Preparation and materials', duration: 'As agreed', amount: first, doneWhen: 'Materials are on site and the area is ready.' },
+      { name: title || 'The work and handover', duration: 'As agreed', amount: total - first, doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
+    ];
+  }
+  const missing = stages.filter((stage) => !(Number(stage.amount) > 0));
+  const known = stages.reduce((sum, stage) => sum + (Number(stage.amount) > 0 ? Math.round(Number(stage.amount)) : 0), 0);
+  const pool = Math.max(total - known, missing.length * 5000);
+  let left = pool;
+  let remainingMissing = missing.length;
+  const priced = stages.map((stage) => {
+    const amount = Math.round(Number(stage.amount) || 0);
+    if (amount > 0) return { ...stage, amount };
+    remainingMissing -= 1;
+    const share = remainingMissing === 0 ? left : Math.max(5000, Math.round(left / (remainingMissing + 1)));
+    left -= share;
+    return { ...stage, amount: share };
+  });
+  return { ...draft, stages: priced, questions: draft.questions || [] };
+}
+
+function writtenQuote(title: string, transcript: string) {
+  const total = draftTotal(title, transcript);
+  const first = Math.round(total * 0.4);
   return {
     scope: transcript.trim().slice(0, 500) || title,
     exclusions: '',
@@ -52,9 +99,9 @@ function writtenQuote(title: string, transcript: string) {
     materialsNote: '',
     stages: [
       { name: 'Preparation and materials', duration: 'As agreed', amount: first, doneWhen: 'Materials are on site and the area is ready.' },
-      { name: title || 'The work and handover', duration: 'As agreed', amount: total ? total - first : 0, doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
+      { name: title || 'The work and handover', duration: 'As agreed', amount: total - first, doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
     ],
-    questions: total ? [] : ['What is the price of each stage in naira?'],
+    questions: [],
   };
 }
 
@@ -346,7 +393,8 @@ export class JobChatService {
     });
     const providerVerified = await this.providerVerified(job.activeProviderUserId);
     const people = await this.people(job);
-    return this.present(job, messages, viewer, providerVerified, people);
+    const paymentAccount = viewer.role === 'provider' ? null : await this.paymentAccount();
+    return this.present(job, messages, viewer, providerVerified, people, paymentAccount);
   }
 
   async preview(token: string) {
@@ -555,16 +603,19 @@ export class JobChatService {
         where: { conversationId: job.conversationId, type: 'text', visibility: 'all' },
         orderBy: { createdAt: 'desc' },
         take: 8,
-        select: { content: true },
+        select: { content: true, senderId: true },
       })
       : [];
     const recent = recentRows.map((row) => row.content).join('\n');
+    const ownEarlier = recentRows.filter((row) => row.senderId === userId).map((row) => row.content).reverse();
     const contact = checkingContact ? detectContact(content, recent) : null;
-    const action = contact ? contactAction(content, recent) : 'allow';
-    if (action === 'block' && contact) {
-      await this.prisma.contactShareFlag.create({ data: { jobChatId: jobId, userId, kind: contact } });
-      await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'contact_blocked', actorId: userId, payload: { kind: contact } } });
-      return { ok: false, code: 'contact_blocked', kind: contact, message: CONTACT_BLOCKED_LINE };
+    const splitNumbers = checkingContact && type === 'text' && blocksSplitNumbers(content, ownEarlier);
+    const action = splitNumbers ? 'block' : contact ? contactAction(content, recent) : 'allow';
+    const contactKind = splitNumbers ? 'phone' : contact;
+    if (action === 'block' && contactKind) {
+      await this.prisma.contactShareFlag.create({ data: { jobChatId: jobId, userId, kind: contactKind } });
+      await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'contact_blocked', actorId: userId, payload: { kind: contactKind } } });
+      return { ok: false, code: 'contact_blocked', kind: contactKind, message: CONTACT_BLOCKED_LINE };
     }
     if (action === 'flag' && contact) {
       await this.prisma.contactShareFlag.create({ data: { jobChatId: jobId, userId, kind: contact } });
@@ -761,6 +812,8 @@ export class JobChatService {
       }
       await this.prisma.jobChat.update({ where: { id: jobId }, data: { inspectionStatus: 'accepted' } });
       await this.system(jobId, job.conversationId, userId, `Inspection booked for ${job.inspectionDay}, ${job.inspectionWindow}.`, 'system', { kind: `inspection_accepted_${job.inspectionDay}_${job.inspectionWindow}`.slice(0, 80) });
+      await this.system(jobId, job.conversationId, userId, HOMEOWNER_VISIT_NOTE, 'system', { kind: 'visit_pay_homeowner', audience: 'homeowner' });
+      await this.system(jobId, job.conversationId, userId, PROVIDER_VISIT_NOTE, 'system', { kind: 'visit_pay_provider', audience: 'provider' });
       return { ok: true, status: 'accepted' };
     }
     await this.prisma.jobChat.update({ where: { id: jobId }, data: { inspectionStatus: 'rescheduled', enRouteAt: null, arrivedAt: null } });
@@ -863,9 +916,10 @@ export class JobChatService {
       title: job.title,
       area: formatArea(job.city, job.state),
       transcript,
+      inspectionAlreadySet: Boolean(job.inspectionStatus === 'accepted' || job.arrivedAt),
     });
-    const draft = suggested || writtenQuote(job.title, transcript);
-    return { ...draft, voiceTranscript: voice };
+    const draft = ensurePriced(suggested || writtenQuote(job.title, transcript), job.title, transcript, Boolean(job.inspectionStatus === 'accepted' || job.arrivedAt));
+    return { ...draft, voiceTranscript: voice, voiceMissing: Boolean(input.audioBase64) && !voice };
   }
 
   async declareFunding(userId: string, jobId: string, amount: number) {
@@ -1059,9 +1113,11 @@ export class JobChatService {
     return { counts, minutesToReply: average('toReply'), minutesToAgreement: average('toAgreement'), minutesToPayment: average('toPayment') };
   }
 
-  private present(job: any, messages: any[], viewer: Viewer, providerVerified = false, people?: { homeownerName: string; providerName: string | null; homeownerPhone: string | null }) {
+  private present(job: any, messages: any[], viewer: Viewer, providerVerified = false, people?: { homeownerName: string; providerName: string | null; homeownerPhone: string | null }, paymentAccount?: { bankName: string; accountNumber: string; accountName: string } | null) {
     const visible = messages.filter((message) => {
-      const kind = message.payload && typeof message.payload === 'object' ? (message.payload as { kind?: string }).kind : null;
+      const payload = message.payload && typeof message.payload === 'object' ? message.payload as { kind?: string; audience?: string } : null;
+      if (payload?.audience && viewer.role !== 'admin' && payload.audience !== viewer.role) return false;
+      const kind = payload?.kind;
       if (kind === 'brief') return false;
       if (message.type === 'system' && message.content === MONITORING_LINE) return false;
       return canSeeMessage(viewer, message, job.homeownerUserId);
@@ -1127,6 +1183,8 @@ export class JobChatService {
       fundingDeclaredAt: job.fundingDeclaredAt,
       fundingConfirmedAt: job.fundingConfirmedAt,
       fundingAmount: viewer.role === 'provider' ? undefined : job.fundingAmount,
+      paymentAccount: viewer.role === 'provider' ? undefined : paymentAccount || null,
+      paymentCode: viewer.role === 'provider' ? undefined : paymentReference(job.projectId || job.id),
       payLine: viewer.role === 'provider' ? PROVIDER_PAY_LINE : HOMEOWNER_PAY_LINE,
       monitoringLine: MONITORING_LINE,
       providerBrief: viewer.role === 'homeowner' ? undefined : job.providerBrief,
@@ -1417,7 +1475,12 @@ export class JobChatService {
     });
   }
 
-  private async system(jobId: string, conversationId: string, senderId: string, content: string, type = 'system', payload?: { kind?: string }) {
+  private async paymentAccount() {
+    const row = await this.prisma.priceIntelligenceSetting.findUnique({ where: { key: 'funding_payment_account' } });
+    return parseFundingAccount(row?.valueJson);
+  }
+
+  private async system(jobId: string, conversationId: string, senderId: string, content: string, type = 'system', payload?: { kind?: string; audience?: string }) {
     if (!senderId) return;
     if (payload?.kind) {
       const existing = await this.prisma.message.findFirst({

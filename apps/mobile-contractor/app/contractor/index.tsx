@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { HardHat, ChevronRight, Shield } from "lucide-react-native";
 import LogoTextWhite from "@/assets/images/logo-text-white.svg";
-import { clearAuthToken, getAuthToken } from "@/lib/auth";
+import { getAuthToken } from "@/lib/auth";
 import { useResponsivePadding } from "@/lib/responsive-layout";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { needsContractorIntroOnboarding } from "@/lib/onboarding";
@@ -19,10 +19,7 @@ export default function ContractorLandingScreen() {
       if (isLoading) return;
       const token = await getAuthToken();
       if (!token) return;
-      if (!currentUser?.id) {
-        await clearAuthToken();
-        return;
-      }
+      if (!currentUser?.id) return;
       if (needsContractorIntroOnboarding(currentUser)) {
         router.replace('/contractor/onboarding');
         return;

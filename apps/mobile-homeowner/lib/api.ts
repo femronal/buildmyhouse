@@ -1,9 +1,21 @@
-import { getAuthToken } from './auth';
+import { getAuthToken, touchAuthActivity } from './auth';
 import { friendlyUploadError } from './upload-rules';
 
 export const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL ||
   (__DEV__ ? 'http://localhost:3001/api' : 'https://api.buildmyhouse.app/api');
+
+async function readBody(response: Response, fallback: string) {
+  if (response.ok) {
+    void touchAuthActivity();
+    return null;
+  }
+  const error = await response.json().catch(() => ({ message: fallback }));
+  const raw = Array.isArray(error?.message) ? error.message.join(' ') : error?.message;
+  const err = new Error(raw || fallback);
+  (err as Error & { status?: number }).status = response.status;
+  throw err;
+}
 
 async function getHeaders() {
   const token = await getAuthToken();
@@ -20,11 +32,7 @@ export const api = {
       headers: await getHeaders(),
     });
     
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ message: 'Request failed' }));
-      throw new Error(error.message || 'Failed to fetch data');
-    }
-    
+    await readBody(response, 'Failed to fetch data');
     return response.json();
   },
 
@@ -47,15 +55,12 @@ export const api = {
       body: isFormData ? data : JSON.stringify(data),
     });
 
-    if (!response.ok) {
+    if (!response.ok && (isFormData || response.status === 413)) {
       const error = await response.json().catch(() => ({ message: '' }));
       const raw = Array.isArray(error?.message) ? error.message.join(' ') : error?.message;
-      if (isFormData || response.status === 413) {
-        throw new Error(friendlyUploadError(new Error(raw || `HTTP ${response.status}`)));
-      }
-      throw new Error(raw || `Failed to create resource: ${response.status} ${response.statusText}`);
+      throw new Error(friendlyUploadError(new Error(raw || `HTTP ${response.status}`)));
     }
-
+    await readBody(response, 'Failed to create resource');
     return response.json();
   },
 
@@ -66,11 +71,7 @@ export const api = {
       body: JSON.stringify(data),
     });
 
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ message: 'Request failed' }));
-      throw new Error(error.message || 'Failed to update resource');
-    }
-
+    await readBody(response, 'Failed to update resource');
     return response.json();
   },
 
@@ -80,12 +81,7 @@ export const api = {
       headers: await getHeaders(),
     });
 
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ message: 'Request failed' }));
-      throw new Error(error.message || 'Failed to delete resource');
-    }
-
-    // Handle 204 No Content responses
+    await readBody(response, 'Failed to delete resource');
     if (response.status === 204) {
       return { message: 'Deleted successfully' };
     }

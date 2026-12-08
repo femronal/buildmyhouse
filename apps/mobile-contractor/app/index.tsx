@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Platform, View, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
-import { clearAuthToken, getAuthToken } from '@/lib/auth';
+import { getAuthToken } from '@/lib/auth';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { startRouteFor } from '@/lib/role-routing';
 import GcLandingScreen from '@/components/GcLandingScreen';
 
 export default function ContractorStartScreen() {
   const router = useRouter();
-  const { data: currentUser, isLoading } = useCurrentUser();
+  const { data: currentUser, isLoading, isError } = useCurrentUser();
   const [hasToken, setHasToken] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -30,14 +30,15 @@ export default function ContractorStartScreen() {
       return;
     }
 
-    // A leftover token from an earlier visit is not a session. Stay on the public landing page.
+    if (isError) return;
+
     if (!currentUser?.id) {
-      void clearAuthToken().then(() => setHasToken(false));
+      setHasToken(false);
       return;
     }
 
     router.replace(startRouteFor(currentUser) as any);
-  }, [currentUser, hasToken, isLoading, router]);
+  }, [currentUser, hasToken, isError, isLoading, router]);
 
   const showPublicLanding =
     Platform.OS === 'web' && (typeof window === 'undefined' || hasToken !== true);

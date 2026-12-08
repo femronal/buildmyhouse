@@ -1,6 +1,6 @@
 import { View, Text, ScrollView, TouchableOpacity, TextInput, Image, KeyboardAvoidingView, Platform, ActivityIndicator, Alert } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { ArrowLeft, Send, Paperclip, FileText, Home, Check, CheckCheck, User } from "lucide-react-native";
+import { ArrowLeft, Send, Paperclip, FileText, Home, User } from "lucide-react-native";
 import { useState, useRef, useEffect } from "react";
 import { chatService, Message } from "@/services/chatService";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -274,13 +274,9 @@ export default function ChatScreen() {
             {formatTime(msg.createdAt)}
           </Text>
           {isUser && (
-            <View className="ml-1">
-              {msg.read ? (
-                <CheckCheck size={14} color="#3B82F6" strokeWidth={2} />
-              ) : (
-                <Check size={14} color="#6B7280" strokeWidth={2} />
-              )}
-            </View>
+            <Text className="text-gray-400 text-xs ml-1" style={{ fontFamily: 'Poppins_400Regular' }}>
+              {msg.read ? 'Seen' : 'Sent'}
+            </Text>
           )}
         </View>
       </View>

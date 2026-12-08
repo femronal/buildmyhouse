@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { clearAuthToken, getAuthToken } from '@/lib/auth';
 
 export interface User {
   id: string;
@@ -26,17 +27,21 @@ export function useCurrentUser() {
   return useQuery({
     queryKey: ['current-user'],
     queryFn: async () => {
+      const token = await getAuthToken();
+      if (!token) return null;
       try {
-        const response = await api.get('/auth/me');
-        return response;
+        return await api.get('/auth/me');
       } catch (error: any) {
-        console.error('Error fetching current user:', error);
-        return null;
+        if (error?.status === 401) {
+          await clearAuthToken();
+          return null;
+        }
+        throw error;
       }
     },
-    staleTime: 0,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: true,
+    retry: 1,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 }
 

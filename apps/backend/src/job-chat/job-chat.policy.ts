@@ -4,6 +4,10 @@ export const HOMEOWNER_PAY_LINE =
   'Your contractor\'s pay for each stage is released only after you approve it.';
 export const PROVIDER_PAY_LINE =
   'You get paid for each stage after the client approves it, so you don\'t chase anyone.';
+export const HOMEOWNER_VISIT_NOTE =
+  'After the visit, agree a price you are happy with. Pay only through BuildMyHouse. Paying in the app avoids problems, and it does not add to the job cost.';
+export const PROVIDER_VISIT_NOTE =
+  'Ask the client to pay through BuildMyHouse. That brings more jobs, a stronger rating, and work with Nigerians abroad. BuildMyHouse does not take a commission from your price.';
 export const MONITORING_LINE =
   'BuildMyHouse can read this chat to help if anything goes wrong.';
 export const REPLACEMENT_LINE =
@@ -97,6 +101,20 @@ export function detectContact(text: string, recent = ''): ContactKind | null {
 
 export const CONTACT_BLOCKED_LINE =
   'Phone numbers, email addresses, and social handles cannot be sent in a job chat yet. Edit the message and take them out.';
+
+export function isNumberFragment(text: string): boolean {
+  const trimmed = String(text || '').trim();
+  if (!trimmed || trimmed.length > 6) return false;
+  if (/[₦$]|naira|mm\b|cm\b|kg\b/i.test(trimmed)) return false;
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length < 2 || digits.length > 4) return false;
+  return /^[\d\s.-]+$/.test(trimmed);
+}
+
+export function blocksSplitNumbers(text: string, earlier: string[]): boolean {
+  if (!isNumberFragment(text)) return false;
+  return earlier.filter((line) => isNumberFragment(line)).length >= 2;
+}
 
 function isMoneyOrMeasure(source: string, match: string): boolean {
   const at = source.toLowerCase().indexOf(match.toLowerCase());

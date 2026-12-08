@@ -1241,7 +1241,7 @@ export class OpenAIService {
     return null;
   }
 
-  async suggestJobQuote(params: { title: string; area: string; transcript: string }): Promise<{
+  async suggestJobQuote(params: { title: string; area: string; transcript: string; inspectionAlreadySet?: boolean }): Promise<{
     scope: string;
     exclusions: string;
     materialsBy: string;
@@ -1259,11 +1259,11 @@ export class OpenAIService {
         messages: [
           {
             role: 'system',
-            content: 'You draft a quotation an artisan will review and can change before sending. Return JSON with scope, exclusions, materialsBy, materialsNote, stages, and questions. materialsBy must be one of: To be agreed, Homeowner, Artisan, BuildMyHouse. Each stage has name, duration, amount, and doneWhen. amount is a number of naira. Use 2 or 3 stages: preparation, the work, and checking or handover. If the conversation states one total price, split that total across the stages. Do not add a fee or a contingency. If no price was stated, set each amount to 0 and ask what each stage costs in naira. Do not invent a diagnosis. Write plain sentences. Do not use an em dash.',
+            content: 'You draft a quotation an artisan will review and can change before sending. The work can be a small repair, a trade job, a renovation, or a full build. Return JSON with scope, exclusions, materialsBy, materialsNote, stages, and questions. materialsBy must be one of: To be agreed, Homeowner, Artisan, BuildMyHouse. Each stage has name, duration, amount, and doneWhen. amount is a whole number of naira and must be greater than 0. Never use 0. Use 2 or 3 stages such as preparation, the work, and handover. If the conversation states one total price, split that total across the stages. If it does not, suggest a realistic naira price for this kind of work in Nigeria and say in questions that the artisan should change it. Do not add a fee or a contingency. If an inspection is already arranged, do not add an inspection stage. Include material quantities, square metres, and apartment details only when the conversation states them. Do not invent a diagnosis. Write plain sentences. Do not use an em dash.',
           },
           {
             role: 'user',
-            content: `Job: ${params.title}\nArea: ${params.area}\n\n${params.transcript}`,
+            content: `Job: ${params.title}\nArea: ${params.area}\nInspection already arranged: ${params.inspectionAlreadySet ? 'yes, do not add an inspection stage' : 'no'}\n\n${params.transcript}`,
           },
         ],
       });

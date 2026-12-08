@@ -42,6 +42,7 @@ async function bootstrap() {
   ]);
   app.use(
     express.json({
+      limit: '12mb',
       verify: (req: any, _res, buf: Buffer, encoding: BufferEncoding) => {
         const path = String(req.originalUrl || '').split('?')[0];
         if (webhookPaths.has(path) && buf?.length) {
