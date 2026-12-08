@@ -737,9 +737,9 @@ export const SERVICE_SEO_PAGES = {
       'Coordinate drainage fixes in Nigeria with clearer scope and progress visibility.',
   },
   'window-repair-nigeria': {
-    title: 'Window & Aluminium Repair in Nigeria | Verified',
+    title: 'Window Repair Near You in Nigeria: Aluminium & Sliding',
     summary:
-      'Find verified window and aluminum repair support in Nigeria.',
+      "Sliding window stuck, leaking or won't lock? Get aluminium window repair, see the scope and price first, and approve the work when it's done.",
   },
   'pumping-machine-repair-nigeria': {
     title: 'Water Pump Repair in Nigeria | Verified Technicians',
@@ -747,9 +747,9 @@ export const SERVICE_SEO_PAGES = {
       'Find verified pumping machine repair support in Nigeria with clearer scope and progress updates.',
   },
   'fan-repair-nigeria': {
-    title: 'Ceiling & Standing Fan Repair in Nigeria',
+    title: 'Fan Repair Near You in Nigeria: Standing & Ceiling Fans',
     summary:
-      'Get verified fan repair support in Nigeria for ceiling, standing, and wall fans.',
+      "Fan humming, wobbling or not spinning? Book a standing or ceiling fan repair, see the quote before work starts, and approve it when it's done.",
   },
   'rechargeable-fan-repair-nigeria': {
     title: 'Rechargeable Fan Repair in Nigeria | Verified Artisans',

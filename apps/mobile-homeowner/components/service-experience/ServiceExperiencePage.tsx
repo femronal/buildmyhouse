@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { Link } from 'expo-router';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import type { ServiceExperienceContent } from '@/lib/service-experience-content';
+import { heroKickerForPage, heroLeadForPage, heroSecondaryLabel } from '@/lib/seo-copy-overrides';
 import { buildServiceExperienceJsonLd } from '@/lib/service-experience-seo';
 import { useWebSeo } from '@/lib/seo';
 import ServiceExperienceSeoHead from '@/components/service-experience/ServiceExperienceSeoHead';
@@ -28,13 +29,13 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
       <ScrollView className="flex-1" style={{ backgroundColor: '#060706' }} contentContainerStyle={{ paddingBottom: 48 }}>
       <View className="px-5 pt-14 pb-8">
         <Text className="text-[11px] uppercase tracking-widest mb-3" style={{ color: 'rgba(243,240,232,.54)', fontFamily: 'Poppins_700Bold' }}>
-          Verified {content.headline} · {content.locationLabel}
+          {heroKickerForPage(content)}
         </Text>
         <Text className="text-4xl text-[#f3f0e8] mb-4" style={{ fontFamily: 'Poppins_800ExtraBold' }}>
           {content.headline}
         </Text>
         <Text className="text-base leading-7 mb-6" style={{ color: 'rgba(243,240,232,.76)', fontFamily: 'Poppins_400Regular' }}>
-          {content.heroLead}
+          {heroLeadForPage(content)}
         </Text>
         <Image source={{ uri: content.images.heroMain }} style={{ width: '100%', height: 240, borderRadius: 20, marginBottom: 24 }} contentFit="cover" />
         <View className="flex-row flex-wrap gap-3 mb-8">
@@ -45,7 +46,7 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
           </Link>
           <Link href={content.secondaryCta.href as any} asChild>
             <Pressable className="rounded-full px-5 py-3 border" style={{ borderColor: 'rgba(243,240,232,.12)' }}>
-              <Text className="text-sm text-[#f3f0e8]" style={{ fontFamily: 'Poppins_700Bold' }}>{content.secondaryCta.label}</Text>
+              <Text className="text-sm text-[#f3f0e8]" style={{ fontFamily: 'Poppins_700Bold' }}>{heroSecondaryLabel(content)}</Text>
             </Pressable>
           </Link>
         </View>

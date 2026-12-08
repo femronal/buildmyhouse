@@ -107,9 +107,9 @@ const SEO_PAGES = {
       'Coordinate drainage fixes in Lagos, Nigeria with clearer scope and progress visibility.',
   },
   '/services/window-repair-nigeria': {
-    title: 'Window & Aluminium Repair in Lagos, Nigeria | Verified | BuildMyHouse',
+    title: 'Window Repair Near You in Nigeria: Aluminium & Sliding',
     description:
-      'Find verified window and aluminum repair support in Lagos, Nigeria.',
+      "Sliding window stuck, leaking or won't lock? Get aluminium window repair, see the scope and price first, and approve the work when it's done.",
   },
   '/services/pumping-machine-repair-nigeria': {
     title: 'Water Pump Repair in Lagos, Nigeria | Verified Technicians | BuildMyHouse',
@@ -117,9 +117,9 @@ const SEO_PAGES = {
       'Find verified pumping machine repair support in Lagos, Nigeria with clearer scope and progress updates.',
   },
   '/services/fan-repair-nigeria': {
-    title: 'Ceiling & Standing Fan Repair in Lagos, Nigeria | BuildMyHouse',
+    title: 'Fan Repair Near You in Nigeria: Standing & Ceiling Fans',
     description:
-      'Get verified fan repair support in Lagos, Nigeria for ceiling, standing, and wall fans.',
+      "Fan humming, wobbling or not spinning? Book a standing or ceiling fan repair, see the quote before work starts, and approve it when it's done.",
   },
   '/services/rechargeable-fan-repair-nigeria': {
     title: 'Rechargeable Fan Repair in Lagos, Nigeria | Verified Artisans | BuildMyHouse',
@@ -157,9 +157,9 @@ const SEO_PAGES = {
       'Directional repair pricing in Lagos (NGN). Clients pay the contractor\'s approved quote in staged milestones with evidence.',
   },
   '/services/lagos/plumbing-repair': {
-    title: 'Burst Pipe & Blocked Drain Repair in Lagos | Verified Plumbers | BuildMyHouse',
+    title: 'Plumber in Lagos: Leaks, Blocked Drains & Pipe Repair',
     description:
-      'Fix burst pipes, blocked drains, and leaking fixtures in Lagos with verified plumbers, staged updates, and evidence before payment.',
+      "Leak still dripping after the last plumber? Book plumbing repair in Lagos, see the quote before work starts, and approve it only when it's fixed.",
   },
   '/services/lagos/electrical-repair': {
     title: 'Electrician in Lagos | Faults, Rewiring & Safe Tracked Repairs | BuildMyHouse',
@@ -1258,8 +1258,53 @@ function writeNotFoundHtml() {
   fs.writeFileSync(path.join(distDir, '404.html'), html, 'utf8');
 }
 
+function loadSeoCopyOverrides() {
+  try {
+    return JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'lib/seo-copy-overrides.json'), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function retitleJsonLd(jsonLd, title, description) {
+  const clone = JSON.parse(JSON.stringify(jsonLd));
+  const nodes = Array.isArray(clone?.['@graph']) ? clone['@graph'] : [clone];
+  for (const node of nodes) {
+    if (!node || typeof node !== 'object') continue;
+    if (node['@type'] === 'Article' || node['@type'] === 'Service') {
+      if ('headline' in node) node.headline = title;
+      if ('name' in node) node.name = title;
+      if ('description' in node) node.description = description;
+    }
+    if (node['@type'] === 'BreadcrumbList' && Array.isArray(node.itemListElement)) {
+      const last = node.itemListElement[node.itemListElement.length - 1];
+      if (last && typeof last.name === 'string') last.name = title;
+    }
+  }
+  return clone;
+}
+
+function applySeoCopyOverrides(pages) {
+  const overrides = loadSeoCopyOverrides();
+  for (const [route, copy] of Object.entries(overrides)) {
+    const title = String(copy?.title || '').trim();
+    const description = String(copy?.description || '').trim();
+    if (!title || !description) continue;
+    const existing = pages[route] || {};
+    pages[route] = {
+      ...existing,
+      title,
+      description,
+      jsonLd: existing.jsonLd ? retitleJsonLd(existing.jsonLd, title, description) : existing.jsonLd,
+    };
+  }
+}
+
 const cmsSeoPages = await fetchCmsSeoPages();
 const dynamicSeoPages = { ...SEO_PAGES, ...cmsSeoPages };
+// CMS article titles and Lagos service meta overwrite SEO_PAGES. These query-matched
+// titles have to win, including when the CMS record has no separate SEO fields.
+applySeoCopyOverrides(dynamicSeoPages);
 const indexableRoutes = loadStaticIndexableRoutes();
 const routesToEnsure = Array.from(
   new Set([
