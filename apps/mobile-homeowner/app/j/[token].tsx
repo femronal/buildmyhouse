@@ -4,6 +4,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { api, API_BASE_URL } from '@/lib/api';
 import { getAuthToken, storeAuthToken } from '@/lib/auth';
 import JobChatRoom from '@/components/job-chat/JobChatRoom';
+import HomeownerJobEntry from '@/components/job-chat/HomeownerJobEntry';
 
 type Preview = {
   role: 'homeowner' | 'provider';
@@ -203,6 +204,21 @@ export default function JobChatLinkScreen() {
           ) : null}
         </ScrollView>
       </View>
+    );
+  }
+
+  if (!sent && preview.role === 'homeowner') {
+    return (
+      <HomeownerJobEntry
+        preview={preview}
+        name={name}
+        email={email}
+        busy={busy}
+        error={error}
+        onName={setName}
+        onEmail={setEmail}
+        onSubmit={() => { void continueWithCode(); }}
+      />
     );
   }
 

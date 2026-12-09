@@ -824,7 +824,33 @@ function injectStartCrawlable(html, route) {
   return html.replace('</body>', `${block}</body>`);
 }
 
+function patchJobChatInviteHtml(html) {
+  const title = 'Your artisan is ready to chat';
+  const description = 'Talk about the job first. You only pay when you agree on a price.';
+  const image = `${WEB_URL}/og/og-homeowner-1200x630.jpg`;
+  const url = `${WEB_URL}/j/`;
+  let next = html;
+  next = upsertTitle(next, title);
+  next = upsertMeta(next, 'name', 'description', description);
+  next = upsertMeta(next, 'name', 'robots', 'noindex,nofollow');
+  next = upsertLink(next, 'canonical', url);
+  next = upsertMeta(next, 'property', 'og:type', 'website');
+  next = upsertMeta(next, 'property', 'og:title', title);
+  next = upsertMeta(next, 'property', 'og:description', description);
+  next = upsertMeta(next, 'property', 'og:url', url);
+  next = upsertMeta(next, 'property', 'og:image', image);
+  next = upsertMeta(next, 'property', 'og:image:width', '1200');
+  next = upsertMeta(next, 'property', 'og:image:height', '630');
+  next = upsertMeta(next, 'property', 'og:image:type', 'image/jpeg');
+  next = upsertMeta(next, 'name', 'twitter:card', 'summary_large_image');
+  next = upsertMeta(next, 'name', 'twitter:title', title);
+  next = upsertMeta(next, 'name', 'twitter:description', description);
+  next = upsertMeta(next, 'name', 'twitter:image', image);
+  return next;
+}
+
 function patchHtmlForRoute(html, route, dynamicSeoPages = SEO_PAGES) {
+  if (route === '/j/[token]') return patchJobChatInviteHtml(html);
   const redirectTarget = REDIRECTS[route];
   if (redirectTarget) {
     writeRedirectHtml(route, redirectTarget);

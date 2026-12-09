@@ -166,6 +166,31 @@ function htmlPathForRoute(route) {
   return flat;
 }
 
+function patchJobChatInvite(html) {
+  const title = 'New paid job near you';
+  const description = 'Open the chat, talk, and send your quote.';
+  const image = `${WEB_URL}/og/og-artisan-1200x630.jpg`;
+  const url = `${WEB_URL}/j/`;
+  let next = html;
+  next = upsertTitle(next, title);
+  next = upsertMeta(next, 'name', 'description', description);
+  next = upsertMeta(next, 'name', 'robots', 'noindex,nofollow');
+  next = upsertLink(next, 'canonical', url);
+  next = upsertMeta(next, 'property', 'og:type', 'website');
+  next = upsertMeta(next, 'property', 'og:title', title);
+  next = upsertMeta(next, 'property', 'og:description', description);
+  next = upsertMeta(next, 'property', 'og:url', url);
+  next = upsertMeta(next, 'property', 'og:image', image);
+  next = upsertMeta(next, 'property', 'og:image:width', '1200');
+  next = upsertMeta(next, 'property', 'og:image:height', '630');
+  next = upsertMeta(next, 'property', 'og:image:type', 'image/jpeg');
+  next = upsertMeta(next, 'name', 'twitter:card', 'summary_large_image');
+  next = upsertMeta(next, 'name', 'twitter:title', title);
+  next = upsertMeta(next, 'name', 'twitter:description', description);
+  next = upsertMeta(next, 'name', 'twitter:image', image);
+  return next;
+}
+
 function patchHtml(html, route) {
   const page = SEO_PAGES[route];
   if (!page) return html;
@@ -213,6 +238,12 @@ for (const route of Object.keys(SEO_PAGES)) {
   const patched = patchHtml(fs.readFileSync(filePath, 'utf8'), route);
   fs.writeFileSync(filePath, patched, 'utf8');
   console.log(`[gc-seo] patched ${route}`);
+}
+
+const jobInvitePath = path.join(distDir, 'j/[token].html');
+if (fs.existsSync(jobInvitePath)) {
+  fs.writeFileSync(jobInvitePath, patchJobChatInvite(fs.readFileSync(jobInvitePath, 'utf8')), 'utf8');
+  console.log('[gc-seo] patched /j/[token]');
 }
 
 for (const fileName of ['robots.txt', 'sitemap.xml', 'gc-pillar-contractor-nigeria.jpg']) {
