@@ -21,6 +21,12 @@ export class JobChatController {
     return this.jobs.verifyCode(token, body.email, body.code);
   }
 
+  @Get('invitations/:token/resume')
+  @UseGuards(JwtAuthGuard)
+  resume(@Req() req: { user: { sub: string } }, @Param('token') token: string) {
+    return this.jobs.resumeInvitation(req.user.sub, token);
+  }
+
   @Post('invitations/:token/decline')
   declineToken(@Param('token') token: string, @Body() body: { reason?: string }) {
     return this.jobs.declineToken(token, body.reason);

@@ -481,6 +481,16 @@ export class JobChatService {
     return { token: accessToken, jobChatId: invite.jobChatId, role: invite.role };
   }
 
+  async resumeInvitation(userId: string, token: string) {
+    const row = await this.prisma.jobInvitation.findUnique({ where: { tokenHash: sha256(token) } });
+    if (!row) throw new NotFoundException('This link is not valid.');
+    const job = await this.load(row.jobChatId);
+    const member = job.participants.find((person) => person.userId === userId && !person.leftAt);
+    if (!member) throw new ForbiddenException('Open this chat with the code sent to you.');
+    const needsAccept = member.role === 'provider' && job.activeProviderUserId !== userId;
+    return { jobChatId: job.id, role: member.role, needsAccept };
+  }
+
   async accept(userId: string, jobId: string) {
     const job = await this.load(jobId);
     const member = job.participants.find((row) => row.userId === userId && row.role === 'provider' && !row.leftAt);

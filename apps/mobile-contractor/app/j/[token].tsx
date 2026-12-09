@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { api, API_BASE_URL } from '@/lib/api';
-import { storeAuthToken } from '@/lib/auth';
+import { getAuthToken, storeAuthToken } from '@/lib/auth';
 import JobChatRoom from '@/components/job-chat/JobChatRoom';
 
 type Preview = {
@@ -30,6 +30,32 @@ export default function JobChatLinkScreen() {
   const [reason, setReason] = useState('busy');
   const [secondsLeft, setSecondsLeft] = useState(10 * 60);
   const [error, setError] = useState('');
+  const [sessionChecked, setSessionChecked] = useState(false);
+
+  useEffect(() => {
+    if (!token) {
+      setSessionChecked(true);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const auth = await getAuthToken();
+        if (!auth) return;
+        const body = await api.get(`/job-chats/invitations/${token}/resume`);
+        if (cancelled || !body?.jobChatId) return;
+        setJobId(body.jobChatId);
+        if (body.needsAccept) setNeedsAccept(true);
+      } catch {
+        // A new visitor stays on the name and code form.
+      } finally {
+        if (!cancelled) setSessionChecked(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   useEffect(() => {
     if (!token) return;
@@ -112,6 +138,8 @@ export default function JobChatLinkScreen() {
     return () => clearInterval(timer);
   }, [needsAccept]);
 
+  if (jobId && !needsAccept) return <JobChatRoom jobId={jobId} />;
+  if (!sessionChecked || (!preview && !error)) return <ActivityIndicator style={{ marginTop: 80 }} color="#111" />;
   if (!preview && error) {
     return (
       <View style={styles.page}>
@@ -121,7 +149,6 @@ export default function JobChatLinkScreen() {
     );
   }
   if (!preview) return <ActivityIndicator style={{ marginTop: 80 }} color="#111" />;
-  if (jobId && !needsAccept) return <JobChatRoom jobId={jobId} />;
 
   if (needsAccept) {
     const area = [preview.city, preview.state].filter(Boolean).join(', ');
