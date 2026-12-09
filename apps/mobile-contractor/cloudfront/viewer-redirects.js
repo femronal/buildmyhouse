@@ -1,5 +1,6 @@
 function rewrite(request) {
   var uri = request.uri || '/';
+  if (uri.length > 1 && uri.charAt(uri.length - 1) === '/') uri = uri.slice(0, -1);
   var rules = [
     ['/j/', '[token].html'],
     ['/job-chats/', '[id].html'],

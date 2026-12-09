@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
  * Publishes the contractor CloudFront viewer-request rewrite.
- * It does not replace a different viewer-request function that is already attached.
+ * The distribution already uses buildmyhouse-seo-url-rewrite. Update that
+ * function so /j/<token> serves j/[token].html instead of the homepage.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const FUNCTION_NAME = 'buildmyhouse-contractor-spa-rewrites';
+const FUNCTION_NAME = 'buildmyhouse-seo-url-rewrite';
 const distributionId = process.env.AWS_CLOUDFRONT_CONTRACTOR_ID;
 const region = process.env.AWS_REGION || 'eu-north-1';
 
@@ -54,9 +55,7 @@ const config = distConfig.DistributionConfig;
 const current = config.DefaultCacheBehavior?.FunctionAssociations?.Items || [];
 const existingViewer = current.find((item) => item.EventType === 'viewer-request');
 if (existingViewer && !String(existingViewer.FunctionARN).includes(FUNCTION_NAME)) {
-  console.log(`[cf-contractor] Left the existing viewer-request function in place: ${existingViewer.FunctionARN}`);
-  console.log(`[cf-contractor] Published ${functionArn} without attaching it.`);
-  process.exit(0);
+  console.log(`[cf-contractor] Replacing viewer-request function ${existingViewer.FunctionARN}`);
 }
 
 config.DefaultCacheBehavior.FunctionAssociations = {
