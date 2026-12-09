@@ -258,6 +258,31 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
     return () => clearInterval(timer);
   }, [thread?.id, thread?.ended]);
 
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const composer = () => document.getElementById('job-chat-composer');
+    const inside = (node: EventTarget | null) => {
+      const root = composer();
+      return Boolean(root && node instanceof Node && root.contains(node));
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      if (inside(event.target)) setComposerFocused(true);
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (!inside(event.target) || inside(event.relatedTarget)) return;
+      setTimeout(() => {
+        if (inside(document.activeElement)) return;
+        setComposerFocused(false);
+      }, 80);
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+  }, []);
+
   const days = useMemo(() => upcomingDays(), []);
 
   const send = async (content: string, type = 'text', payload?: LocationPayload) => {
@@ -606,14 +631,16 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
       )}
 
       {!thread.closed ? (
-        <View style={styles.composer}>
+        <View nativeID="job-chat-composer" style={styles.composer} onTouchStart={() => setComposerFocused(true)}>
           <Pressable style={styles.plus} onPress={() => { setComposerFocused(false); setSheet('attach'); }}><Text style={styles.plusText}>+</Text></Pressable>
-          <TextInput value={draft} onChangeText={setDraft} onFocus={() => { setComposerFocused(true); setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 30); }} onSubmitEditing={() => { if (!sending && draft.trim()) void send(draft.trim()); }} onBlur={() => {
+          <TextInput value={draft} onChangeText={setDraft} onPressIn={() => setComposerFocused(true)} onFocus={() => { setComposerFocused(true); setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 30); }} onSubmitEditing={() => { if (!sending && draft.trim()) void send(draft.trim()); }} onBlur={() => {
             setTimeout(() => {
-              const active = Platform.OS === 'web' && typeof document !== 'undefined' ? document.activeElement as HTMLElement | null : null;
-              if (active?.getAttribute?.('placeholder') === 'Message') return;
+              if (Platform.OS === 'web' && typeof document !== 'undefined') {
+                const root = document.getElementById('job-chat-composer');
+                if (root && document.activeElement && root.contains(document.activeElement)) return;
+              }
               setComposerFocused(false);
-            }, 0);
+            }, 80);
           }} placeholder="Message" placeholderTextColor="#737373" style={styles.input} />
           <Pressable style={[styles.send, sending && styles.sendBusy]} disabled={sending} onPress={() => { if (!sending && draft.trim()) void send(draft.trim()); }}><Text style={styles.sendText}>↑</Text></Pressable>
         </View>
