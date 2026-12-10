@@ -116,9 +116,9 @@ export const LAGOS_REPAIR_SERVICES: Record<LagosRepairSlug, LagosRepairService> 
           'Yes — material stages can be documented with specs, quantities, and evidence so you approve before major spend.',
       },
       {
-        question: 'Can I browse verified roofers in Lagos first?',
+        question: 'Can I browse roofers in Lagos first?',
         answer:
-          'Yes. Visit the Lagos roof leak contractor directory, then start a tracked repair when you are ready to assign work.',
+          'Yes. The Lagos roof leak contractor directory lists roofers. A listing is not a verification. Start a tracked repair when you are ready to assign work.',
       },
     ],
     contractorDirectorySlug: 'roof-leak-repair',

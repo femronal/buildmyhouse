@@ -16,6 +16,8 @@ declare module '@/lib/listing-public-seo.mjs' {
       reviewerName?: string | null;
       publishedAt?: string | null;
     }>;
+    /** The approved-review index could not be read, so a zero count is not known. */
+    unknown?: boolean;
   };
 
   export type ListingHeadInput = {

@@ -43,11 +43,18 @@ export default function ListingReviewsSection({
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    if (!listing?.name || reviews.isLoading || reviews.isError) return;
-    document.querySelectorAll('[data-bmh-listing-static]').forEach((node) => {
-      node.setAttribute('hidden', 'hidden');
-    });
-  }, [listing?.name, reviews.isLoading, reviews.isError, reviews.data]);
+    const hideStaticArticle = () => {
+      document.querySelectorAll('[data-bmh-listing-static]').forEach((node) => {
+        node.setAttribute('hidden', 'hidden');
+      });
+    };
+    if (listing?.name && !reviews.isLoading && !reviews.isError) hideStaticArticle();
+    const here = listingPublicPath(kind, slug);
+    return () => {
+      const current = window.location.pathname.replace(/\/+$/, '') || '/';
+      if (current !== here) hideStaticArticle();
+    };
+  }, [kind, slug, listing?.name, reviews.isLoading, reviews.isError, reviews.data]);
   const path = listingPublicPath(kind, slug);
   const summary = reviews.data?.summary;
   const rows = reviews.data?.reviews || [];

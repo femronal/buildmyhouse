@@ -140,6 +140,20 @@ test('directory pages answer the reviews question from real fields only', () => 
   assert.match(withContact.paragraphs[1], /contact details they listed/);
   assert.match(withContact.paragraphs[1], /0803 000 0000/);
 
+  const laterPage = listingReviewAnswer(
+    { name: 'Ada Blocks', trade: 'Cement', city: 'Lagos' },
+    { summary: { count: 10, average: 4.5 }, reviews: [] },
+  );
+  assert.match(laterPage.paragraphs[0], /10 published customer reviews of Ada Blocks/);
+  assert.equal(laterPage.paragraphs.join(' ').includes('no customer reviews'), false);
+
+  const unknown = listingReviewAnswer(
+    { name: 'Ada Blocks', trade: 'Cement', city: 'Lagos' },
+    { unknown: true },
+  );
+  assert.equal(unknown.paragraphs.join(' ').includes('no customer reviews'), false);
+  assert.match(unknown.paragraphs.join(' '), /Cement/);
+
   const reviewed = listingReviewAnswer(
     { name: 'Ada Blocks', trade: 'Cement', city: 'Lagos' },
     { summary: { count: 1, average: 5 }, reviews: [{ rating: 5, comment: 'Delivered on the agreed day.', reviewerName: 'Chioma' }] },

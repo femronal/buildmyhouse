@@ -1,4 +1,4 @@
-import { applyListedNotVerifiedCopy } from '@/lib/listed-not-verified';
+import { applyListedNotVerifiedCopy, stripInaccurateVerifiedClaims } from '@/lib/listed-not-verified';
 import { getServiceExperienceContent } from '@/lib/service-experience-content';
 import type { ServiceExperienceContent } from '@/lib/service-experience-content';
 import {
@@ -138,6 +138,16 @@ describe('seo copy overrides', () => {
     expect(page.secondaryCta.href).toBe('/location?mode=explore');
     expect(page.pillars[0].title).toBe('Listed workers');
     expect(page.engageCards[0].title).toBe('Tracked project');
+  });
+
+  it('strips verification claims without rewriting unverified or an on-site check', () => {
+    expect(stripInaccurateVerifiedClaims('These are unverified workers.')).toBe('These are unverified workers.');
+    expect(stripInaccurateVerifiedClaims('Find a verified contractor for window repairs.')).toBe(
+      'Find a contractor for window repairs.',
+    );
+    expect(stripInaccurateVerifiedClaims('Sliding, locking, and sealing should be verified on site.')).toBe(
+      'Sliding, locking, and sealing should be verified on site.',
+    );
   });
 
   it('replaces a CMS service title without touching the call to action', () => {

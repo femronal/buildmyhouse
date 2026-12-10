@@ -94,8 +94,8 @@ async function fetchApprovedReviews(kind) {
     fail(`${url} failed: ${message}`);
   }
   if (response.status === 404 && process.env.LISTING_REVIEWS_ALLOW_MISSING === '1') {
-    console.warn('[listings] Approved review index is not on this API. Listing pages will omit ratings.');
-    return new Map();
+    console.warn('[listings] Approved review index is not on this API. Listing pages will omit ratings and will not claim there are no reviews.');
+    return { known: false, bySlug: new Map() };
   }
   if (!response.ok) fail(`${url} returned ${response.status}`);
   const body = await response.json();
@@ -108,7 +108,7 @@ async function fetchApprovedReviews(kind) {
     bySlug.set(slug, row);
   }
   console.log(`[listings] ${kind}: ${bySlug.size} listings with approved reviews`);
-  return bySlug;
+  return { known: true, bySlug };
 }
 
 function assertSafeSlug(segment, slug) {
@@ -368,8 +368,11 @@ function spotCheck(listing, head, reviewBundle) {
     fail(`Reviews heading missing for ${listing.href}`);
   }
   const count = Number(reviewBundle?.summary?.count || 0);
-  const hasReviews = count >= 1 && (reviewBundle?.reviews || []).length >= 1;
-  if (!hasReviews && !body.includes('This is a listing, not a verification.')) {
+  const hasReviews = !reviewBundle?.unknown && count >= 1;
+  if (reviewBundle?.unknown && body.includes('has no customer reviews')) {
+    fail(`Unknown review index was published as zero reviews for ${listing.href}`);
+  }
+  if (!reviewBundle?.unknown && !hasReviews && !body.includes('This is a listing, not a verification.')) {
     fail(`No-review answer missing for ${listing.href}`);
   }
   if (hasReviews && body.includes(`has no customer reviews of ${escapeHtml(listing.name)}`)) {
@@ -396,7 +399,7 @@ if (!fs.existsSync(distDir)) fail('dist/ is missing. Run expo export first.');
 const groups = [];
 for (const config of SEGMENTS) {
   const rows = await fetchAllListings(config.segment);
-  const reviews = await fetchApprovedReviews(config.kind);
+  const reviewIndex = await fetchApprovedReviews(config.kind);
   const reserved = new Set(config.reserved);
   const seen = new Set();
   const listings = rows.map((row) => normalize(config.segment, row, reserved));
@@ -408,7 +411,7 @@ for (const config of SEGMENTS) {
   const template = templateHtml(config.segment);
   let checked = false;
   for (const listing of listings) {
-    const reviewBundle = reviews.get(listing.slug) || null;
+    const reviewBundle = reviewIndex.known ? reviewIndex.bySlug.get(listing.slug) || null : { unknown: true };
     const head = writeListingPage(listing, template, reviewBundle);
     if (!checked) {
       spotCheck(listing, head, reviewBundle);

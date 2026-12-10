@@ -312,19 +312,28 @@ export function listingWhatWeShow(listing) {
 
 export function listingReviewAnswer(listing, reviewBundle) {
   const name = cleanText(listing?.name) || 'this business';
+  const shown = listingWhatWeShow(listing);
+  const closing =
+    'Before you pay anyone, get the scope in writing, agree the stages, and pay for a stage only after you have seen it finished.';
+  if (reviewBundle?.unknown) {
+    return {
+      heading: `Does ${name} have reviews?`,
+      paragraphs: [shown, closing].filter(Boolean),
+      reviews: [],
+    };
+  }
   const reviews = (reviewBundle?.reviews || []).filter(
     (review) => cleanText(review?.comment) || Number.isFinite(Number(review?.rating)),
   );
   const count = Number(reviewBundle?.summary?.count || 0);
-  const hasReviews = count >= 1 && reviews.length >= 1;
-  const shown = listingWhatWeShow(listing);
+  const hasReviews = count >= 1;
   if (!hasReviews) {
     return {
       heading: `Does ${name} have reviews?`,
       paragraphs: [
         `BuildMyHouse has no customer reviews of ${name} yet. This is a listing, not a verification.`,
         shown,
-        'Before you pay anyone, get the scope in writing, agree the stages, and pay for a stage only after you have seen it finished.',
+        closing,
       ].filter(Boolean),
       reviews: [],
     };

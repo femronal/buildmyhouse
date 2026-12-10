@@ -27,30 +27,35 @@ export function stripInaccurateVerifiedClaims(text: string) {
     'Stage tracking made a stressful repair feel controlled.',
   );
   const phrases: Array<[RegExp, string]> = [
-    [/verified worker matching/gi, 'worker matching'],
-    [/verified stage completion/gi, 'the stage is complete'],
-    [/verified property work/gi, 'property work'],
-    [/verified project/gi, 'tracked project'],
-    [/verified plans/gi, 'plans'],
-    [/verified progress/gi, 'visible progress'],
-    [/verified artisans/gi, 'artisans'],
-    [/verified plumbers/gi, 'plumbers'],
-    [/verified installers/gi, 'installers'],
-    [/verified technicians/gi, 'technicians'],
-    [/verified electricians/gi, 'electricians'],
-    [/verified roofers/gi, 'roofers'],
-    [/verified specialists/gi, 'specialists'],
-    [/verified workers/gi, 'listed workers'],
-    [/verified worker/gi, 'listed worker'],
-    [/verified artisan/gi, 'artisan'],
-    [/verified plumber/gi, 'plumber'],
-    [/verified installer/gi, 'installer'],
-    [/verified technician/gi, 'technician'],
-    [/verified listings/gi, 'listings'],
+    [/\bverified worker matching\b/gi, 'worker matching'],
+    [/\bverified stage completion\b/gi, 'the stage is complete'],
+    [/\bverified property work\b/gi, 'property work'],
+    [/\bverified project\b/gi, 'tracked project'],
+    [/\bverified plans\b/gi, 'plans'],
+    [/\bverified progress\b/gi, 'visible progress'],
+    [/\bverified artisans\b/gi, 'artisans'],
+    [/\bverified plumbers\b/gi, 'plumbers'],
+    [/\bverified installers\b/gi, 'installers'],
+    [/\bverified technicians\b/gi, 'technicians'],
+    [/\bverified electricians\b/gi, 'electricians'],
+    [/\bverified roofers\b/gi, 'roofers'],
+    [/\bverified specialists\b/gi, 'specialists'],
+    [/\bverified contractors\b/gi, 'contractors'],
+    [/\bverified contractor\b/gi, 'contractor'],
+    [/\bverified workers\b/gi, 'listed workers'],
+    [/\bverified worker\b/gi, 'listed worker'],
+    [/\bverified artisan\b/gi, 'artisan'],
+    [/\bverified plumber\b/gi, 'plumber'],
+    [/\bverified installer\b/gi, 'installer'],
+    [/\bverified technician\b/gi, 'technician'],
+    [/\bverified listings\b/gi, 'listings'],
   ];
   for (const [pattern, replacement] of phrases) {
     next = replacePhrase(next, pattern, replacement);
   }
+  // Any leftover "verified" is a claim. "verified on site" is an inspection, and
+  // "unverified" is a different word, so both stay.
+  next = next.replace(/\bverified\b(?!\s+on\s+site\b)/gi, '');
   return next.replace(/\s{2,}/g, ' ').replace(/\s+([,.;:!?])/g, '$1').trim();
 }
 
