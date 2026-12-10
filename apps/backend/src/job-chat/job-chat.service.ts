@@ -355,7 +355,23 @@ export class JobChatService {
     });
     const providerVerified = await this.providerVerified(job.activeProviderUserId);
     const people = await this.people(job);
-    return this.present(job, messages, { role: 'admin', userId: adminId }, providerVerified, people);
+    const detail = this.present(job, messages, { role: 'admin', userId: adminId }, providerVerified, people);
+    const actorIds = Array.from(new Set((detail.events || []).map((event: { actorId?: string | null }) => event.actorId).filter(Boolean))) as string[];
+    const actors = actorIds.length
+      ? await this.prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, fullName: true, role: true } })
+      : [];
+    const byActor = new Map(actors.map((actor) => [actor.id, actor]));
+    return {
+      ...detail,
+      events: (detail.events || []).map((event: { actorId?: string | null }) => {
+        const actor = event.actorId ? byActor.get(event.actorId) : null;
+        return {
+          ...event,
+          actorName: actor?.fullName || null,
+          actorOps: Boolean(actor && (actor.role === 'admin' || actor.role === 'super_admin')),
+        };
+      }),
+    };
   }
 
   async mine(userId: string) {
@@ -1155,7 +1171,7 @@ export class JobChatService {
     return { counts, minutesToReply: average('toReply'), minutesToAgreement: average('toAgreement'), minutesToPayment: average('toPayment') };
   }
 
-  private present(job: any, messages: any[], viewer: Viewer, providerVerified = false, people?: { homeownerName: string; providerName: string | null; homeownerPhone: string | null }, paymentAccount?: { bankName: string; accountNumber: string; accountName: string } | null) {
+  private present(job: any, messages: any[], viewer: Viewer, providerVerified = false, people?: { homeownerName: string; providerName: string | null; homeownerPhone: string | null; providerPhone: string | null }, paymentAccount?: { bankName: string; accountNumber: string; accountName: string } | null) {
     const visible = messages.filter((message) => {
       const payload = message.payload && typeof message.payload === 'object' ? message.payload as { kind?: string; audience?: string } : null;
       if (payload?.audience && viewer.role !== 'admin' && payload.audience !== viewer.role) return false;
@@ -1215,6 +1231,7 @@ export class JobChatService {
       homeownerName: people?.homeownerName || null,
       providerName: people?.providerName || null,
       homeownerPhone: viewer.role === 'admin' ? people?.homeownerPhone || null : undefined,
+      providerPhone: viewer.role === 'admin' ? people?.providerPhone || null : undefined,
       providerJoinedAt: providerJoined?.joinedAt || null,
       lastProviderMessageAt,
       createdAt: job.createdAt,
@@ -1238,7 +1255,7 @@ export class JobChatService {
             ? 'provider'
             : message.sender?.role || null;
         const senderName = message.visibility === 'admins'
-          ? 'Internal note'
+          ? (message.sender?.fullName || 'Admin')
           : message.type === 'system' || message.type === 'card'
             ? 'BuildMyHouse'
             : senderRole === 'homeowner'
@@ -1283,7 +1300,21 @@ export class JobChatService {
         approvals: viewer.role === 'admin' ? approvalIds : undefined,
         money,
       } : null,
-      flags: viewer.role === 'admin' ? job.flags : undefined,
+      flags: viewer.role === 'admin' ? (job.flags || []).map((flag: any) => ({
+        id: flag.id,
+        kind: flag.kind,
+        userId: flag.userId,
+        messageId: flag.messageId,
+        note: flag.note,
+        dismissedAt: flag.dismissedAt,
+        createdAt: flag.createdAt,
+        personName: flag.userId === job.homeownerUserId
+          ? (people?.homeownerName || 'Homeowner')
+          : flag.userId === job.activeProviderUserId
+            ? (people?.providerName || 'Artisan')
+            : 'Someone in the chat',
+        personRole: flag.userId === job.homeownerUserId ? 'Homeowner' : flag.userId === job.activeProviderUserId ? 'Artisan' : 'Person',
+      })) : undefined,
       previousProviders: viewer.role === 'admin'
         ? (job.participants || []).filter((row: any) => row.role === 'provider' && row.leftAt).map((row: any) => ({ userId: row.userId, leftAt: row.leftAt, leftReason: row.leftReason }))
         : undefined,
@@ -1317,6 +1348,7 @@ export class JobChatService {
       homeownerName: byId.get(job.homeownerUserId)?.fullName || homeownerInvite?.name || 'Homeowner',
       providerName: byId.get(job.activeProviderUserId)?.fullName || providerInvite?.name || null,
       homeownerPhone: byId.get(job.homeownerUserId)?.phone || homeownerInvite?.phone || null,
+      providerPhone: byId.get(job.activeProviderUserId)?.phone || providerInvite?.phone || null,
     };
   }
 
