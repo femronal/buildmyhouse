@@ -98,7 +98,8 @@ export const CONTRACTOR_DIRECTORY_SPECIALTIES: Record<
   'roof-leak-repair': {
     slug: 'roof-leak-repair',
     title: 'Roof Leak Repair Contractors in Lagos',
-    summary: 'Browse verified roofers in Lagos for leak diagnosis, materials, and tracked fixes.',
+    summary:
+      'Roof leak repair contractors listed in Lagos for leak diagnosis, materials, and tracked fixes. A listing is not a verification.',
     marketplaceQuery: 'roof',
     servicePath: '/services/lagos/roof-leak-repair',
   },

@@ -2,6 +2,7 @@ import { createElement, useEffect, useMemo, useState, type ReactNode } from 'rea
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Link, useRouter } from 'expo-router';
 import { ArrowLeft } from 'phosphor-react-native';
+import AnswerFirstSections from '@/components/seo/AnswerFirstSections';
 import { SeoHeading } from '@/components/seo/SeoHeading';
 import { SeoContentColumn, SeoContentShell } from '@/components/seo/SeoContentLayout';
 import { LEGAL_OPERATOR_LINE } from '@buildmyhouse/shared-utils';
@@ -235,6 +236,7 @@ export default function ToolPage({ slug, toolSlot }: Props) {
               <SeoHeading level={1} style={{ fontFamily: bold, fontSize: width < 768 ? 34 : 48, lineHeight: width < 768 ? '40px' : '56px', color: '#000000', margin: 0 }}>
                 {tool.title}
               </SeoHeading>
+              <AnswerFirstSections path={tool.href} placement="under-h1" />
               <Text style={{ fontFamily: medium, fontSize: 18, lineHeight: 28, color: '#171717' }}>{page.outcome}</Text>
               {page.supporting.map((paragraph) => (
                 <Text key={paragraph} style={{ fontFamily: body, fontSize: 16, lineHeight: 26, color: '#525252' }}>

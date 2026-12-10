@@ -11,10 +11,13 @@ import {
   chunkList,
   hubMatchForPath,
   isoTimestamp,
+  injectListingStaticArticle,
   listingHead,
   listingMatchesHub,
   listingTradeText,
+  renderListingStaticArticle,
   sitemapFileNames,
+  stripDirectoryLoadingShell,
 } from '../lib/listing-public-seo.mjs';
 
 const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL || 'https://buildmyhouse.app').replace(/\/+$/, '');
@@ -91,8 +94,8 @@ async function fetchApprovedReviews(kind) {
     fail(`${url} failed: ${message}`);
   }
   if (response.status === 404 && process.env.LISTING_REVIEWS_ALLOW_MISSING === '1') {
-    console.warn('[listings] Approved review index is not on this API. Listing pages will omit ratings.');
-    return new Map();
+    console.warn('[listings] Approved review index is not on this API. Listing pages will omit ratings and will not claim there are no reviews.');
+    return { known: false, bySlug: new Map() };
   }
   if (!response.ok) fail(`${url} returned ${response.status}`);
   const body = await response.json();
@@ -105,7 +108,7 @@ async function fetchApprovedReviews(kind) {
     bySlug.set(slug, row);
   }
   console.log(`[listings] ${kind}: ${bySlug.size} listings with approved reviews`);
-  return bySlug;
+  return { known: true, bySlug };
 }
 
 function assertSafeSlug(segment, slug) {
@@ -123,6 +126,27 @@ function listingName(segment, row) {
 
 function clean(value) {
   return String(value ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function detailLines(segment, row) {
+  const lines = [];
+  if (segment === 'vendors') {
+    const description = clean(row.description);
+    if (description) lines.push(description.slice(0, 280));
+  }
+  if (segment === 'professionals') {
+    for (const item of row.specialties || []) {
+      const label = clean(item?.label || item);
+      if (label) lines.push(label);
+    }
+  }
+  if (segment === 'artisans') {
+    for (const item of row.problems || []) {
+      const label = clean(typeof item === 'string' ? item : item?.label);
+      if (label) lines.push(label);
+    }
+  }
+  return lines.slice(0, 6);
 }
 
 function serviceLabels(segment, row) {
@@ -155,6 +179,7 @@ function normalize(segment, row, reserved) {
     city: clean(city) || null,
     state: clean(state) || null,
     services: serviceLabels(segment, row),
+    details: detailLines(segment, row),
     businessTypes: Array.isArray(row.businessTypes) ? row.businessTypes : [],
     updatedAt: row.updatedAt || row.lastUpdatedAt || null,
     tradeText: listingTradeText(row),
@@ -227,7 +252,7 @@ function templateHtml(segment) {
   return fs.readFileSync(filePath, 'utf8');
 }
 
-function writeListingPage(listing, template, reviews) {
+function writeListingPage(listing, template, reviewBundle) {
   const head = listingHead({
     segment: listing.segment,
     name: listing.name,
@@ -238,9 +263,10 @@ function writeListingPage(listing, template, reviews) {
     services: listing.services,
     businessTypes: listing.businessTypes,
     origin: WEB_URL,
-    reviews: reviews.get(listing.slug) || null,
+    reviews: reviewBundle,
   });
-  const html = applyHead(template, head);
+  const article = renderListingStaticArticle(listing, reviewBundle);
+  const html = injectListingStaticArticle(stripDirectoryLoadingShell(applyHead(template, head)), article);
   const indexPath = path.join(distDir, listing.segment, listing.slug, 'index.html');
   fs.mkdirSync(path.dirname(indexPath), { recursive: true });
   fs.writeFileSync(indexPath, html, 'utf8');
@@ -332,9 +358,26 @@ function writeSitemaps(groups) {
   console.log(`[listings] Sitemap index lists ${childLocs.length} files. Static URLs: ${staticCount}.`);
 }
 
-function spotCheck(listing, head) {
+function spotCheck(listing, head, reviewBundle) {
   const filePath = path.join(distDir, listing.segment, listing.slug, 'index.html');
   const html = fs.readFileSync(filePath, 'utf8');
+  const body = html.replace(/<script\b[\s\S]*?<\/script>/gi, '');
+  if (/Loading (artisan|profile|vendor)/.test(body)) fail(`Loading shell remains for ${listing.href}`);
+  if (!body.includes(escapeHtml(listing.name))) fail(`Name missing from body for ${listing.href}`);
+  if (!body.includes(`Does ${escapeHtml(listing.name)} have reviews?`)) {
+    fail(`Reviews heading missing for ${listing.href}`);
+  }
+  const count = Number(reviewBundle?.summary?.count || 0);
+  const hasReviews = !reviewBundle?.unknown && count >= 1;
+  if (reviewBundle?.unknown && body.includes('has no customer reviews')) {
+    fail(`Unknown review index was published as zero reviews for ${listing.href}`);
+  }
+  if (!reviewBundle?.unknown && !hasReviews && !body.includes('This is a listing, not a verification.')) {
+    fail(`No-review answer missing for ${listing.href}`);
+  }
+  if (hasReviews && body.includes(`has no customer reviews of ${escapeHtml(listing.name)}`)) {
+    fail(`Empty-review claim written for reviewed listing ${listing.href}`);
+  }
   if (!html.includes(`<title>${escapeHtml(head.title)}</title>`)) {
     fail(`Title was not written for ${listing.href}`);
   }
@@ -356,7 +399,7 @@ if (!fs.existsSync(distDir)) fail('dist/ is missing. Run expo export first.');
 const groups = [];
 for (const config of SEGMENTS) {
   const rows = await fetchAllListings(config.segment);
-  const reviews = await fetchApprovedReviews(config.kind);
+  const reviewIndex = await fetchApprovedReviews(config.kind);
   const reserved = new Set(config.reserved);
   const seen = new Set();
   const listings = rows.map((row) => normalize(config.segment, row, reserved));
@@ -368,9 +411,10 @@ for (const config of SEGMENTS) {
   const template = templateHtml(config.segment);
   let checked = false;
   for (const listing of listings) {
-    const head = writeListingPage(listing, template, reviews);
+    const reviewBundle = reviewIndex.known ? reviewIndex.bySlug.get(listing.slug) || null : { unknown: true };
+    const head = writeListingPage(listing, template, reviewBundle);
     if (!checked) {
-      spotCheck(listing, head);
+      spotCheck(listing, head, reviewBundle);
       checked = true;
     }
   }

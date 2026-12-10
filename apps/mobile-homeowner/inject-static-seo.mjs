@@ -221,7 +221,8 @@ const SEO_PAGES = {
   },
   '/contractors/lagos/roof-leak-repair': {
     title: 'Roof Leak Repair Contractors in Lagos | BuildMyHouse',
-    description: 'Browse verified roofers in Lagos for leak diagnosis, materials, and tracked fixes.',
+    description:
+      'Roof leak repair contractors listed in Lagos for leak diagnosis, materials, and tracked fixes. A listing is not a verification.',
   },
   '/property-projects-nigeria': {
     title: 'Property Projects in Nigeria | Repairs, Renovation & Builds | BuildMyHouse',

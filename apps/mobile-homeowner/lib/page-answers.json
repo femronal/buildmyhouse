@@ -1,0 +1,88 @@
+{
+  "/articles/why-nigeria-has-no-constant-electricity-mini-grids": {
+    "placement": "under-h1",
+    "sections": [
+      {
+        "heading": "Why doesn't Nigeria have constant electricity?",
+        "lead": "Because the power fails at several points between the power plant and your meter at the same time, not at one.",
+        "bullets": [
+          "Not enough generation is available for the demand, and the fuel supply to power plants is unreliable.",
+          "Power plants are ageing, and the transmission network cannot carry everything that is generated.",
+          "Local distribution is weak, a lot of electricity and revenue is lost along the way, and many customers are not metered.",
+          "Years of underinvestment and money problems run through the whole chain, from plant to bill."
+        ],
+        "after": [
+          "That is why the light can go even when a plant is running. If you are building or repairing a house, plan on the grid not being constant. Budget for backup power from the start, and size it from what you actually run, not from a guess."
+        ]
+      },
+      {
+        "heading": "Does Nigeria have 24/7 electricity?",
+        "lead": "Not reliably from the national grid. How many hours of light you get depends on where you live and which part of the network feeds your street.",
+        "after": [
+          "A solar-and-battery system can supply round-the-clock power, but only if it is sized for your real load. An undersized battery still runs out at night. The mini-grid sections below explain how private local systems are meant to fix this community by community."
+        ]
+      }
+    ]
+  },
+  "/tools/nigeria-building-cost-planner": {
+    "placement": "under-h1",
+    "sections": [
+      {
+        "heading": "How much does it cost to build a house in Nigeria?",
+        "lead": "There is no honest single figure, because two houses that look alike can cost very different amounts depending on where they are built, how big they are, the finishes you choose and what materials cost on the day you buy.",
+        "after": [
+          "Use this cost calculator for an early budget, not a final price. It breaks the build into stages and shows the assumptions and the date they were made, so you can see what each stage is meant to cover before any money moves.",
+          "Add these on top of the building cost, because they are easy to leave out: professional fees, approvals, power, water, fencing and finishing, and a contingency reserve. When drawings are ready, get a bill of quantities (BOQ) from a quantity surveyor. This tool is not a BOQ."
+        ]
+      }
+    ]
+  },
+  "/tools/milestone-payment-schedule": {
+    "placement": "under-h1",
+    "sections": [
+      {
+        "heading": "What is a payment schedule for new construction?",
+        "lead": "It is a list of stages, with the amount due for each stage, the proof you should see before you pay it, and the money still held back for the work that comes next.",
+        "after": [
+          "Do not proceed because the site looks busy. Proceed because the stage is complete, understood, and worth approving.",
+          "For each stage, write down: what the stage is (for example land, foundation, blocks, roof, finishes), what finished looks like, the evidence you will accept, the amount, and the balance that remains. Set the amounts from your BOQ or your quantity surveyor's advice, not from a rule of thumb. If the scope changes, write the change into the schedule. Do not let it turn up in the next invoice."
+        ]
+      }
+    ]
+  },
+  "/services/fan-repair-nigeria": {
+    "placement": "before-trust",
+    "sections": [
+      {
+        "heading": "Can my fan be repaired, or do I need a new one?",
+        "lead": "A fan that hums, spins slowly, wobbles or won't start can usually be repaired. You do not always need a new fan.",
+        "bullets": [
+          "Hums but won't spin, or spins slowly: often the capacitor or worn bearings.",
+          "Won't start, or smells burnt: the motor winding may be damaged. Ask the technician to show you the failed part before you agree to a rewind or a new motor.",
+          "Wobbles or rattles: look at the blades, the mounting and the bearings. A ceiling fan also needs its mount checked, not only the fan."
+        ],
+        "after": [
+          "What decides the price: which part failed (a capacitor is a different job from a rewind or a new motor), the fan type (ceiling fans need access and a safe mount), and what the parts cost on the day. Ask for the quote before work starts. Switch the fan off at the breaker before anyone opens it."
+        ]
+      }
+    ]
+  },
+  "/services/window-repair-nigeria": {
+    "placement": "before-field-notes",
+    "sections": [
+      {
+        "heading": "Can my aluminium window be repaired, or does it need replacing?",
+        "lead": "Most aluminium and sliding windows that stick, leak or won't lock can be repaired. Replacement is only needed when the frame itself is bent, cracked or badly corroded.",
+        "bullets": [
+          "Hard to slide: usually the rollers and the track.",
+          "Leaking or draughty: the seals or sealant, or how the glass is fixed.",
+          "Won't lock: the latch or lock, or the window no longer sits square.",
+          "Cracked glass: replace the pane, not the whole window, if the frame is sound."
+        ],
+        "after": [
+          "The expensive mistake is replacing a whole window when a roller or a seal was the fault. Nobody can tell the two apart from one photo, so the first step is an inspection. What moves the price: the glass size and type, whether the frame can be saved, how high up the window is, and the parts."
+        ]
+      }
+    ]
+  }
+}

@@ -7,8 +7,13 @@ import UnknownLagosServicePage from '@/components/service-experience/UnknownLago
 import type { ServiceExperienceContent } from '@/lib/service-experience-content';
 import { getSnapshotServicePageByPath } from '@/lib/cms-snapshot';
 import { fetchPublishedServicePageByPath, mapCmsServicePageToExperience } from '@/lib/cms-service-pages';
+import { applyListedNotVerifiedCopy } from '@/lib/listed-not-verified';
 import { applyServiceSeoCopy } from '@/lib/seo-copy-overrides';
 import { getServiceExperienceContent } from '@/lib/service-experience-content';
+
+function presentServiceContent(content: ServiceExperienceContent): ServiceExperienceContent {
+  return applyListedNotVerifiedCopy(applyServiceSeoCopy(content));
+}
 
 type DynamicServiceExperiencePageProps = {
   canonicalPath: string;
@@ -18,7 +23,7 @@ function initialServiceContent(resolvedPath: string): ServiceExperienceContent |
   const snapshotPage = getSnapshotServicePageByPath(resolvedPath);
   if (snapshotPage?.payload) {
     try {
-      return applyServiceSeoCopy(mapCmsServicePageToExperience(snapshotPage));
+      return presentServiceContent(mapCmsServicePageToExperience(snapshotPage));
     } catch {
       // Incomplete CMS payload falls through to the bundled page.
     }
@@ -55,7 +60,7 @@ export default function DynamicServiceExperiencePage({ canonicalPath }: DynamicS
           // hrefs so a later fetch does not put the redirect and 404 targets back.
           const seededLinks = mapCmsServicePageToExperience(snapshotPage);
           setContent(
-            applyServiceSeoCopy({
+            presentServiceContent({
               ...mapped,
               primaryCta: seededLinks.primaryCta,
               secondaryCta: seededLinks.secondaryCta,
@@ -63,7 +68,7 @@ export default function DynamicServiceExperiencePage({ canonicalPath }: DynamicS
             }),
           );
         } else {
-          setContent(applyServiceSeoCopy(mapped));
+          setContent(presentServiceContent(mapped));
         }
       } else if (!hasSeed) {
         setContent(getServiceExperienceContent(resolvedPath));

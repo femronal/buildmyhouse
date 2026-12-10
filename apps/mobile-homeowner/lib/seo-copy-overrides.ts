@@ -1,4 +1,5 @@
 import copy from '@/lib/seo-copy-overrides.json';
+import { isListedNotVerifiedPage, stripInaccurateVerifiedClaims } from '@/lib/listed-not-verified';
 
 export type ArticleSignupCta = {
   placement: 'intro' | 'end';
@@ -12,8 +13,6 @@ export type SeoCopyOverride = {
   description: string;
   ctas?: ArticleSignupCta[];
 };
-
-const WINDOW_REPAIR_PATH = '/services/window-repair-nigeria';
 
 const OVERRIDES = copy as Record<string, SeoCopyOverride>;
 
@@ -44,26 +43,22 @@ export function applyServiceSeoCopy<T extends { canonicalPath: string; metaTitle
 
 export function heroKickerForPage(content: { canonicalPath: string; headline: string; locationLabel: string }) {
   const base = `${content.headline} · ${content.locationLabel}`;
-  if (content.canonicalPath === WINDOW_REPAIR_PATH) return base;
+  if (isListedNotVerifiedPage(content.canonicalPath)) return base;
   return `Verified ${base}`;
 }
 
 export function heroLeadForPage(content: { canonicalPath: string; heroLead: string }) {
-  if (content.canonicalPath !== WINDOW_REPAIR_PATH) return content.heroLead;
-  return content.heroLead
-    .replace(/\bverified\b/gi, '')
-    .replace(/\s{2,}/g, ' ')
-    .replace(/\s+([,.;:!?])/g, '$1')
-    .trim();
+  if (!isListedNotVerifiedPage(content.canonicalPath)) return content.heroLead;
+  return stripInaccurateVerifiedClaims(content.heroLead);
 }
 
 export function heroSecondaryLabel(content: { canonicalPath: string; secondaryCta: { label: string } }) {
-  if (content.canonicalPath !== WINDOW_REPAIR_PATH) return content.secondaryCta.label;
-  return content.secondaryCta.label.replace(/\bverified\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+  if (!isListedNotVerifiedPage(content.canonicalPath)) return content.secondaryCta.label;
+  return stripInaccurateVerifiedClaims(content.secondaryCta.label);
 }
 
 export function heroAssuranceForPage(content: { canonicalPath: string }) {
-  if (content.canonicalPath === WINDOW_REPAIR_PATH) {
+  if (isListedNotVerifiedPage(content.canonicalPath)) {
     return 'Describe the fault once, match a worker, and approve each stage with photo evidence before you pay.';
   }
   return 'Describe the fault once, match a verified worker, and approve each stage with photo evidence before you pay.';

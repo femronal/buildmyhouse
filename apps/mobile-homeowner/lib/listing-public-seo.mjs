@@ -284,6 +284,137 @@ export function listingHead(input) {
   return { title, description, canonical, canonicalPath, jsonLd };
 }
 
+function oxford(items) {
+  if (items.length <= 1) return items[0] || '';
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+export function listingWhatWeShow(listing) {
+  const trade = cleanText(listing?.trade);
+  const place = placeLine(listing?.city, listing?.state);
+  const services = uniqueStrings(listing?.services).slice(0, 4);
+  const contacts = uniqueStrings(listing?.contacts).slice(0, 4);
+  const details = uniqueStrings(listing?.details)
+    .map((item) => item.slice(0, 280))
+    .slice(0, 3);
+  const labels = [];
+  if (trade) labels.push('their trade');
+  if (place) labels.push('area');
+  if (services.length) labels.push('the services they listed');
+  if (contacts.length) labels.push('the contact details they listed');
+  if (!labels.length && !details.length) return '';
+  const intro = labels.length ? `What we show: ${oxford(labels)}.` : '';
+  const facts = [trade, place, services.join(', '), contacts.join(', ')].filter(Boolean);
+  const factLine = facts.length ? `${facts.join(' · ')}.` : '';
+  return [intro, factLine, details.join(' ')].filter(Boolean).join(' ');
+}
+
+export function listingReviewAnswer(listing, reviewBundle) {
+  const name = cleanText(listing?.name) || 'this business';
+  const shown = listingWhatWeShow(listing);
+  const closing =
+    'Before you pay anyone, get the scope in writing, agree the stages, and pay for a stage only after you have seen it finished.';
+  if (reviewBundle?.unknown) {
+    return {
+      heading: `Does ${name} have reviews?`,
+      paragraphs: [shown, closing].filter(Boolean),
+      reviews: [],
+    };
+  }
+  const reviews = (reviewBundle?.reviews || []).filter(
+    (review) => cleanText(review?.comment) || Number.isFinite(Number(review?.rating)),
+  );
+  const count = Number(reviewBundle?.summary?.count || 0);
+  const hasReviews = count >= 1;
+  if (!hasReviews) {
+    return {
+      heading: `Does ${name} have reviews?`,
+      paragraphs: [
+        `BuildMyHouse has no customer reviews of ${name} yet. This is a listing, not a verification.`,
+        shown,
+        closing,
+      ].filter(Boolean),
+      reviews: [],
+    };
+  }
+  return {
+    heading: `Does ${name} have reviews?`,
+    paragraphs: [
+      `BuildMyHouse has ${count} published customer ${count === 1 ? 'review' : 'reviews'} of ${name}.`,
+      shown,
+    ].filter(Boolean),
+    reviews: reviews.slice(0, 10).map((review) => ({
+      rating: Number(review.rating),
+      comment: cleanText(review.comment),
+      reviewerName: cleanText(review.reviewerName),
+    })),
+  };
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function renderListingStaticArticle(listing, reviewBundle) {
+  const answer = listingReviewAnswer(listing, reviewBundle);
+  const name = cleanText(listing?.name);
+  const trade = cleanText(listing?.trade);
+  const place = placeLine(listing?.city, listing?.state);
+  const services = uniqueStrings(listing?.services).slice(0, 8);
+  const details = uniqueStrings(listing?.details)
+    .map((item) => item.slice(0, 280))
+    .slice(0, 3);
+  const parts = ['<article data-bmh-listing-static="1" style="max-width:720px;margin:24px auto;padding:0 16px;color:#171717">'];
+  if (name) parts.push(`<h1 style="font-size:32px;line-height:1.2;margin:0 0 8px">${escapeHtml(name)}</h1>`);
+  if (trade) parts.push(`<p style="margin:0 0 4px">${escapeHtml(trade)}</p>`);
+  if (place) parts.push(`<p style="margin:0 0 12px">${escapeHtml(place)}</p>`);
+  if (services.length) {
+    parts.push(`<ul>${services.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`);
+  }
+  for (const detail of details) parts.push(`<p>${escapeHtml(detail)}</p>`);
+  parts.push(`<h2 style="font-size:22px;line-height:1.3;margin:20px 0 8px">${escapeHtml(answer.heading)}</h2>`);
+  for (const paragraph of answer.paragraphs) {
+    parts.push(`<p style="margin:0 0 12px;line-height:1.5">${escapeHtml(paragraph)}</p>`);
+  }
+  if (answer.reviews.length) {
+    parts.push('<ul>');
+    for (const review of answer.reviews) {
+      const who = review.reviewerName ? `${review.reviewerName}: ` : '';
+      const stars = Number.isFinite(review.rating) ? `${review.rating} of 5. ` : '';
+      parts.push(`<li>${escapeHtml(`${stars}${who}${review.comment}`.trim())}</li>`);
+    }
+    parts.push('</ul>');
+  }
+  parts.push('</article>');
+  return parts.join('');
+}
+
+export function stripDirectoryLoadingShell(html) {
+  const parts = String(html).split(/(<script\b[^>]*>[\s\S]*?<\/script>)/gi);
+  return parts
+    .map((part) => {
+      if (/^<script\b/i.test(part)) return part;
+      return part
+        .replace(/Loading artisan…/g, '')
+        .replace(/Loading profile…/g, '')
+        .replace(/Loading vendor…/g, '');
+    })
+    .join('');
+}
+
+export function injectListingStaticArticle(html, articleHtml) {
+  if (String(html).includes('data-bmh-listing-static="1"')) return String(html);
+  const match = String(html).match(/<body[^>]*>/i);
+  if (!match) return `${html}${articleHtml}`;
+  const index = match.index + match[0].length;
+  return `${html.slice(0, index)}${articleHtml}${html.slice(index)}`;
+}
+
 function pushNamed(bits, value) {
   if (!value) return;
   if (typeof value === 'string') {

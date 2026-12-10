@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'expo-router';
 import { ArrowRight, CheckCircle } from 'phosphor-react-native';
+import AnswerFirstSections from '@/components/seo/AnswerFirstSections';
 import type { ServiceExperienceContent } from '@/lib/service-experience-content';
+import { hasPageAnswers } from '@/lib/page-answers';
+import {
+  serviceFooterLabel,
+  serviceFooterLine,
+  serviceMatchLine,
+  serviceStartLine,
+  serviceTrustIntro,
+} from '@/lib/listed-not-verified';
 import { heroAssuranceForPage, heroKickerForPage, heroLeadForPage, heroSecondaryLabel } from '@/lib/seo-copy-overrides';
 import { buildServiceExperienceJsonLd } from '@/lib/service-experience-seo';
 import { useWebSeo } from '@/lib/seo';
@@ -16,6 +25,16 @@ const green = '#22c55e';
 const cream = '#f3f0e8';
 const muted = 'rgba(243,240,232,.56)';
 const PAGE_BG = '#060706';
+
+function trailingRepair(headline: string) {
+  const lower = headline.toLowerCase();
+  return /\brepair\b/.test(lower) ? lower : `${lower} repair`;
+}
+
+function repairsLabel(headline: string) {
+  if (/\brepair\b/i.test(headline)) return headline.replace(/\brepair\b/i, 'repairs');
+  return `${headline} repairs`;
+}
 
 const pageShellStyle: CSSProperties = {
   position: 'fixed',
@@ -226,6 +245,14 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
           </div>
         </section>
 
+        {hasPageAnswers(content.canonicalPath, 'before-trust') ? (
+          <section className="px-5 py-16 md:px-8 lg:px-12">
+            <div className="mx-auto max-w-3xl">
+              <AnswerFirstSections path={content.canonicalPath} placement="before-trust" tone="dark" />
+            </div>
+          </section>
+        ) : null}
+
         {/* TRUST METHOD */}
         <section className="bmh-svc-brand-section relative flex min-h-screen items-center overflow-hidden px-5 py-24 md:px-8 lg:px-12">
           <h2
@@ -238,7 +265,7 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
             <div className="md:col-span-4">
               <p className="bmh-svc-section-label">Trust Method</p>
               <p className="bmh-svc-reveal mt-8 max-w-sm text-sm leading-7" style={{ color: muted }}>
-                Verified workers, tracked repairs, and evidence before payment — the BuildMyHouse workflow in four moves.
+                {serviceTrustIntro(content.canonicalPath)}
               </p>
             </div>
             <div className="grid gap-6 md:col-span-7 md:col-start-6">
@@ -372,7 +399,7 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
                   className="bmh-svc-archive-card shrink-0 overflow-hidden rounded-[34px] border bg-[#101310] h-[360px] w-[78vw] md:h-[560px] md:w-[400px] lg:w-[420px]"
                   style={{ borderColor: 'rgba(243,240,232,.1)' }}
                 >
-                  <img src={src} alt={`${content.headline} repair evidence ${index + 1}`} loading="lazy" className="h-full w-full object-cover" />
+                  <img src={src} alt={`${trailingRepair(content.headline)} evidence ${index + 1}`} loading="lazy" className="h-full w-full object-cover" />
                 </figure>
               ))}
             </div>
@@ -429,6 +456,14 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
             </div>
           </div>
         </section>
+
+        {hasPageAnswers(content.canonicalPath, 'before-field-notes') ? (
+          <section className="px-5 py-16 md:px-8 lg:px-12">
+            <div className="mx-auto max-w-3xl">
+              <AnswerFirstSections path={content.canonicalPath} placement="before-field-notes" tone="dark" />
+            </div>
+          </section>
+        ) : null}
 
         {/* FIELD NOTES EDITORIAL */}
         <section className="bmh-svc-field-notes-section relative min-h-screen overflow-hidden px-5 py-24 md:px-8 lg:px-12">
@@ -514,10 +549,10 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
               <article className="bmh-svc-note-card relative overflow-hidden rounded-[38px] border p-8 text-[#060706] md:col-span-5" style={{ borderColor: 'rgba(243,240,232,.1)', background: green }}>
                 <p className="text-xs font-black uppercase tracking-[0.18em] text-[#060706]/50">05 / Start</p>
                 <h3 className="mt-12 max-w-sm text-[38px] font-black leading-[0.9] tracking-tight md:text-[52px]">
-                  Start your {content.headline.toLowerCase()} repair today.
+                  Start your {trailingRepair(content.headline)} today.
                 </h3>
                 <p className="mt-8 max-w-sm text-sm font-semibold leading-relaxed text-[#060706]/62">
-                  Describe the fault, match verified workers, and approve each stage with photo evidence.
+                  {serviceStartLine(content.canonicalPath)}
                 </p>
                 <div className="mt-8">
                   <CtaLink href={content.primaryCta.href} label={content.primaryCta.label} primary />
@@ -639,7 +674,7 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
                 Describe the fault with <span style={{ color: cream }}>photos</span>
               </div>
               <div className="bmh-svc-contact-field mb-10 w-full max-w-sm border-b py-5 text-sm font-medium" style={{ borderColor: 'rgba(243,240,232,.1)', color: 'rgba(243,240,232,.58)' }}>
-                Match verified workers and track each stage
+                {serviceMatchLine(content.canonicalPath)}
               </div>
               <p className="mb-8 max-w-72 text-sm font-medium leading-7" style={{ color: muted }}>
                 {content.contactPrompt}
@@ -674,10 +709,10 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
             <div>
               <p className="bmh-svc-section-label mb-4">BuildMyHouse</p>
               <h2 className="text-[1.75rem] font-black leading-tight tracking-tight">
-                Start your {content.headline.toLowerCase()} repair with evidence before payment.
+                Start your {trailingRepair(content.headline)} with evidence before payment.
               </h2>
               <p className="mt-4 text-sm leading-relaxed" style={{ color: muted }}>
-                Verified property work in {content.locationLabel}. Describe the fault once, approve each stage with photos, then pay.
+                {serviceFooterLine(content.canonicalPath, content.locationLabel)}
               </p>
             </div>
             <CtaLink href={content.primaryCta.href} label={content.primaryCta.label} primary />
@@ -721,10 +756,10 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
             >
               <div className="md:col-span-5">
                 <p className="mb-5 text-xs font-bold uppercase tracking-[0.22em]" style={{ color: 'rgba(243,240,232,.36)' }}>
-                  Verified property work / {content.locationLabel}
+                  {serviceFooterLabel(content.canonicalPath, content.locationLabel)}
                 </p>
                 <h3 className="max-w-xl text-[56px] font-black leading-[0.92] tracking-tight lg:text-[64px]">
-                  Start your {content.headline.toLowerCase()} repair with evidence before payment.
+                  Start your {trailingRepair(content.headline)} with evidence before payment.
                 </h3>
                 <div className="mt-10 flex flex-wrap gap-3">
                   <CtaLink href={content.primaryCta.href} label={content.primaryCta.label} primary />
@@ -753,7 +788,7 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
                 </p>
                 <div className="mt-6 space-y-3 text-sm font-semibold" style={{ color: 'rgba(243,240,232,.5)' }}>
                   <p>{content.locationLabel}</p>
-                  <p>{content.headline} repairs</p>
+                  <p>{repairsLabel(content.headline)}</p>
                   <p>Evidence before payment</p>
                 </div>
               </div>

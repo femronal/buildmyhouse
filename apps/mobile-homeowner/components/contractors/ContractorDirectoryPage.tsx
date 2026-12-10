@@ -30,12 +30,14 @@ function ContractorCard({
   rating,
   reviewCount,
   verified,
+  showVerifiedBadge,
 }: {
   name: string;
   specialty: string | null;
   rating: number | null;
   reviewCount: number;
   verified: boolean;
+  showVerifiedBadge: boolean;
 }) {
   return (
     <View className="border rounded-2xl p-4 mb-3" style={{ borderColor: LANDING_BORDER }}>
@@ -43,7 +45,7 @@ function ContractorCard({
         <Text className="text-base" style={{ fontFamily: 'Poppins_700Bold', color: LANDING_INK }}>
           {name}
         </Text>
-        {verified ? (
+        {verified && showVerifiedBadge ? (
           <View className="rounded-full px-2 py-0.5 bg-black">
             <Text className="text-[10px] text-white" style={{ fontFamily: 'Poppins_600SemiBold' }}>
               Verified
@@ -69,6 +71,7 @@ function ContractorCard({
 
 export default function ContractorDirectoryPage({ specialty }: ContractorDirectoryPageProps) {
   const config = specialty ? CONTRACTOR_DIRECTORY_SPECIALTIES[specialty] : null;
+  const honestListing = specialty === 'roof-leak-repair';
   const canonicalPath = contractorDirectoryPath(specialty);
   const title = config?.title ?? 'Verified Contractors in Lagos';
   const summary =
@@ -88,8 +91,9 @@ export default function ContractorDirectoryPage({ specialty }: ContractorDirecto
     faqs: [
       {
         question: 'Are contractors in this directory verified?',
-        answer:
-          'BuildMyHouse lists verified contractors by default. Assign work through a tracked repair to add stage evidence and approval checkpoints.',
+        answer: honestListing
+          ? 'No. A listing on BuildMyHouse is not a verification. Get the scope in writing, agree the stages, and pay for a stage only after you have seen it finished.'
+          : 'BuildMyHouse lists verified contractors by default. Assign work through a tracked repair to add stage evidence and approval checkpoints.',
       },
       {
         question: 'How do I hire a contractor from the directory?',
@@ -139,8 +143,9 @@ export default function ContractorDirectoryPage({ specialty }: ContractorDirecto
             className={seoContentTypography.bodyParagraph}
             style={{ fontFamily: 'Poppins_400Regular', color: LANDING_MUTED }}
           >
-            This public directory shows verified contractor listings only — no private homeowner or project data.
-            When you are ready, start a tracked repair to assign work with stage evidence before payment.
+            {honestListing
+              ? 'These are listings, not verifications. No private homeowner or project data is shown. When you are ready, start a tracked repair and pay for a stage only after you have seen it finished.'
+              : 'This public directory shows verified contractor listings only — no private homeowner or project data. When you are ready, start a tracked repair to assign work with stage evidence before payment.'}
           </Text>
 
           <View className="flex-row flex-wrap mt-2">
@@ -196,7 +201,7 @@ export default function ContractorDirectoryPage({ specialty }: ContractorDirecto
             className={seoContentTypography.sectionHeading}
             style={{ fontFamily: 'Poppins_700Bold', color: LANDING_INK }}
           >
-            Verified listings
+            {honestListing ? 'Listings' : 'Verified listings'}
           </SeoHeading>
 
           {isLoading ? (
@@ -207,15 +212,17 @@ export default function ContractorDirectoryPage({ specialty }: ContractorDirecto
 
           {isError ? (
             <Text className="text-sm leading-6" style={{ fontFamily: 'Poppins_400Regular', color: LANDING_MUTED }}>
-              We could not load listings right now. You can still start a tracked repair and we will help match a
-              verified worker.
+              {honestListing
+                ? 'We could not load listings right now. You can still start a tracked repair.'
+                : 'We could not load listings right now. You can still start a tracked repair and we will help match a verified worker.'}
             </Text>
           ) : null}
 
           {!isLoading && !isError && data?.contractors.length === 0 ? (
             <Text className="text-sm leading-6" style={{ fontFamily: 'Poppins_400Regular', color: LANDING_MUTED }}>
-              No verified listings matched this filter yet. Start a tracked repair and BuildMyHouse will help match
-              verified workers for your scope.
+              {honestListing
+                ? 'No listings matched this filter yet. Start a tracked repair and pay for a stage only after you have seen it finished.'
+                : 'No verified listings matched this filter yet. Start a tracked repair and BuildMyHouse will help match verified workers for your scope.'}
             </Text>
           ) : null}
 
@@ -227,6 +234,7 @@ export default function ContractorDirectoryPage({ specialty }: ContractorDirecto
               rating={contractor.rating}
               reviewCount={contractor.reviewCount}
               verified={contractor.verified}
+              showVerifiedBadge={!honestListing}
             />
           ))}
         </View>
