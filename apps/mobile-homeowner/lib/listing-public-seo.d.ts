@@ -56,6 +56,35 @@ declare module '@/lib/listing-public-seo.mjs' {
     jsonLd: Record<string, unknown>;
   };
 
+  export type ListingAnswerInput = {
+    name?: string | null;
+    trade?: string | null;
+    city?: string | null;
+    state?: string | null;
+    services?: string[] | null;
+    contacts?: string[] | null;
+    details?: string[] | null;
+  };
+
+  export function listingWhatWeShow(listing: ListingAnswerInput | null | undefined): string;
+
+  export function listingReviewAnswer(
+    listing: ListingAnswerInput | null | undefined,
+    reviewBundle?: ListingReviewInput | null,
+  ): {
+    heading: string;
+    paragraphs: string[];
+    reviews: Array<{ rating: number; comment: string; reviewerName: string }>;
+  };
+
+  export function renderListingStaticArticle(
+    listing: ListingAnswerInput | null | undefined,
+    reviewBundle?: ListingReviewInput | null,
+  ): string;
+
+  export function stripDirectoryLoadingShell(html: string): string;
+  export function injectListingStaticArticle(html: string, articleHtml: string): string;
+
   export function listingTradeText(listing: Record<string, any> | null | undefined): string;
 
   export type HubMatch = { cities: string[]; trades: string[] };

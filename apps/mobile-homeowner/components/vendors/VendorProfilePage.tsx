@@ -744,7 +744,20 @@ export default function VendorProfilePage({ slug }: Props) {
         {vendor ? (
           <View style={{ paddingHorizontal: 16, maxWidth: 1120, width: '100%', alignSelf: 'center' }}>
             <ListingNotice profile={vendor} />
-            <ListingReviewsSection kind="vendor" slug={slug} />
+            <ListingReviewsSection
+              kind="vendor"
+              slug={slug}
+              listing={{
+                name: vendor.tradingName,
+                trade: vendor.primaryCategoryLabel,
+                city: vendor.cityLabel,
+                state: vendor.stateLabel,
+                contacts: [vendor.publicPhone, vendor.publicWhatsApp, vendor.publicEmail, vendor.websiteUrl].filter(
+                  (value): value is string => Boolean(value),
+                ),
+                details: vendor.description ? [vendor.description] : [],
+              }}
+            />
             <ReportScamButton kind="vendor" slug={slug} />
           </View>
         ) : null}

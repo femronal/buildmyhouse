@@ -1,5 +1,6 @@
 import { LAGOS_REPAIR_SERVICES, type LagosRepairSlug } from '@/lib/lagos-repair-services';
 import { SERVICE_SEO_PAGES, type ServiceSeoSlug } from '@/lib/home-landing-content';
+import { applyListedNotVerifiedCopy } from '@/lib/listed-not-verified';
 import { applyServiceSeoCopy } from '@/lib/seo-copy-overrides';
 
 export type ServiceExperienceReview = {
@@ -572,6 +573,10 @@ function buildContent(kind: ServiceKind, region: 'lagos' | 'nigeria', canonicalP
   const locationLabel = region === 'lagos' ? 'Lagos, Nigeria' : 'Nigeria';
 
   const serviceLabel = copy.headline.toLowerCase();
+  const alreadyRepair = /\brepair\b/i.test(copy.headline);
+  const repairPhrase = alreadyRepair ? serviceLabel : `${serviceLabel} repair`;
+  const repairsPhrase = alreadyRepair ? serviceLabel.replace(/\brepair\b/, 'repairs') : `${serviceLabel} repairs`;
+  const repairsHeading = alreadyRepair ? copy.headline.replace(/\brepair\b/i, 'repairs') : `${copy.headline} repairs`;
 
   return {
     canonicalPath,
@@ -582,9 +587,9 @@ function buildContent(kind: ServiceKind, region: 'lagos' | 'nigeria', canonicalP
     heroLead: copy.heroLead,
     heroMeta: copy.heroMeta,
     trustWords: ['verify', 'scope', 'track', 'approve'],
-    pillarsHeadline: `${copy.headline} repairs with clearer scope, verified workers, and proof before payment.`,
-    archiveTitle: `Evidence collected before your ${serviceLabel} repair is signed off.`,
-    fieldNotesHeading: `Five rules for ${serviceLabel} repairs you can actually trust.`,
+    pillarsHeadline: `${repairsHeading} with clearer scope, verified workers, and proof before payment.`,
+    archiveTitle: `Evidence collected before your ${repairPhrase} is signed off.`,
+    fieldNotesHeading: `Five rules for ${repairsPhrase} you can actually trust.`,
     workTitle: '04 tracked stages',
     workBody: `Every ${serviceLabel} job runs through the same BuildMyHouse loop — scope, match, track, approve — so you stay in control from first message to final payment.`,
     engageIntro: `Choose how you want to start your ${serviceLabel} job — a focused tracked repair or a verified project with a general contractor.`,
@@ -677,7 +682,7 @@ for (const slug of Object.keys(LAGOS_REPAIR_SERVICES) as LagosRepairSlug[]) {
 
 export function getServiceExperienceContent(canonicalPath: string): ServiceExperienceContent | null {
   const content = REGISTRY.get(canonicalPath) ?? null;
-  return content ? applyServiceSeoCopy(content) : null;
+  return content ? applyListedNotVerifiedCopy(applyServiceSeoCopy(content)) : null;
 }
 
 export function getAllServiceExperiencePaths(): string[] {

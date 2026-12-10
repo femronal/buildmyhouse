@@ -295,7 +295,18 @@ export default function ProfessionalProfilePage({ slug }: { slug: string }) {
           {professional ? (
             <View>
               <ListingNotice profile={professional} />
-              <ListingReviewsSection kind="professional" slug={slug} />
+              <ListingReviewsSection
+                kind="professional"
+                slug={slug}
+                listing={{
+                  name: professional.displayName,
+                  trade: professional.profession?.label,
+                  city: professional.city,
+                  state: professional.state,
+                  services: professional.services.map((item) => item.label),
+                  details: professional.specialties.map((item) => item.label),
+                }}
+              />
               <ReportScamButton kind="professional" slug={slug} />
             </View>
           ) : null}

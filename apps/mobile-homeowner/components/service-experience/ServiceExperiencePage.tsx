@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { Link } from 'expo-router';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import AnswerFirstSections from '@/components/seo/AnswerFirstSections';
 import type { ServiceExperienceContent } from '@/lib/service-experience-content';
 import { heroKickerForPage, heroLeadForPage, heroSecondaryLabel } from '@/lib/seo-copy-overrides';
 import { buildServiceExperienceJsonLd } from '@/lib/service-experience-seo';
@@ -37,6 +38,8 @@ export default function ServiceExperiencePage({ content }: ServiceExperiencePage
         <Text className="text-base leading-7 mb-6" style={{ color: 'rgba(243,240,232,.76)', fontFamily: 'Poppins_400Regular' }}>
           {heroLeadForPage(content)}
         </Text>
+        <AnswerFirstSections path={content.canonicalPath} placement="before-trust" tone="dark" />
+        <AnswerFirstSections path={content.canonicalPath} placement="before-field-notes" tone="dark" />
         <Image source={{ uri: content.images.heroMain }} style={{ width: '100%', height: 240, borderRadius: 20, marginBottom: 24 }} contentFit="cover" />
         <View className="flex-row flex-wrap gap-3 mb-8">
           <Link href={content.primaryCta.href as any} asChild>

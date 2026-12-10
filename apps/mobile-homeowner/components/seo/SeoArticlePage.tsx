@@ -19,6 +19,7 @@ import { isGenericConstructionCover } from '@/lib/generic-construction-cover';
 import { normalizeStoredArticleContent } from '@/lib/article-content-normalize';
 import { articleContentToHtml } from '@/lib/article-tiptap-html';
 import { type Article } from '@/lib/articles';
+import AnswerFirstSections from '@/components/seo/AnswerFirstSections';
 import { articleSignupCtas, type ArticleSignupCta } from '@/lib/seo-copy-overrides';
 import { articleToBlogCard } from '@/lib/articles-hub';
 import {
@@ -98,6 +99,8 @@ export default function SeoArticlePage({ article }: SeoArticlePageProps) {
         >
           {article.title}
         </SeoHeading>
+
+        <AnswerFirstSections path={article.canonicalPath} placement="under-h1" />
 
         <Text className={seoContentTypography.description} style={{ fontFamily: 'Poppins_400Regular' }}>
           {deck}

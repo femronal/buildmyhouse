@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { SeoHeading } from '@/components/seo/SeoHeading';
 import { LANDING_BORDER, LANDING_INK, LANDING_MUTED } from '@/lib/home-landing-content';
+import { listingReviewAnswer, type ListingAnswerInput } from '@/lib/listing-public-seo.mjs';
 import {
   listingPublicPath,
   listingReviewStatusLabel,
@@ -16,7 +18,15 @@ import { useMyListingReview, usePublicListingReviews } from './usePublicListingR
 
 const COMMUNITY_LINE = 'Community reviews come from signed-in BMH users and are checked by BMH before they appear. They are not tied to a BMH job.';
 
-export default function ListingReviewsSection({ kind, slug }: { kind: ListingKind; slug: string }) {
+export default function ListingReviewsSection({
+  kind,
+  slug,
+  listing,
+}: {
+  kind: ListingKind;
+  slug: string;
+  listing?: ListingAnswerInput | null;
+}) {
   const router = useRouter();
   const client = useQueryClient();
   const { data: currentUser, isLoading: userLoading } = useCurrentUser();
@@ -29,6 +39,15 @@ export default function ListingReviewsSection({ kind, slug }: { kind: ListingKin
   const [error, setError] = useState('');
   const reviews = usePublicListingReviews(kind, slug, page);
   const mine = useMyListingReview(kind, slug, !!currentUser);
+  const answer = listing?.name && !reviews.isError ? listingReviewAnswer(listing, reviews.data) : null;
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (!listing?.name || reviews.isLoading || reviews.isError) return;
+    document.querySelectorAll('[data-bmh-listing-static]').forEach((node) => {
+      node.setAttribute('hidden', 'hidden');
+    });
+  }, [listing?.name, reviews.isLoading, reviews.isError, reviews.data]);
   const path = listingPublicPath(kind, slug);
   const summary = reviews.data?.summary;
   const rows = reviews.data?.reviews || [];
@@ -72,6 +91,18 @@ export default function ListingReviewsSection({ kind, slug }: { kind: ListingKin
 
   return (
     <View style={{ marginTop: 28, paddingTop: 8 }}>
+      {answer && !reviews.isLoading ? (
+        <View style={{ marginBottom: 18 }}>
+          <SeoHeading level={2} style={{ fontFamily: 'Poppins_700Bold', fontSize: 22, color: LANDING_INK, margin: 0 }}>
+            {answer.heading}
+          </SeoHeading>
+          {answer.paragraphs.map((paragraph) => (
+            <Text key={paragraph} style={{ fontFamily: 'Poppins_400Regular', fontSize: 16, lineHeight: 24, color: LANDING_INK, marginTop: 8 }}>
+              {paragraph}
+            </Text>
+          ))}
+        </View>
+      ) : null}
       <Text style={{ fontFamily: 'Poppins_700Bold', fontSize: 22, color: LANDING_INK }}>Reviews</Text>
       <Text style={{ fontFamily: 'Poppins_600SemiBold', fontSize: 16, color: LANDING_INK, marginTop: 8 }}>
         {reviews.isLoading ? 'Loading reviews...' : reviews.isError ? 'Reviews could not be loaded.' : listingReviewSummaryLine(summary)}

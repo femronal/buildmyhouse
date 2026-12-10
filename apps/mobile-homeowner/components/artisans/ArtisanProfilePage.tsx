@@ -97,7 +97,25 @@ export default function ArtisanProfilePage({ slug }: { slug: string }) {
               A low trust score does not hide this listing. Listing is not verification.
             </Text>
             <ListingNotice profile={artisan} />
-            <ListingReviewsSection kind="artisan" slug={slug} />
+            <ListingReviewsSection
+              kind="artisan"
+              slug={slug}
+              listing={{
+                name: artisan.businessName || artisan.displayName,
+                trade: artisan.trade?.label,
+                city: artisan.city,
+                state: artisan.state,
+                services: [
+                  ...(Array.isArray(artisan.services) ? artisan.services : []),
+                  ...(artisan.repairServices || []).map((item: { label?: string }) => item.label || ''),
+                ].filter(Boolean),
+                contacts: [artisan.contact?.phone, artisan.contact?.whatsapp, artisan.contact?.website].filter(Boolean),
+                details: [
+                  ...(artisan.problemsHandled || []).map((item: { label?: string }) => item.label || ''),
+                  artisan.address ? `Workshop / work base: ${artisan.address}` : '',
+                ].filter(Boolean),
+              }}
+            />
             <ReportScamButton kind="artisan" slug={slug} />
           </>
         ) : null}

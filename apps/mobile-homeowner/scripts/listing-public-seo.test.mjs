@@ -7,9 +7,13 @@ import {
   chunkList,
   hasRoutePlaceholder,
   hubMatchForPath,
+  injectListingStaticArticle,
   listingHead,
   listingMatchesHub,
+  listingReviewAnswer,
+  renderListingStaticArticle,
   sitemapFileNames,
+  stripDirectoryLoadingShell,
 } from '../lib/listing-public-seo.mjs';
 
 test('listing title drops missing trade or city', () => {
@@ -111,6 +115,57 @@ test('hub pages match city and trade without treating Nigeria as a city', () => 
   assert.equal(listingMatchesHub(abujaPlumber, hubMatchForPath('/contractors/abuja')), true);
   assert.equal(listingMatchesHub(plumber, lagos), true);
   assert.equal(hubMatchForPath('/construction/lagos'), null);
+});
+
+test('directory pages answer the reviews question from real fields only', () => {
+  const empty = listingReviewAnswer(
+    { name: 'Futurica Automations', trade: 'Electrical', city: 'Abuja', state: 'FCT', services: ['Wiring'] },
+    { summary: { count: 0 }, reviews: [] },
+  );
+  assert.equal(empty.heading, 'Does Futurica Automations have reviews?');
+  assert.match(empty.paragraphs[0], /no customer reviews of Futurica Automations yet/);
+  assert.match(empty.paragraphs[0], /listing, not a verification/);
+  assert.match(empty.paragraphs[1], /their trade, area and the services they listed/);
+  assert.match(empty.paragraphs[1], /Electrical/);
+  assert.match(empty.paragraphs[1], /Abuja, FCT/);
+  assert.equal(empty.paragraphs[1].toLowerCase().includes('contact'), false);
+  assert.match(empty.paragraphs[2], /pay for a stage only after you have seen it finished/);
+
+  const withContact = listingReviewAnswer({
+    name: 'Ada Blocks',
+    trade: 'Cement',
+    city: 'Lagos',
+    contacts: ['0803 000 0000'],
+  });
+  assert.match(withContact.paragraphs[1], /contact details they listed/);
+  assert.match(withContact.paragraphs[1], /0803 000 0000/);
+
+  const reviewed = listingReviewAnswer(
+    { name: 'Ada Blocks', trade: 'Cement', city: 'Lagos' },
+    { summary: { count: 1, average: 5 }, reviews: [{ rating: 5, comment: 'Delivered on the agreed day.', reviewerName: 'Chioma' }] },
+  );
+  assert.match(reviewed.paragraphs[0], /1 published customer review of Ada Blocks/);
+  assert.equal(reviewed.paragraphs.join(' ').includes('no customer reviews'), false);
+  assert.equal(reviewed.reviews[0].comment, 'Delivered on the agreed day.');
+});
+
+test('static listing html replaces the loading shell without touching scripts', () => {
+  const template = `<!doctype html><html><head><title>Old</title></head><body><div id="root"><p>Loading artisan…</p><script>var label = "Loading artisan…";</script></div></body></html>`;
+  const article = renderListingStaticArticle({
+    name: 'Futurica Automations',
+    trade: 'Electrical',
+    city: 'Abuja',
+    state: 'FCT',
+  });
+  const html = injectListingStaticArticle(stripDirectoryLoadingShell(template), article);
+  const body = html.replace(/<script\b[\s\S]*?<\/script>/gi, '');
+  assert.equal(/Loading artisan/.test(body), false);
+  assert.match(html, /<script>var label = "Loading artisan…";<\/script>/);
+  assert.match(body, /<h1[^>]*>Futurica Automations<\/h1>/);
+  assert.match(body, /Does Futurica Automations have reviews\?/);
+  assert.match(body, /This is a listing, not a verification\./);
+  assert.match(body, /Abuja, FCT/);
+  assert.equal(html.includes('data-bmh-listing-static="1"'), true);
 });
 
 test('sitemap files split only after 45000 urls', () => {
