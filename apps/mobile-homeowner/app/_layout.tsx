@@ -62,6 +62,7 @@ export default function RootLayout() {
       skipInitialMetaPageView.current = false;
       return;
     }
+    if (typeof pathname === 'string' && (pathname === '/j' || pathname.startsWith('/j/'))) return;
     trackMetaPageView();
   }, [pathname]);
 
@@ -94,9 +95,11 @@ export default function RootLayout() {
   const blockRenderUntilFonts = Platform.OS !== 'web';
 
   const defaultSeo = getDefaultSeoForPath(pathname);
+  const jobInvite = typeof pathname === 'string' && (pathname === '/j' || pathname.startsWith('/j/'));
   useWebSeo({
     ...defaultSeo,
     fallback: true,
+    trackers: !jobInvite,
     gscVerificationToken: process.env.EXPO_PUBLIC_GSC_VERIFICATION,
     jsonLd:
       Platform.OS === 'web'

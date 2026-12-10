@@ -21,6 +21,8 @@ type SeoOptions = {
    * titles and canonicals are not overwritten after the page effect runs.
    */
   fallback?: boolean;
+  /** Job invite pages stay light. Other pages keep analytics. */
+  trackers?: boolean;
 };
 
 let pageSeoClaimed = false;
@@ -198,8 +200,10 @@ export function useWebSeo(options: SeoOptions) {
 
       upsertMarkdownAlternate(options.markdownAlternatePath);
 
-      injectAnalytics(process.env.EXPO_PUBLIC_GA_MEASUREMENT_ID);
-      injectRedditPixel(process.env.EXPO_PUBLIC_REDDIT_PIXEL_ID);
+      if (options.trackers !== false) {
+        injectAnalytics(process.env.EXPO_PUBLIC_GA_MEASUREMENT_ID);
+        injectRedditPixel(process.env.EXPO_PUBLIC_REDDIT_PIXEL_ID);
+      }
     };
 
     apply();
@@ -216,6 +220,7 @@ export function useWebSeo(options: SeoOptions) {
     JSON.stringify(options.jsonLd || null),
     options.markdownAlternatePath,
     options.fallback,
+    options.trackers,
   ]);
 }
 

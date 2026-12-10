@@ -1,10 +1,39 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { api, API_BASE_URL } from '@/lib/api';
-import { getAuthToken, storeAuthToken } from '@/lib/auth';
-import JobChatRoom from '@/components/job-chat/JobChatRoom';
+import { API_BASE_URL } from '@/lib/api';
+import { getAuthToken, storeAuthToken, touchAuthActivity } from '@/lib/auth';
 import HomeownerJobEntry from '@/components/job-chat/HomeownerJobEntry';
+
+const SLOW_LINE = 'The connection is slow. Try again.';
+const JOIN_TIMEOUT_MS = 12000;
+
+async function fetchWithin(url: string, init?: RequestInit) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), JOIN_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch {
+    throw new Error(SLOW_LINE);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function DeferredJobChat({ jobId }: { jobId: string }) {
+  const [Room, setRoom] = useState<ComponentType<{ jobId: string }> | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void import('@/components/job-chat/JobChatRoom').then((mod) => {
+      if (!cancelled) setRoom(() => mod.default);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (!Room) return <ActivityIndicator style={{ marginTop: 80 }} color="#111" />;
+  return <Room jobId={jobId} />;
+}
 
 type Preview = {
   role: 'homeowner' | 'provider';
@@ -32,6 +61,7 @@ export default function JobChatLinkScreen() {
   const [secondsLeft, setSecondsLeft] = useState(10 * 60);
   const [error, setError] = useState('');
   const [sessionChecked, setSessionChecked] = useState(false);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
 
   useEffect(() => {
     if (!token) {
@@ -43,8 +73,12 @@ export default function JobChatLinkScreen() {
       try {
         const auth = await getAuthToken();
         if (!auth) return;
-        const body = await api.get(`/job-chats/invitations/${token}/resume`);
-        if (cancelled || !body?.jobChatId) return;
+        const response = await fetchWithin(`${API_BASE_URL}/job-chats/invitations/${token}/resume`, {
+          headers: { Authorization: `Bearer ${auth}` },
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok || cancelled || !body?.jobChatId) return;
+        void touchAuthActivity();
         setJobId(body.jobChatId);
         if (body.needsAccept) setNeedsAccept(true);
       } catch {
@@ -60,14 +94,24 @@ export default function JobChatLinkScreen() {
 
   useEffect(() => {
     if (!token) return;
-    fetch(`${API_BASE_URL}/job-chats/invitations/${token}`)
-      .then(async (response) => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetchWithin(`${API_BASE_URL}/job-chats/invitations/${token}`);
         const body = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(body.message || 'This link has expired. Ask BuildMyHouse for a new one.');
-        setPreview(body);
-      })
-      .catch((err) => setError(err.message));
-  }, [token]);
+        if (!cancelled) {
+          setError('');
+          setPreview(body);
+        }
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : SLOW_LINE);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, previewAttempt]);
 
   useEffect(() => {
     if (preview?.role !== 'provider' || Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -87,7 +131,7 @@ export default function JobChatLinkScreen() {
     setBusy(true);
     try {
       if (!sent) {
-        const response = await fetch(`${API_BASE_URL}/job-chats/invitations/${token}/code`, {
+        const response = await fetchWithin(`${API_BASE_URL}/job-chats/invitations/${token}/code`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, name }),
@@ -97,7 +141,7 @@ export default function JobChatLinkScreen() {
         setSent(true);
         return;
       }
-      const response = await fetch(`${API_BASE_URL}/job-chats/invitations/${token}/verify`, {
+      const response = await fetchWithin(`${API_BASE_URL}/job-chats/invitations/${token}/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, code }),
@@ -117,7 +161,7 @@ export default function JobChatLinkScreen() {
   const decline = async (chosen?: string) => {
     setBusy(true);
     try {
-      await fetch(`${API_BASE_URL}/job-chats/invitations/${token}/decline`, {
+      await fetchWithin(`${API_BASE_URL}/job-chats/invitations/${token}/decline`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason: chosen || reason }),
@@ -139,13 +183,19 @@ export default function JobChatLinkScreen() {
     return () => clearInterval(timer);
   }, [needsAccept]);
 
-  if (jobId && !needsAccept) return <JobChatRoom jobId={jobId} />;
+  if (jobId && !needsAccept) return <DeferredJobChat jobId={jobId} />;
   if (!sessionChecked || (!preview && !error)) return <ActivityIndicator style={{ marginTop: 80 }} color="#111" />;
   if (!preview && error) {
+    const slow = error === SLOW_LINE;
     return (
       <View style={styles.page}>
-        <Text style={styles.title}>This link is not open</Text>
+        <Text style={styles.title}>{slow ? 'Still trying to open this chat' : 'This link is not open'}</Text>
         <Text style={styles.body}>{error}</Text>
+        {slow ? (
+          <Pressable style={styles.primary} onPress={() => { setError(''); setPreviewAttempt((attempt) => attempt + 1); }}>
+            <Text style={styles.primaryText}>Try again</Text>
+          </Pressable>
+        ) : null}
       </View>
     );
   }
@@ -180,7 +230,13 @@ export default function JobChatLinkScreen() {
               setBusy(true);
               setError('');
               try {
-                await api.post(`/job-chats/${jobId}/accept`, {});
+                const auth = await getAuthToken();
+                const response = await fetchWithin(`${API_BASE_URL}/job-chats/${jobId}/accept`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
+                });
+                const body = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(body.message || 'Could not join this job.');
                 setNeedsAccept(false);
               } catch (err) {
                 setError(err instanceof Error ? err.message : 'Could not join this job.');

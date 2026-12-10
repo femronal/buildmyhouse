@@ -824,6 +824,18 @@ function injectStartCrawlable(html, route) {
   return html.replace('</body>', `${block}</body>`);
 }
 
+function stripTag(html, pattern, needle) {
+  return html.replace(pattern, (tag) => (tag.includes(needle) ? '' : tag));
+}
+
+function stripJobLinkTrackers(html) {
+  let next = stripTag(html, /<script\b[^>]*>[\s\S]*?<\/script>/gi, 'googletagmanager.com/gtm.js');
+  next = stripTag(next, /<script\b[^>]*>[\s\S]*?<\/script>/gi, 'connect.facebook.net');
+  next = stripTag(next, /<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, 'googletagmanager.com/ns.html');
+  next = stripTag(next, /<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, 'facebook.com/tr?');
+  return next;
+}
+
 function patchJobChatInviteHtml(html) {
   const title = 'Your artisan is ready to chat';
   const description = 'Talk about the job first. You only pay when you agree on a price.';
@@ -846,7 +858,7 @@ function patchJobChatInviteHtml(html) {
   next = upsertMeta(next, 'name', 'twitter:title', title);
   next = upsertMeta(next, 'name', 'twitter:description', description);
   next = upsertMeta(next, 'name', 'twitter:image', image);
-  return next;
+  return stripJobLinkTrackers(next);
 }
 
 function patchHtmlForRoute(html, route, dynamicSeoPages = SEO_PAGES) {
