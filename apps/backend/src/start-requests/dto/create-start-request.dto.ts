@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class CreateStartRequestDto {
   @IsIn(['repair', 'upgrade', 'build', 'interiors'])
@@ -15,10 +15,19 @@ export class CreateStartRequestDto {
   @MaxLength(80)
   name!: string;
 
+  @IsEmail()
+  @MaxLength(160)
+  email!: string;
+
   @IsString()
   @MinLength(8)
   @MaxLength(24)
   whatsapp!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  clientRequestId?: string;
 
   @IsOptional()
   @IsString()

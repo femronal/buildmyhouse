@@ -5059,17 +5059,21 @@ model MarketingCampaign {
 }
 
 model StartRequest {
-  id         String   @id @default(uuid())
-  reference  String   @unique
-  path       String
-  answers    Json
-  name       String
-  whatsapp   String
-  source     String?
-  referrer   String?
-  referrerId String?
-  utm        Json?
-  createdAt  DateTime @default(now())
+  id              String    @id @default(uuid())
+  reference       String    @unique
+  path            String
+  answers         Json
+  name            String
+  email           String?
+  whatsapp        String
+  source          String?
+  referrer        String?
+  referrerId      String?
+  utm             Json?
+  jobChatId       String?   @unique
+  clientRequestId String?   @unique
+  staffNotifiedAt DateTime?
+  createdAt       DateTime  @default(now())
 
   referredBy Referrer? @relation(fields: [referrerId], references: [id], onDelete: SetNull)
 

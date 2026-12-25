@@ -34,7 +34,7 @@ type Agreement = {
   materialsBy?: string;
   money?: Money;
 };
-type LocationPayload = { latitude?: number | null; longitude?: number | null; address?: string; landmark?: string; url?: string };
+type LocationPayload = { latitude?: number | null; longitude?: number | null; address?: string; landmark?: string; url?: string; kind?: string; title?: string; body?: string; action?: string };
 type ChatMessage = {
   id: string;
   mine?: boolean;
@@ -90,6 +90,7 @@ type Thread = {
   paymentAccount?: { bankName: string; accountNumber: string; accountName: string } | null;
   paymentCode?: string | null;
   providerBrief?: string | null;
+  whatsappFallbackUrl?: string | null;
   messages?: ChatMessage[];
   agreement?: Agreement | null;
 };
@@ -535,6 +536,36 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
         <Text style={styles.system}>{thread.monitoringLine}</Text>
         {thread.messages?.map((message) => {
           if (message.visibility === 'admins') return null;
+          if (message.type === 'card' && message.payload?.kind === 'intake_matching') {
+            return (
+              <View key={message.id} style={styles.matchCard}>
+                <View style={styles.matchHead}>
+                  <View style={styles.matchDot} />
+                  <Text style={styles.matchKicker}>BUILDMYHOUSE</Text>
+                </View>
+                <Text style={styles.matchTitle}>{message.payload.title || message.content}</Text>
+                {message.payload.body ? <Text style={styles.matchBody}>{message.payload.body}</Text> : null}
+                <View style={styles.matchDots}>
+                  <View style={styles.matchDot} />
+                  <View style={[styles.matchDot, { opacity: 0.45 }]} />
+                  <View style={[styles.matchDot, { opacity: 0.25 }]} />
+                </View>
+              </View>
+            );
+          }
+          if (message.type === 'card' && message.payload?.kind === 'intake_photos') {
+            const openAttach = () => {
+              if (thread.viewerRole !== 'homeowner' || thread.closed) return;
+              setComposerFocused(false);
+              setSheet('attach');
+            };
+            return (
+              <Pressable key={message.id} onPress={openAttach} style={styles.photoNudge}>
+                <Text style={styles.photoNudgeText}>{message.payload.title || message.content}</Text>
+                <Text style={styles.photoNudgeAction}>{message.payload.action || 'Tap + to add them'} ↓</Text>
+              </Pressable>
+            );
+          }
           if (message.type === 'system' || message.type === 'card') {
             return <Text key={message.id} style={styles.system}>{message.content}{message.createdAt ? ` · ${clock(message.createdAt)}` : ''}</Text>;
           }
@@ -584,6 +615,11 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
             <ActivityIndicator color="#fff" />
             <Text style={styles.mineText}>{sendingLabel}</Text>
           </View>
+        ) : null}
+        {thread.whatsappFallbackUrl && thread.viewerRole === 'homeowner' ? (
+          <Pressable onPress={() => Linking.openURL(thread.whatsappFallbackUrl as string)} style={styles.whatsappFallbackWrap}>
+            <Text style={styles.whatsappFallback}>Faster on WhatsApp</Text>
+          </Pressable>
         ) : null}
       </ScrollView>
 
@@ -1235,6 +1271,18 @@ const styles = {
   note: { color: '#737373', marginTop: 4, fontSize: 13 },
   thread: { padding: 16, gap: 10 },
   system: { textAlign: 'center' as const, color: '#737373', fontSize: 13 },
+  matchCard: { alignSelf: 'stretch' as const, borderWidth: 1, borderColor: '#eee', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: '#fff' },
+  matchHead: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, marginBottom: 8 },
+  matchKicker: { fontSize: 11, fontWeight: '700' as const, letterSpacing: 0.6, color: '#111' },
+  matchTitle: { fontSize: 16, fontWeight: '700' as const, color: '#111', lineHeight: 22 },
+  matchBody: { fontSize: 15, color: '#525252', marginTop: 8, lineHeight: 22 },
+  matchDots: { flexDirection: 'row' as const, gap: 4, marginTop: 12 },
+  matchDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#84CC16' },
+  photoNudge: { alignSelf: 'stretch' as const, borderWidth: 1, borderColor: '#D9F99D', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: '#F7FEE7' },
+  photoNudgeText: { fontSize: 15, color: '#3F6212', lineHeight: 22 },
+  photoNudgeAction: { fontSize: 15, fontWeight: '700' as const, color: '#3F6212', marginTop: 8 },
+  whatsappFallbackWrap: { alignSelf: 'center' as const, minHeight: 44, justifyContent: 'center' as const, paddingHorizontal: 8 },
+  whatsappFallback: { color: '#737373', fontSize: 13, textAlign: 'center' as const },
   bubble: { maxWidth: '80%' as const, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
   mine: { alignSelf: 'flex-end' as const, backgroundColor: '#111' },
   theirs: { alignSelf: 'flex-start' as const, backgroundColor: '#f3f4f6' },

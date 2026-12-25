@@ -3,7 +3,7 @@ import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js'
 export const READY_MADE_PLANS_HREF = '/design-library';
 export const NOTE_MIN_LENGTH = 5;
 export const START_REASSURANCE =
-  'A BuildMyHouse agent will reply on WhatsApp to plan the next step. Nothing is paid until you agree the scope.';
+  "We'll open a job chat and match you with a nearby artisan there. Nothing is paid until you agree the scope.";
 export const NOTE_REQUIRED_HELPER = 'Tell us briefly what needs doing.';
 
 export const DIAL_CODES = [
@@ -104,7 +104,7 @@ function noteStep(): FlowStep {
     id: 'note',
     kind: 'note',
     question: 'Anything else we should know?',
-    helper: 'You can send photos on WhatsApp.',
+    helper: 'You can add photos and videos in the job chat next.',
     optional: true,
     reviewLabel: 'Note',
   };
@@ -115,7 +115,7 @@ function contactStep(): FlowStep {
     id: 'contact',
     kind: 'contact',
     question: 'How should we reach you?',
-    helper: 'Your name and the WhatsApp number you want us to message.',
+    helper: 'Your name, your email address, and the WhatsApp number you want us to message.',
   };
 }
 
@@ -532,11 +532,14 @@ export function noteIsRequired(path: StartPath, answers: AnswerMap): boolean {
 export function isAnswered(
   step: FlowStep,
   value: AnswerValue | undefined,
-  contact?: { name: string; whatsapp: string },
+  contact?: { name: string; email?: string; whatsapp: string },
   context?: { path: StartPath; answers: AnswerMap },
 ): boolean {
   if (step.kind === 'review') return true;
-  if (step.kind === 'contact') return !!contact?.name.trim() && !!contact.whatsapp.trim();
+  if (step.kind === 'contact') {
+    const email = contact?.email?.trim() || '';
+    return !!contact?.name.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !!contact.whatsapp.trim();
+  }
   if (step.kind === 'note' && context && noteIsRequired(context.path, context.answers)) {
     return typeof value === 'string' && value.trim().length >= NOTE_MIN_LENGTH;
   }
@@ -548,7 +551,7 @@ export function isAnswered(
 export function firstIncompleteStep(
   path: StartPath,
   answers: AnswerMap,
-  contact: { name: string; whatsapp: string },
+  contact: { name: string; email?: string; whatsapp: string },
 ): FlowStep | null {
   for (const step of path.steps) {
     if (!isAnswered(step, answers[step.id], contact, { path, answers })) return step;
@@ -561,7 +564,7 @@ export function guardHref(
   path: StartPath,
   stepId: string,
   answers: AnswerMap,
-  contact: { name: string; whatsapp: string },
+  contact: { name: string; email?: string; whatsapp: string },
 ): string | null {
   const incomplete = firstIncompleteStep(path, answers, contact);
   if (!incomplete) return null;
@@ -593,7 +596,7 @@ export type ReviewRow = {
 export function reviewRows(
   path: StartPath,
   answers: AnswerMap,
-  contact: { name: string; whatsapp: string },
+  contact: { name: string; email?: string; whatsapp: string },
 ): ReviewRow[] {
   const rows: ReviewRow[] = [];
   for (const step of path.steps) {
@@ -620,6 +623,7 @@ export function reviewRows(
     }
   }
   if (contact.name.trim()) rows.push({ stepId: 'contact', label: 'Name', value: contact.name.trim() });
+  if (contact.email?.trim()) rows.push({ stepId: 'contact', label: 'Email', value: contact.email.trim() });
   if (contact.whatsapp.trim()) rows.push({ stepId: 'contact', label: 'WhatsApp', value: contact.whatsapp.trim() });
   return rows;
 }

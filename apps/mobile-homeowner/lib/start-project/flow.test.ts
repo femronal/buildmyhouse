@@ -1,3 +1,7 @@
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -8,6 +12,7 @@ import {
   firstIncompleteStep,
   followUpDocumentTitle,
   guardHref,
+  reviewRows,
   hrefAfterChoice,
   normalizeWhatsApp,
   noteIsRequired,
@@ -59,8 +64,8 @@ describe('start project flow', () => {
 
   it('sends a deep link back to the first unanswered step', () => {
     const path = START_PATHS.repair;
-    expect(guardHref(path, 'contact', {}, { name: '', whatsapp: '' })).toBe('/start/repair');
-    expect(firstIncompleteStep(path, { type: 'plumbing' }, { name: '', whatsapp: '' })?.id).toBe('urgency');
+    expect(guardHref(path, 'contact', {}, { name: '', email: '', whatsapp: '' })).toBe('/start/repair');
+    expect(firstIncompleteStep(path, { type: 'plumbing' }, { name: '', email: '', whatsapp: '' })?.id).toBe('urgency');
     expect(stepHref('repair', 'review', true)).toBe('/start/repair/review?from=review');
   });
 
@@ -107,10 +112,37 @@ describe('start project flow', () => {
       note: 'leak',
     };
     expect(noteIsRequired(repair, answers)).toBe(true);
-    expect(firstIncompleteStep(repair, answers, { name: 'Ada', whatsapp: '+2348012345678' })?.id).toBe('note');
+    expect(firstIncompleteStep(repair, answers, { name: 'Ada', email: 'ada@example.com', whatsapp: '+2348012345678' })?.id).toBe('note');
     expect(answers.note.trim().length).toBeLessThan(NOTE_MIN_LENGTH);
     const done = { ...answers, note: 'The gate motor failed' };
-    expect(firstIncompleteStep(repair, done, { name: '', whatsapp: '' })?.id).toBe('contact');
+    expect(firstIncompleteStep(repair, done, { name: '', email: '', whatsapp: '' })?.id).toBe('contact');
+    expect(firstIncompleteStep(repair, done, { name: 'Ada', email: '', whatsapp: '+2348012345678' })?.id).toBe('contact');
+  });
+
+  it('requires a name, email, and WhatsApp number before review', () => {
+    const repair = START_PATHS.repair;
+    const answers = {
+      type: 'plumbing',
+      urgency: 'this-week',
+      state: 'lagos',
+      access: 'me',
+      'visit-time': 'morning',
+      'visit-day': 'tomorrow',
+    };
+    expect(firstIncompleteStep(repair, answers, { name: 'Ada', email: '', whatsapp: '+2348012345678' })?.id).toBe('contact');
+    expect(firstIncompleteStep(repair, answers, { name: 'Ada', email: 'ada@example', whatsapp: '+2348012345678' })?.id).toBe('contact');
+    expect(
+      firstIncompleteStep(repair, answers, { name: 'Ada', email: 'ada@example.com', whatsapp: '+2348012345678' }),
+    ).toBeNull();
+  });
+
+  it('shows the email on the review page', () => {
+    const rows = reviewRows(
+      START_PATHS.repair,
+      { type: 'plumbing', urgency: 'this-month', state: 'abuja', note: 'nothing' },
+      { name: 'James', email: 'james@example.com', whatsapp: '+2348012345678' },
+    );
+    expect(rows.find((row) => row.label === 'Email')?.value).toBe('james@example.com');
   });
 
   it('gives follow-up steps their own titles and drops saved drafts after 7 days', () => {

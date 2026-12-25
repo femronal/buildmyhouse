@@ -10,6 +10,7 @@ export const START_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export type StartDraft = {
   answersByPath: Partial<Record<PathId, Record<string, AnswerValue>>>;
   name: string;
+  email: string;
   whatsapp: string;
   dialCode: string;
   reference: string | null;
@@ -26,6 +27,7 @@ export function draftIsExpired(savedAt: number | undefined, now = Date.now()): b
 const EMPTY: StartDraft = {
   answersByPath: {},
   name: '',
+  email: '',
   whatsapp: '',
   dialCode: DIAL_CODES[0].code,
   reference: null,
@@ -129,7 +131,7 @@ export function setStartAnswer(pathId: PathId, stepId: string, value: AnswerValu
   });
 }
 
-export function setStartContact(patch: Partial<Pick<StartDraft, 'name' | 'whatsapp' | 'dialCode'>>) {
+export function setStartContact(patch: Partial<Pick<StartDraft, 'name' | 'email' | 'whatsapp' | 'dialCode'>>) {
   persist({ ...draft, ...patch, reference: null });
 }
 
@@ -138,7 +140,7 @@ export function setStartReference(reference: string | null) {
 }
 
 export function clearStartIdentity() {
-  persist({ ...draft, name: '', whatsapp: '' });
+  persist({ ...draft, name: '', email: '', whatsapp: '' });
 }
 
 export function rememberStartRetry(url: string) {

@@ -15,7 +15,7 @@
     "title": "Start a home repair in Nigeria | BuildMyHouse",
     "description": "Tell us what needs fixing, where the property is, and when a visit works. A BuildMyHouse agent plans the repair with you on WhatsApp, in stages you approve.",
     "h1": "What needs fixing?",
-    "intro": "Tell us what's wrong, where the property is, and when works. A BuildMyHouse agent picks it up on WhatsApp and plans the repair with you, in stages you approve.",
+    "intro": "Tell us what's wrong, where the property is, and when a visit works. This brief is not a price. A contractor inspects first, then you agree the quote in the app.",
     "links": [
       { "href": "/start/repair/urgency", "title": "Plumbing", "description": "Leaks, blockages, taps, and pipes." },
       { "href": "/start/repair/urgency", "title": "Electrical", "description": "Power cuts, fittings, and wiring faults." },

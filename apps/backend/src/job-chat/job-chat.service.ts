@@ -8,6 +8,12 @@ import { EmailService } from '../email/email.service';
 import { OpenAIService } from '../openai/openai.service';
 import { WebSocketService } from '../websocket/websocket.service';
 import { parseFundingAccount, paymentReference } from '../funding/funding-invoice';
+import { resolveAdminAppBaseUrl } from '../common/admin-app-url';
+import {
+  matchingCardCopy,
+  photoNudgeCopy,
+  whatsappFallbackDue,
+} from '../start-requests/start-intake';
 import {
   AgreementInput,
   CONTACT_BLOCKED_LINE,
@@ -220,6 +226,174 @@ export class JobChatService {
       providerLink,
       homeownerWhatsapp: this.whatsappTo(homeownerPhone, `Open your BuildMyHouse job chat: ${homeownerLink}`),
       providerWhatsapp: providerLink ? this.whatsappTo(providerPhone, `${title} in ${city}. Open the job chat: ${providerLink}`) : null,
+    };
+  }
+
+  async createFromStart(input: {
+    title: string;
+    serviceCategory: string;
+    state: string;
+    city: string;
+    urgency: string;
+    homeownerName: string;
+    homeownerEmail: string;
+    homeownerPhone: string;
+    firstMessage: string;
+    adminNote?: string;
+  }) {
+    this.assertEnabled();
+    const title = String(input.title || '').trim();
+    const city = String(input.city || '').trim();
+    const email = String(input.homeownerEmail || '').trim().toLowerCase();
+    if (!title || !city) throw new BadRequestException('The job and the city are required.');
+    if (!email) throw new BadRequestException('An email address is required.');
+
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing && !accountRoleFits('homeowner', existing.role)) {
+      throw new ForbiddenException('This email already belongs to a different kind of BuildMyHouse account. It was not changed.');
+    }
+
+    const homeownerInvite = await this.issueToken();
+    const reference = await this.reference();
+    const now = new Date();
+    const created = await this.prisma.conversation.create({
+      data: {
+        kind: 'job',
+        jobChat: {
+          create: {
+            reference,
+            title,
+            serviceCategory: (input.serviceCategory || 'General').trim(),
+            state: (input.state || '').trim(),
+            city,
+            urgency: input.urgency || 'soon',
+            adminNote: input.adminNote?.trim() || null,
+            status: 'awaiting_participant',
+            invitations: {
+              create: {
+                role: 'homeowner',
+                tokenHash: homeownerInvite.hash,
+                email,
+                phone: input.homeownerPhone || null,
+                name: input.homeownerName.trim() || null,
+                expiresAt: this.expiry(INVITE_DAYS),
+              },
+            },
+            events: { create: { type: 'conversation_created' } },
+          },
+        },
+      },
+      include: { jobChat: true },
+    });
+    const job = created.jobChat!;
+    const card = matchingCardCopy(input.homeownerName);
+    const nudge = photoNudgeCopy();
+
+    if (existing) {
+      await this.seedStartMessages(job.conversationId, existing.id, input.firstMessage, card, nudge);
+      await this.mail(
+        email,
+        'Your BuildMyHouse job chat',
+        `Your job chat is ready. Open it with this link, then enter the code we send to this email.\n\n${this.link(homeownerInvite.token, 'homeowner')}`,
+      );
+      return {
+        id: job.id,
+        reference: job.reference,
+        needsVerification: true,
+        inviteToken: homeownerInvite.token,
+        token: null as string | null,
+      };
+    }
+
+    const user = await this.createParticipantUser(
+      {
+        role: 'homeowner',
+        name: input.homeownerName.trim() || email,
+        jobChat: { serviceCategory: input.serviceCategory, city, state: input.state },
+      },
+      email,
+    );
+    if (input.homeownerPhone) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { phone: input.homeownerPhone } });
+    }
+    await this.ensureParticipant(job.id, user.id, 'homeowner', false);
+    await this.prisma.jobInvitation.update({
+      where: { tokenHash: homeownerInvite.hash },
+      data: { consumedAt: now, email },
+    });
+    await this.prisma.jobChat.update({ where: { id: job.id }, data: { homeownerUserId: user.id } });
+    await this.seedStartMessages(job.conversationId, user.id, input.firstMessage, card, nudge);
+    await this.prisma.jobChatEvent.create({
+      data: { jobChatId: job.id, type: 'participant_joined', actorId: user.id, payload: { role: 'homeowner' } },
+    });
+    const token = await this.jwt.generateToken(user.id, user.email, user.role, '30d');
+    const homeownerApp = (process.env.JOB_CHAT_PUBLIC_URL || 'https://buildmyhouse.app').replace(/\/$/, '');
+    await this.mail(
+      email,
+      'Your BuildMyHouse job chat',
+      `Your job chat is open. You can add photos or more details there.\n\n${homeownerApp}/job-chats/${job.id}`,
+    );
+    return {
+      id: job.id,
+      reference: job.reference,
+      needsVerification: false,
+      inviteToken: homeownerInvite.token,
+      token,
+    };
+  }
+
+  async notifyStartStaff(job: { id: string; title: string; city: string; state: string }, homeownerName: string) {
+    const to =
+      process.env.ADMIN_NOTIFY_EMAIL ||
+      process.env.SUPPORT_EMAIL ||
+      '';
+    if (!to) return false;
+    const link = `${resolveAdminAppBaseUrl()}/job-chats/${job.id}`;
+    const area = [job.city, job.state].filter(Boolean).join(', ');
+    await this.mail(
+      to,
+      'A customer needs an artisan',
+      `${homeownerName} needs an artisan for ${job.title}${area ? ` in ${area}` : ''}.\n\nOpen the job chat: ${link}`,
+    );
+    return true;
+  }
+
+  async resumeStartChat(jobChatId: string) {
+    const job = await this.load(jobChatId);
+    if (job.homeownerUserId) {
+      return {
+        id: job.id,
+        reference: job.reference,
+        needsVerification: false,
+        inviteToken: null as string | null,
+        token: null as string | null,
+        alreadyOpen: true,
+      };
+    }
+    const issued = await this.issueToken();
+    await this.prisma.jobInvitation.updateMany({
+      where: { jobChatId: job.id, role: 'homeowner', consumedAt: null, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    const previous = [...job.invitations].reverse().find((row) => row.role === 'homeowner');
+    await this.prisma.jobInvitation.create({
+      data: {
+        jobChatId: job.id,
+        role: 'homeowner',
+        tokenHash: issued.hash,
+        email: previous?.email || null,
+        phone: previous?.phone || null,
+        name: previous?.name || null,
+        expiresAt: this.expiry(INVITE_DAYS),
+      },
+    });
+    return {
+      id: job.id,
+      reference: job.reference,
+      needsVerification: true,
+      inviteToken: issued.token,
+      token: null as string | null,
+      alreadyOpen: false,
     };
   }
 
@@ -591,9 +765,13 @@ export class JobChatService {
       },
     });
     const homeownerText = (await this.homeownerText(job.conversationId, job.homeownerUserId)).join('\n');
-    const photoCount = job.homeownerUserId
-      ? await this.prisma.message.count({ where: { conversationId: job.conversationId, senderId: job.homeownerUserId, type: 'image' } })
-      : 0;
+    const photoCount = await this.prisma.message.count({
+      where: {
+        conversationId: job.conversationId,
+        type: 'image',
+        ...(job.homeownerUserId ? { senderId: job.homeownerUserId } : {}),
+      },
+    });
     const written = replacementBrief({ title: job.title, city: job.city, state: job.state, urgency: job.urgency, homeownerText });
     const aiBrief = await this.openai.draftReplacementBrief({
       title: job.title,
@@ -1235,6 +1413,16 @@ export class JobChatService {
       providerJoinedAt: providerJoined?.joinedAt || null,
       lastProviderMessageAt,
       createdAt: job.createdAt,
+      whatsappFallbackUrl:
+        viewer.role === 'homeowner' &&
+        whatsappFallbackDue(
+          new Date(job.createdAt),
+          Boolean(job.activeProviderUserId),
+          Date.now(),
+          Number(process.env.JOB_CHAT_WHATSAPP_FALLBACK_MINUTES || 10),
+        )
+          ? this.whatsappTo(null, `Hello BuildMyHouse, I need help with ${job.title} in ${job.city}.`)
+          : null,
       projectId: job.projectId,
       closed: Boolean(job.closedAt),
       viewerRole: viewer.role,
@@ -1446,10 +1634,52 @@ export class JobChatService {
       .join('\n');
   }
 
+  private async seedStartMessages(
+    conversationId: string,
+    senderId: string,
+    firstMessage: string,
+    card: { title: string; body: string; content: string },
+    nudge: { title: string; action: string; content: string },
+  ) {
+    await this.prisma.message.create({
+      data: {
+        conversationId,
+        senderId,
+        content: firstMessage,
+        type: 'text',
+        visibility: 'all',
+      },
+    });
+    await this.prisma.message.create({
+      data: {
+        conversationId,
+        senderId,
+        content: card.content,
+        type: 'card',
+        visibility: 'all',
+        payload: { kind: 'intake_matching', title: card.title, body: card.body },
+      },
+    });
+    await this.prisma.message.create({
+      data: {
+        conversationId,
+        senderId,
+        content: nudge.content,
+        type: 'card',
+        visibility: 'all',
+        payload: { kind: 'intake_photos', title: nudge.title, action: nudge.action, audience: 'homeowner' },
+      },
+    });
+  }
+
   private async homeownerText(conversationId: string, homeownerUserId: string | null) {
-    if (!homeownerUserId) return [];
     const messages = await this.prisma.message.findMany({
-      where: { conversationId, senderId: homeownerUserId, type: 'text', visibility: 'all' },
+      where: {
+        conversationId,
+        type: 'text',
+        visibility: 'all',
+        ...(homeownerUserId ? { senderId: homeownerUserId } : {}),
+      },
       orderBy: { createdAt: 'asc' },
     });
     return messages.map((message) => message.content);

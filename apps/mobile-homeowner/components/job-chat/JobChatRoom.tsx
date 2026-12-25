@@ -29,12 +29,17 @@ async function upload(kind: 'image' | 'video' | 'file') {
   if (picked.canceled || !picked.assets[0]) return null;
   const asset = picked.assets[0];
   const form = new FormData();
-  if (Platform.OS === 'web') {
-    const response = await fetch(asset.uri);
-    form.append('file', await response.blob(), kind === 'video' ? 'job-video.mp4' : 'job-photo.jpg');
-  } else if (kind === 'image') {
+  if (kind === 'image') {
     const prepared = await prepareImageForUpload(asset);
-    form.append('file', { uri: prepared.uri || asset.uri, name: prepared.fileName || 'job-photo.jpg', type: prepared.mimeType || 'image/jpeg' } as never);
+    if (Platform.OS === 'web') {
+      const response = await fetch(prepared.uri || asset.uri);
+      form.append('file', await response.blob(), prepared.fileName || 'job-photo.jpg');
+    } else {
+      form.append('file', { uri: prepared.uri || asset.uri, name: prepared.fileName || 'job-photo.jpg', type: prepared.mimeType || 'image/jpeg' } as never);
+    }
+  } else if (Platform.OS === 'web') {
+    const response = await fetch(asset.uri);
+    form.append('file', await response.blob(), 'job-video.mp4');
   } else {
     form.append('file', { uri: asset.uri, name: 'job-video.mp4', type: asset.mimeType || 'video/mp4' } as never);
   }

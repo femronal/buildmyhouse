@@ -76,6 +76,8 @@ import {
   type StartPath,
 } from '@/lib/start-project/flow';
 import { messageForDraft, saveStartRequest, startWhatsAppUrl, trackStart } from '@/lib/start-project/save';
+import { isValidStartEmail } from '@/lib/start-project/intake-message';
+import { storeAuthToken, getAuthToken } from '@/lib/auth';
 import {
   answersFor,
   clearStartDraft,
@@ -226,10 +228,11 @@ export default function StartProjectPage() {
     if (!hydrated || !path || !step) return;
     const href = guardHref(path, step.id, answersFor(path.id), {
       name: draft.name,
+      email: draft.email,
       whatsapp: draft.whatsapp,
     });
     if (href && href !== pathname) openStartHref(router, href, true);
-  }, [hydrated, path, step, draft.name, draft.whatsapp, pathname, router]);
+  }, [hydrated, path, step, draft.name, draft.email, draft.whatsapp, pathname, router]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -319,6 +322,7 @@ export default function StartProjectPage() {
                 step={step}
                 answers={answersFor(path.id)}
                 draftName={draft.name}
+                draftEmail={draft.email}
                 draftWhatsapp={draft.whatsapp}
                 dialCode={draft.dialCode}
                 fromReview={fromReview}
@@ -399,6 +403,7 @@ function Question({
   step,
   answers,
   draftName,
+  draftEmail,
   draftWhatsapp,
   dialCode,
   fromReview,
@@ -409,6 +414,7 @@ function Question({
   step: FlowStep;
   answers: Record<string, AnswerValue>;
   draftName: string;
+  draftEmail: string;
   draftWhatsapp: string;
   dialCode: string;
   fromReview: boolean;
@@ -416,10 +422,10 @@ function Question({
   wide: boolean;
 }) {
   if (step.kind === 'review') {
-    return <Review path={path} answers={answers} name={draftName} whatsapp={draftWhatsapp} />;
+    return <Review path={path} answers={answers} name={draftName} email={draftEmail} whatsapp={draftWhatsapp} />;
   }
   if (step.kind === 'contact') {
-    return <Contact path={path} name={draftName} whatsapp={draftWhatsapp} dialCode={dialCode} />;
+    return <Contact path={path} name={draftName} email={draftEmail} whatsapp={draftWhatsapp} dialCode={dialCode} />;
   }
   if (step.kind === 'note' || step.kind === 'area') {
     return <TextStep path={path} step={step} answers={answers} fromReview={fromReview} showIntro={showIntro} wide={wide} />;
@@ -693,22 +699,27 @@ function TextStep({
 function Contact({
   path,
   name,
+  email,
   whatsapp,
   dialCode,
 }: {
   path: StartPath;
   name: string;
+  email: string;
   whatsapp: string;
   dialCode: string;
 }) {
   const router = useRouter();
   const [localName, setLocalName] = useState(name);
+  const [localEmail, setLocalEmail] = useState(email);
   const [localPhone, setLocalPhone] = useState(whatsapp.replace(dialCode, ''));
   const [code, setCode] = useState(dialCode || '+234');
   const [error, setError] = useState('');
   const [phoneTouched, setPhoneTouched] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
   const normalized = normalizeWhatsApp(code, localPhone);
-  const ready = localName.trim().length >= 2 && !!normalized;
+  const emailReady = isValidStartEmail(localEmail);
+  const ready = localName.trim().length >= 2 && emailReady && !!normalized;
   const phoneDigits = localPhone.replace(/\D/g, '');
   const showPhoneError =
     !normalized &&
@@ -717,15 +728,16 @@ function Contact({
 
   useEffect(() => {
     setLocalName(name);
+    setLocalEmail(email);
     if (dialCode) setCode(dialCode);
     if (!whatsapp) return;
     const prefix = dialCode || '+234';
     setLocalPhone(whatsapp.startsWith(prefix) ? whatsapp.slice(prefix.length) : whatsapp);
-  }, [name, whatsapp, dialCode]);
+  }, [name, email, whatsapp, dialCode]);
 
   return (
     <View>
-      <Heading title="How should we reach you?" helper="Your name and the WhatsApp number you want us to message." wide={false} />
+      <Heading title="How should we reach you?" helper="Your name, your email address, and the WhatsApp number you want us to message." wide={false} />
       <Text style={{ fontFamily: 'Poppins_500Medium', fontSize: 14, color: '#000', marginTop: 24 }}>Your name</Text>
       <TextInput
         value={localName}
@@ -735,6 +747,35 @@ function Contact({
         autoComplete="name"
         style={inputStyle}
       />
+      <View style={{ marginTop: 18, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Text style={{ fontFamily: 'Poppins_500Medium', fontSize: 14, color: '#000' }}>Email address</Text>
+        <View style={{ backgroundColor: '#D9F99D', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+          <Text style={{ fontFamily: 'Poppins_600SemiBold', fontSize: 11, color: '#3F6212' }}>New</Text>
+        </View>
+      </View>
+      <TextInput
+        value={localEmail}
+        onChangeText={(value) => {
+          setLocalEmail(value);
+          setError('');
+        }}
+        onBlur={() => setEmailTouched(true)}
+        placeholder="you@example.com"
+        placeholderTextColor="#9CA3AF"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoComplete="email"
+        style={inputStyle}
+      />
+      {emailTouched && localEmail.trim() && !emailReady ? (
+        <Text style={{ fontFamily: 'Poppins_400Regular', fontSize: 14, color: '#B91C1C', marginTop: 8 }}>
+          Please check this email.
+        </Text>
+      ) : (
+        <Text style={{ fontFamily: 'Poppins_400Regular', fontSize: 13, color: MUTED, marginTop: 8 }}>
+          Required. We'll send your job chat link and updates here.
+        </Text>
+      )}
       <Text style={{ fontFamily: 'Poppins_500Medium', fontSize: 14, color: '#000', marginTop: 18 }}>WhatsApp number</Text>
       <View className="flex-row flex-wrap" style={{ marginTop: 10, gap: 8 }}>
         {DIAL_CODES.map((item) => {
@@ -790,7 +831,12 @@ function Contact({
             return;
           }
           const matchedCode = DIAL_CODES.find((item) => next.startsWith(item.code))?.code || code;
-          setStartContact({ name: localName.trim(), whatsapp: next, dialCode: matchedCode });
+          if (!isValidStartEmail(localEmail)) {
+            setEmailTouched(true);
+            setError('Please check this email.');
+            return;
+          }
+          setStartContact({ name: localName.trim(), email: localEmail.trim().toLowerCase(), whatsapp: next, dialCode: matchedCode });
           trackStart('start_answer', { path: path.id, step: 'contact', value: 'provided' });
           openStartHref(router, stepHref(path.id, 'review'));
         }}
@@ -848,41 +894,72 @@ function Review({
   path,
   answers,
   name,
+  email,
   whatsapp,
 }: {
   path: StartPath;
   answers: Record<string, AnswerValue>;
   name: string;
+  email: string;
   whatsapp: string;
 }) {
   const router = useRouter();
   const { draft } = useStartDraft();
   const [sending, setSending] = useState(false);
-  const rows = reviewRows(path, answers, { name, whatsapp });
+  const [error, setError] = useState('');
+  const rows = reviewRows(path, answers, { name, email, whatsapp });
   const showPlans = path.id === 'build' && answers.plans === 'ready-made';
 
   const send = async () => {
     if (sending) return;
     setSending(true);
-    const popup = Platform.OS === 'web' && typeof window !== 'undefined' ? window.open('', '_blank') : null;
-    const reference = await saveStartRequest({
+    setError('');
+    const clientRequestId =
+      (Platform.OS === 'web' && typeof sessionStorage !== 'undefined' && sessionStorage.getItem('bmh.startRequest.clientId')) ||
+      `start-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    if (Platform.OS === 'web' && typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem('bmh.startRequest.clientId', clientRequestId);
+    }
+    const saved = await saveStartRequest({
       pathId: path.id,
       answers,
       name,
+      email,
       whatsapp,
       utm: draft.utm,
       referrer: draft.referrer,
+      clientRequestId,
     });
-    if (reference) setStartReference(reference);
-    const url = startWhatsAppUrl(messageForDraft(path.id, answers, name, reference));
-    rememberStartRetry(url);
-    clearStartIdentity();
-    trackStart('start_send_whatsapp', { path: path.id, saved: !!reference });
-    if (popup) popup.location.href = url;
-    else if (Platform.OS === 'web' && typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer');
-    else await Linking.openURL(url);
+    if (!saved?.jobChatId) {
+      setSending(false);
+      setError('The job chat did not open. Try again.');
+      return;
+    }
+    if (saved.reference) setStartReference(saved.reference);
+    trackStart('start_open_job_chat', { path: path.id, saved: true });
+    if (saved.token) {
+      await storeAuthToken(saved.token);
+      clearStartIdentity();
+      if (Platform.OS === 'web' && typeof sessionStorage !== 'undefined') sessionStorage.removeItem('bmh.startRequest.clientId');
+      setSending(false);
+      router.replace(`/job-chats/${saved.jobChatId}` as never);
+      return;
+    }
+    if (saved.needsVerification && saved.inviteToken) {
+      clearStartIdentity();
+      setSending(false);
+      router.replace(`/j/${saved.inviteToken}` as never);
+      return;
+    }
+    const existing = await getAuthToken();
+    if (saved.alreadyOpen && existing) {
+      clearStartIdentity();
+      setSending(false);
+      router.replace(`/job-chats/${saved.jobChatId}` as never);
+      return;
+    }
     setSending(false);
-    openStartHref(router, stepHref(path.id, 'sent'));
+    setError('Open the job chat from the email we sent, or try again.');
   };
 
   return (
@@ -921,6 +998,9 @@ function Review({
           </Pressable>
         </Link>
       ) : null}
+      {error ? (
+        <Text style={{ fontFamily: 'Poppins_400Regular', fontSize: 14, color: '#B91C1C', marginTop: 16 }}>{error}</Text>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         disabled={sending}
@@ -932,13 +1012,10 @@ function Review({
           backgroundColor: GREEN,
           alignItems: 'center',
           justifyContent: 'center',
-          flexDirection: 'row',
-          gap: 8,
         }}
       >
-        <WhatsappLogo size={20} color="#fff" weight="fill" />
         <Text style={{ fontFamily: 'Poppins_600SemiBold', fontSize: 16, color: '#fff' }}>
-          {sending ? 'Opening WhatsApp…' : path.id === 'repair' ? 'Send this brief' : 'Send your request to WhatsApp'}
+          {sending ? 'Opening your job chat…' : 'Start my job chat'}
         </Text>
       </Pressable>
     </View>
