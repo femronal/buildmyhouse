@@ -12,7 +12,7 @@ export const projectChatService = {
   approveScope: (contractorId: string) => api.post(`/project-contractors/${contractorId}/scope/approve`, {}),
   requestScopeChanges: (contractorId: string) => api.post(`/project-contractors/${contractorId}/scope/changes`, {}),
   talk: (projectId: string) => api.get(`/projects/${projectId}/talk`),
-  sendTalk: (projectId: string, content: string) => api.post(`/projects/${projectId}/talk`, { content }),
+  sendTalk: (projectId: string, content: string, type: 'text' | 'image' | 'file' = 'text') => api.post(`/projects/${projectId}/talk`, { content, type }),
   askAddContractor: (projectId: string, note?: string) => api.post(`/projects/${projectId}/talk/add-contractor`, { note }),
   stageDisputes: (projectId: string) => api.get(`/projects/${projectId}/stage-disputes`),
 };

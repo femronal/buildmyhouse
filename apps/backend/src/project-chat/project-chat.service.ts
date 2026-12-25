@@ -414,12 +414,12 @@ export class ProjectChatService {
     };
   }
 
-  async sendAdminThreadMessage(userId: string, role: string, projectId: string, content: string, personId?: string) {
+  async sendAdminThreadMessage(userId: string, role: string, projectId: string, content: string, personId?: string, type: 'text' | 'image' | 'file' = 'text') {
     const opened = await this.openAdminThread(userId, role, projectId, personId);
     const text = String(content || '').trim();
     if (!text) throw new BadRequestException('Write a message.');
     const message = await this.prisma.message.create({
-      data: { conversationId: opened.conversationId, senderId: userId, content: text, type: 'text' },
+      data: { conversationId: opened.conversationId, senderId: userId, content: text, type },
       include: { sender: { select: { id: true, fullName: true, email: true } } },
     });
     await this.prisma.conversation.update({ where: { id: opened.conversationId }, data: { updatedAt: new Date() } });
@@ -677,8 +677,10 @@ export class ProjectChatService {
   }
 
   private scopeView(row: any, contractorView: boolean) {
-    if (!row.scopeStatus && !row.scopeStages) return null;
     const stages = Array.isArray(row.scopeStages) ? row.scopeStages : [];
+    const title = String(row.scopeTitle || '').trim();
+    const body = String(row.scopeBody || '').trim();
+    if (!title && !body && !stages.length) return null;
     return {
       title: row.scopeTitle,
       scope: row.scopeBody,

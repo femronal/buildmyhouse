@@ -32,6 +32,7 @@ export default function WhatsAppFloatingChat() {
     /^\/professionals\/[^/]+/.test(currentPath) ||
     currentPath === '/start' ||
     currentPath.startsWith('/start/') ||
+    currentPath.startsWith('/talk-to-buildmyhouse') ||
     (currentPath.startsWith('/tools/') && currentPath !== '/tools');
 
   const tabRoutes = useMemo(

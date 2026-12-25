@@ -16,7 +16,7 @@ type OpenThread = {
   projectId: string;
   projectName: string;
   person: { id: string; fullName: string; role: string };
-  messages: Array<{ id: string; senderId: string; content: string; createdAt: string }>;
+  messages: Array<{ id: string; senderId: string; content: string; type?: string; createdAt: string }>;
 };
 
 export default function TalkThreads() {
@@ -98,7 +98,13 @@ export default function TalkThreads() {
             <div className="flex-1 p-4 space-y-3 overflow-y-auto">
               {open.messages.map((message) => (
                 <div key={message.id} className={`max-w-[80%] rounded-2xl px-4 py-3 ${message.senderId === open.person.id ? 'bg-gray-100' : 'bg-black text-white ml-auto'}`}>
-                  <p className="text-sm">{message.content}</p>
+                  {message.type === 'image' ? (
+                    <a href={message.content} target="_blank" rel="noreferrer"><img src={message.content} alt="Attachment" className="max-w-full rounded-xl" /></a>
+                  ) : message.type === 'file' ? (
+                    <a href={message.content} target="_blank" rel="noreferrer" className="text-sm underline">Open attachment</a>
+                  ) : (
+                    <p className="text-sm">{message.content}</p>
+                  )}
                 </div>
               ))}
             </div>

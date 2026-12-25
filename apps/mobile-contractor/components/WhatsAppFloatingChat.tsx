@@ -27,7 +27,8 @@ export default function WhatsAppFloatingChat() {
     currentPath.startsWith('/job-chats') ||
     /(^|\/)dashboard(\/|$)/.test(currentPath) ||
     /(^|\/)gc-project-detail(\/|$)/.test(currentPath) ||
-    /(^|\/)stage-detail(\/|$)/.test(currentPath);
+    /(^|\/)stage-detail(\/|$)/.test(currentPath) ||
+    currentPath.includes('talk-to-buildmyhouse');
 
   const tabRoutes = useMemo(() => new Set(['/home', '/finance']), []);
   const isTabScreen = tabRoutes.has(pathname ?? '');

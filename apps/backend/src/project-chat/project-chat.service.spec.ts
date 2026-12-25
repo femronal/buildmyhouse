@@ -184,6 +184,26 @@ describe('project contractor chats', () => {
     await expect(chats.openAdminThread('stranger', 'homeowner', 'p1')).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('does not return a scope card until a scope is written', async () => {
+    const prisma: any = {
+      project: { findUnique: async () => project },
+      projectContractor: {
+        findMany: async () => ([
+          { id: 'primary', projectId: 'p1', contractorUserId: 'gc1', role: 'GC', name: 'Chinedu', email: 'gc@example.com', conversationId: 'c1', status: 'joined', isPrimary: true, scopeStatus: 'accepted', scopeTitle: null, scopeBody: null, scopeStages: null },
+        ]),
+        findFirst: async () => ({ id: 'primary', projectId: 'p1', isPrimary: true, conversationId: 'c1' }),
+        findUnique: async () => ({ id: 'primary', projectId: 'p1', contractorUserId: 'gc1', conversationId: 'c1', isPrimary: true, scopeStatus: 'accepted', scopeTitle: null, scopeBody: null, scopeStages: null }),
+      },
+      stage: { updateMany: async () => ({ count: 0 }), count: async () => 1 },
+      message: { count: async () => 0, findMany: async () => [] },
+      user: { findUnique: async () => ({ id: 'gc1', fullName: 'Chinedu', email: 'gc@example.com' }) },
+      conversation: { findMany: async () => [] },
+    };
+    const chats = serviceWith(prisma);
+    const opened = await chats.openContractorChat('home', 'homeowner', 'p1');
+    expect(opened.scope).toBeNull();
+  });
+
   it('returns only that scope stages and money on the dashboard', async () => {
     const prisma: any = {
       projectContractor: {

@@ -2,4 +2,25 @@
 export { default as ImageCarousel } from './components/ImageCarousel';
 export { default as JobChatRoom } from './job-chat/JobChatRoom';
 export type { JobChatClient } from './job-chat/JobChatRoom';
+export {
+  AttachSheet,
+  ChatBubble,
+  ChatComposer,
+  ChatFile,
+  ChatHeader,
+  ChatPhoto,
+  ChatScreen,
+  ChatSheet,
+  ChatSystem,
+  ContactBlock,
+  ContractorSwitcher,
+  DashboardIconButton,
+  NextStepCard,
+  ScopeCard,
+  SheetField,
+  SheetRow,
+  TalkIconButton,
+  clockLabel,
+  scopeHasContent,
+} from './job-chat/chat-chrome';
 

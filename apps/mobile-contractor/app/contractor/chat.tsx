@@ -27,6 +27,7 @@ import { useResponsivePadding } from "@/lib/responsive-layout";
 import { prepareImageForUpload } from "@/lib/image-upload";
 import { friendlyUploadError } from "@/lib/upload-rules";
 import { projectChatService } from "@/services/projectChatService";
+import ContractorProjectChat from "@/components/project-chat/ContractorProjectChat";
 
 function getExtensionFromName(name?: string | null) {
   if (!name) return '';
@@ -51,6 +52,13 @@ function normalizeImageAssetMeta(asset: any, fallbackBase: string) {
 // Mock data removed - using real data from API
 
 export default function ContractorChatScreen() {
+  const params = useLocalSearchParams();
+  const projectId = params.projectId as string | undefined;
+  if (projectId) return <ContractorProjectChat projectId={projectId} />;
+  return <ContractorChatInbox />;
+}
+
+function ContractorChatInbox() {
   const router = useRouter();
   const { horizontalPad, headerPaddingTop, scrollBottomPadding, insets } =
     useResponsivePadding("stack");

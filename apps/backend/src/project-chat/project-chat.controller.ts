@@ -100,9 +100,9 @@ export class ProjectChatController {
   sendTalk(
     @Req() req: { user: { sub: string; role: string } },
     @Param('projectId') projectId: string,
-    @Body() body: { content: string; personId?: string },
+    @Body() body: { content: string; personId?: string; type?: 'text' | 'image' | 'file' },
   ) {
-    return this.chats.sendAdminThreadMessage(req.user.sub, req.user.role, projectId, body.content, body.personId);
+    return this.chats.sendAdminThreadMessage(req.user.sub, req.user.role, projectId, body.content, body.personId, body.type || 'text');
   }
 
   @Post('projects/:projectId/talk/add-contractor')

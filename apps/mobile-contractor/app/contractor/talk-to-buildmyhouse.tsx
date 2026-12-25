@@ -1,15 +1,33 @@
-import { View, Text, ScrollView, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AttachSheet,
+  ChatBubble,
+  ChatComposer,
+  ChatFile,
+  ChatHeader,
+  ChatPhoto,
+  ChatScreen,
+  ChatSystem,
+  clockLabel,
+} from '@buildmyhouse/shared-ui/src/job-chat/chat-chrome';
 import { projectChatService } from '@/services/projectChatService';
+import { getBackendAssetUrl } from '@/lib/image';
+import { friendlyUploadError } from '@/lib/upload-rules';
+import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 
 export default function ContractorTalkScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
   const projectId = String(params.projectId || '');
   const [tab, setTab] = useState<'talk' | 'disputes'>('talk');
   const [text, setText] = useState('');
+  const [sheet, setSheet] = useState(false);
+  const [notice, setNotice] = useState('');
   const queryClient = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -31,67 +49,99 @@ export default function ContractorTalkScreen() {
     },
   });
 
-  return (
-    <KeyboardAvoidingView className="flex-1 bg-[#0A1628]" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View className="pt-16 px-6 pb-4 border-b border-blue-900">
-        <TouchableOpacity onPress={() => router.push(`/contractor/chat?projectId=${projectId}` as any)}>
-          <Text className="text-gray-400 mb-2" style={{ fontFamily: 'Poppins_500Medium' }}>Back to chat</Text>
-        </TouchableOpacity>
-        <Text className="text-2xl text-white" style={{ fontFamily: 'Poppins_700Bold' }}>Talk to BuildMyHouse</Text>
-        <Text className="text-gray-400 text-sm mt-1" style={{ fontFamily: 'Poppins_400Regular' }}>
-          Only you and BuildMyHouse can see this chat. Ask a question, get help, or ask us to mediate.
-        </Text>
-        <View className="flex-row mt-4">
-          <TouchableOpacity onPress={() => setTab('talk')} className={`rounded-full px-4 py-2 mr-2 ${tab === 'talk' ? 'bg-[#C6F432]' : 'bg-[#1E3A5F]'}`}>
-            <Text className={tab === 'talk' ? 'text-black' : 'text-white'} style={{ fontFamily: 'Poppins_600SemiBold' }}>Chat with BuildMyHouse</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => setTab('disputes')} className={`rounded-full px-4 py-2 ${tab === 'disputes' ? 'bg-[#C6F432]' : 'bg-[#1E3A5F]'}`}>
-            <Text className={tab === 'disputes' ? 'text-black' : 'text-white'} style={{ fontFamily: 'Poppins_600SemiBold' }}>Stage disputes</Text>
-          </TouchableOpacity>
-        </View>
+  const sendAttachment = async (kind: 'image' | 'video' | 'file') => {
+    setSheet(false);
+    setNotice('');
+    try {
+      const uploaded = await pickProjectChatAttachment(kind);
+      if (!uploaded) return;
+      await projectChatService.sendTalk(projectId, uploaded.url, uploaded.type);
+      queryClient.invalidateQueries({ queryKey: ['talk', projectId] });
+    } catch (error) {
+      setNotice(friendlyUploadError(error));
+    }
+  };
+
+  if (!projectId) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ fontFamily: 'Poppins_400Regular' }}>Open this from a project chat.</Text>
       </View>
-      {tab === 'disputes' ? (
-        <ScrollView className="flex-1 px-6 py-4">
-          {(disputes as any[]).length === 0 ? (
-            <Text className="text-gray-400" style={{ fontFamily: 'Poppins_400Regular' }}>No stage disputes on this project.</Text>
-          ) : (disputes as any[]).map((dispute) => (
-            <View key={dispute.id} className="bg-[#1E3A5F] rounded-2xl p-4 mb-3">
-              <Text className="text-white" style={{ fontFamily: 'Poppins_600SemiBold' }}>{dispute.stage?.name || 'Stage'}</Text>
-              <Text className="text-gray-400 text-sm mt-1" style={{ fontFamily: 'Poppins_400Regular' }}>{dispute.status}</Text>
-            </View>
-          ))}
-        </ScrollView>
-      ) : (
-        <>
-          <ScrollView className="flex-1 px-6 py-4">
-            {isLoading ? <ActivityIndicator color="#C6F432" /> : null}
-            {(data?.messages || []).length === 0 ? (
-              <Text className="text-gray-400 text-center mt-8" style={{ fontFamily: 'Poppins_400Regular' }}>
-                Ask BuildMyHouse a question, get help with your project, or ask us to mediate.
-              </Text>
-            ) : (data?.messages || []).map((msg: any) => (
-              <View key={msg.id} className={`mb-3 ${msg.senderId === data?.person?.id ? 'items-end' : 'items-start'}`}>
-                <View className={`max-w-[80%] rounded-3xl px-4 py-3 ${msg.senderId === data?.person?.id ? 'bg-[#C6F432]' : 'bg-[#1E3A5F]'}`}>
-                  <Text className={msg.senderId === data?.person?.id ? 'text-black' : 'text-white'} style={{ fontFamily: 'Poppins_400Regular' }}>{msg.content}</Text>
-                </View>
+    );
+  }
+
+  const messages = data?.messages || [];
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#fff' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ChatScreen>
+        <ChatHeader
+          paddingTop={Math.max(insets.top, 12)}
+          name="Talk to BuildMyHouse"
+          role="Only you and BuildMyHouse"
+          onBack={() => router.push(`/contractor/chat?projectId=${projectId}` as any)}
+        />
+        <View style={{ flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
+          <Pressable onPress={() => setTab('talk')} style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: tab === 'talk' ? '#111' : '#f3f4f6' }}>
+            <Text style={{ color: tab === 'talk' ? '#fff' : '#111', fontFamily: 'Poppins_600SemiBold' }}>Chat with BuildMyHouse</Text>
+          </Pressable>
+          <Pressable onPress={() => setTab('disputes')} style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: tab === 'disputes' ? '#111' : '#f3f4f6' }}>
+            <Text style={{ color: tab === 'disputes' ? '#fff' : '#111', fontFamily: 'Poppins_600SemiBold' }}>Stage disputes</Text>
+          </Pressable>
+        </View>
+        {tab === 'disputes' ? (
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 10 }}>
+            {(disputes as any[]).length === 0 ? (
+              <ChatSystem text="No stage disputes on this project." />
+            ) : (disputes as any[]).map((dispute) => (
+              <View key={dispute.id} style={{ borderWidth: 1, borderColor: '#eee', borderRadius: 16, padding: 14 }}>
+                <Text style={{ fontFamily: 'Poppins_700Bold', color: '#111' }}>{dispute.stage?.name || 'Stage'}</Text>
+                <Text style={{ fontFamily: 'Poppins_400Regular', color: '#525252', marginTop: 4 }}>{dispute.status}</Text>
               </View>
             ))}
           </ScrollView>
-          <View className="px-6 py-4 border-t border-blue-900 flex-row items-center">
-            <TextInput
-              className="flex-1 bg-[#1E3A5F] rounded-full px-5 py-3 text-white"
-              style={{ fontFamily: 'Poppins_400Regular', fontSize: 16 }}
-              placeholder="Type a message..."
-              placeholderTextColor="#9CA3AF"
+        ) : (
+          <>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 10 }}>
+              {isLoading ? <ActivityIndicator color="#111" /> : null}
+              <View style={{ borderWidth: 1, borderColor: '#eee', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#C6F432' }} />
+                  <Text style={{ fontSize: 11, fontFamily: 'Poppins_700Bold', letterSpacing: 0.6 }}>BUILDMYHOUSE</Text>
+                </View>
+                <Text style={{ fontSize: 16, fontFamily: 'Poppins_700Bold', color: '#111', lineHeight: 22 }}>
+                  Ask BuildMyHouse a question, get help with your project, or ask us to mediate.
+                </Text>
+              </View>
+              {messages.map((msg: any) => {
+                const mine = msg.senderId === data?.person?.id;
+                if (msg.type === 'system') return <ChatSystem key={msg.id} text={msg.content} />;
+                if (msg.type === 'image') return <ChatPhoto key={msg.id} uri={getBackendAssetUrl(msg.content)} mine={mine} />;
+                if (msg.type === 'file') {
+                  return <ChatFile key={msg.id} mine={mine} label={msg.content.includes('video') || msg.content.endsWith('.mp4') ? 'Open video' : 'Open document'} onPress={() => Linking.openURL(getBackendAssetUrl(msg.content))} />;
+                }
+                return <ChatBubble key={msg.id} mine={mine} text={msg.content} time={clockLabel(msg.createdAt)} />;
+              })}
+            </ScrollView>
+            {notice ? <Text style={{ color: '#a32d2d', paddingHorizontal: 12, fontFamily: 'Poppins_400Regular' }}>{notice}</Text> : null}
+            <ChatComposer
               value={text}
-              onChangeText={setText}
+              onChange={setText}
+              onSend={() => { if (text.trim()) send.mutate(text.trim()); }}
+              onAttach={() => setSheet(true)}
+              sending={send.isPending}
             />
-            <TouchableOpacity onPress={() => text.trim() && send.mutate(text.trim())} className="ml-2 bg-[#C6F432] rounded-full px-4 py-3">
-              <Text className="text-black" style={{ fontFamily: 'Poppins_700Bold' }}>Send</Text>
-            </TouchableOpacity>
-          </View>
-        </>
-      )}
+          </>
+        )}
+        {sheet ? (
+          <AttachSheet
+            onClose={() => setSheet(false)}
+            onPhoto={() => { void sendAttachment('image'); }}
+            onVideo={() => { void sendAttachment('video'); }}
+            onFile={() => { void sendAttachment('file'); }}
+          />
+        ) : null}
+      </ChatScreen>
     </KeyboardAvoidingView>
   );
 }

@@ -11,6 +11,6 @@ export const projectChatService = {
   suggestScope: (contractorId: string, body: unknown) => api.post(`/project-contractors/${contractorId}/scope/suggest`, body),
   approveScope: (contractorId: string) => api.post(`/project-contractors/${contractorId}/scope/approve`, {}),
   talk: (projectId: string) => api.get(`/projects/${projectId}/talk`),
-  sendTalk: (projectId: string, content: string) => api.post(`/projects/${projectId}/talk`, { content }),
+  sendTalk: (projectId: string, content: string, type: 'text' | 'image' | 'file' = 'text') => api.post(`/projects/${projectId}/talk`, { content, type }),
   stageDisputes: (projectId: string) => api.get(`/projects/${projectId}/stage-disputes`),
 };
