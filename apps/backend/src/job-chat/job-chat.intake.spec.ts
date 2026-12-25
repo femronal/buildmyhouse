@@ -3,7 +3,8 @@ import { CONTACT_BLOCKED_LINE, detectContact } from './job-chat.policy';
 
 describe('job chat intake', () => {
   const prisma: any = {
-    user: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
+    user: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
+    notification: { createMany: jest.fn() },
     conversation: { create: jest.fn(), update: jest.fn() },
     jobChat: { findUnique: jest.fn(), update: jest.fn() },
     jobInvitation: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn(), create: jest.fn() },
@@ -16,7 +17,7 @@ describe('job chat intake', () => {
   };
   const jwt = { generateToken: jest.fn().mockResolvedValue('session-token') };
   const email = { send: jest.fn().mockResolvedValue(undefined) };
-  const ws = { emitNewMessage: jest.fn() };
+  const ws = { emitNewMessage: jest.fn(), sendNotificationToRole: jest.fn().mockResolvedValue({ count: 1 }) };
   const openai = {};
   const service = new JobChatService(prisma, jwt as never, email as never, ws as never, openai as never);
 
@@ -125,6 +126,52 @@ describe('job chat intake', () => {
     );
     expect(prisma.contractor.create).toHaveBeenCalled();
     expect(result).toMatchObject({ token: 'artisan-token', jobChatId: 'job-1', role: 'provider' });
+  });
+
+  it('rejects a contractor email without changing that account', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: 'gc-1', email: 'tunde@example.com', role: 'general_contractor' });
+
+    await expect(
+      service.createFromStart({
+        title: 'Plumbing repair',
+        serviceCategory: 'Plumbing',
+        state: 'Abuja FCT',
+        city: 'Abuja FCT',
+        urgency: 'soon',
+        homeownerName: 'James',
+        homeownerEmail: 'tunde@example.com',
+        homeownerPhone: '+2348012345678',
+        firstMessage: 'Plumbing. Within a month. Abuja FCT.',
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'CONTRACTOR_EMAIL' }),
+    });
+    expect(prisma.user.create).not.toHaveBeenCalled();
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('emails admins and stores an in-app notice when a homeowner is waiting', async () => {
+    prisma.user.findMany.mockResolvedValue([{ id: 'admin-1', email: 'ops@buildmyhouse.app' }]);
+    prisma.notification.createMany.mockResolvedValue({ count: 1 });
+
+    const notified = await service.notifyStartStaff(
+      { id: 'job-1', title: 'Plumbing repair', city: 'Yaba', state: 'Lagos' },
+      'James Ade',
+    );
+
+    expect(notified).toBe(true);
+    expect(email.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'ops@buildmyhouse.app',
+        subject: expect.stringContaining('Plumbing repair'),
+        html: expect.stringContaining('A homeowner is waiting for an artisan'),
+      }),
+    );
+    expect(prisma.notification.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [expect.objectContaining({ userId: 'admin-1', type: 'job_chat_waiting', data: { jobChatId: 'job-1' } })],
+      }),
+    );
   });
 
   it('still blocks a phone number or email in the job chat', () => {

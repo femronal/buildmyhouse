@@ -7,6 +7,9 @@ describe('start requests intake', () => {
       create: jest.fn(),
       update: jest.fn(),
     },
+    user: {
+      findUnique: jest.fn(),
+    },
   };
   const referrals = { referralIdForLead: jest.fn().mockResolvedValue(null) };
   const jobs = {
@@ -19,6 +22,7 @@ describe('start requests intake', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.user.findUnique.mockResolvedValue(null);
   });
 
   it('saves the email, opens one job chat, and emails staff once', async () => {
@@ -100,5 +104,23 @@ describe('start requests intake', () => {
     expect(jobs.createFromStart).not.toHaveBeenCalled();
     expect(jobs.notifyStartStaff).not.toHaveBeenCalled();
     expect(result.jobChatId).toBe('job-1');
+  });
+
+  it('rejects an email that already belongs to a general contractor', async () => {
+    prisma.user.findUnique.mockResolvedValue({ role: 'general_contractor' });
+
+    await expect(
+      service.create({
+        path: 'repair',
+        answersJson: JSON.stringify({ labels: { type: 'Plumbing', state: 'Lagos' } }),
+        name: 'James',
+        email: 'gc@example.com',
+        whatsapp: '+2348012345678',
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'CONTRACTOR_EMAIL' }),
+    });
+    expect(prisma.startRequest.create).not.toHaveBeenCalled();
+    expect(jobs.createFromStart).not.toHaveBeenCalled();
   });
 });

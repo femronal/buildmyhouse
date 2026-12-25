@@ -33,6 +33,14 @@ describe('start my job chat', () => {
     expect(contact).toContain('WhatsApp number');
   });
 
+  it('shows a branded modal when the email already belongs to a contractor', () => {
+    const review = page.slice(page.indexOf('function Review'), page.indexOf('function Sent'));
+    expect(review).toContain('CONTRACTOR_EMAIL_CODE');
+    expect(review).toContain('This email is already a contractor account');
+    expect(review).toContain('Use another email');
+    expect(review).toContain("stepHref(path.id, 'contact', true)");
+  });
+
   it('opens the job chat before clearing the start draft', () => {
     const review = page.slice(page.indexOf('function Review'), page.indexOf('function Sent'));
     const openAt = review.indexOf('beginStartChatOpen()');

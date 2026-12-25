@@ -14,6 +14,7 @@ import { formatDistanceToNow } from 'date-fns';
 function getNotificationLink(item: NotificationItem): string | null {
   const data = item.data;
   if (!data) return null;
+  if (data.jobChatId) return `/job-chats/${data.jobChatId}`;
   if (data.disputeId || (data.projectId && item.type?.includes('dispute')))
     return '/disputes';
   if ((item.type === 'plan_quote_check' || item.type === 'funding_receipt' || item.type === 'funding_invoice' || item.type === 'stage_funding_requested' || item.type === 'stage_funding_ready') && data.projectId) {

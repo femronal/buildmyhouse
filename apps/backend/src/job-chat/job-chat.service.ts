@@ -7,6 +7,12 @@ import { JwtAuthService } from '../auth/jwt-auth.service';
 import { EmailService } from '../email/email.service';
 import { OpenAIService } from '../openai/openai.service';
 import { WebSocketService } from '../websocket/websocket.service';
+import {
+  CONTRACTOR_EMAIL_CODE,
+  CONTRACTOR_EMAIL_LINE,
+  renderAdminWaitingEmail,
+  renderArtisanJobEmail,
+} from '../email/templates/job-chat-invite.template';
 import { parseFundingAccount, paymentReference } from '../funding/funding-invoice';
 import { resolveAdminAppBaseUrl } from '../common/admin-app-url';
 import {
@@ -217,7 +223,18 @@ export class JobChatService {
     const homeownerLink = this.link(homeownerInvite.token, 'homeowner');
     const providerLink = providerInvite ? this.link(providerInvite.token, 'provider') : null;
     await this.mail(homeownerEmail, 'Your BuildMyHouse job chat', `Open your job chat: ${homeownerLink}`);
-    if (providerLink) await this.mail(providerEmail, 'A job on BuildMyHouse', `A job is waiting: ${providerLink}\n\n${PROVIDER_PAY_LINE}`);
+    if (providerLink) {
+      await this.mailArtisanInvite({
+        email: providerEmail,
+        name: providerName || 'there',
+        trade: input.serviceCategory || 'artisan',
+        title,
+        area: formatArea(city, input.state || ''),
+        homeownerWords: '',
+        photoCount: 0,
+        link: providerLink,
+      });
+    }
     return {
       id: job.id,
       reference: job.reference,
@@ -250,7 +267,11 @@ export class JobChatService {
 
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing && !accountRoleFits('homeowner', existing.role)) {
-      throw new ForbiddenException('This email already belongs to a different kind of BuildMyHouse account. It was not changed.');
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: CONTRACTOR_EMAIL_CODE,
+        message: CONTRACTOR_EMAIL_LINE,
+      });
     }
 
     const homeownerInvite = await this.issueToken();
@@ -343,19 +364,35 @@ export class JobChatService {
   }
 
   async notifyStartStaff(job: { id: string; title: string; city: string; state: string }, homeownerName: string) {
-    const to =
-      process.env.ADMIN_NOTIFY_EMAIL ||
-      process.env.SUPPORT_EMAIL ||
-      '';
-    if (!to) return false;
     const link = `${resolveAdminAppBaseUrl()}/job-chats/${job.id}`;
     const area = [job.city, job.state].filter(Boolean).join(', ');
-    await this.mail(
-      to,
-      'A customer needs an artisan',
-      `${homeownerName} needs an artisan for ${job.title}${area ? ` in ${area}` : ''}.\n\nOpen the job chat: ${link}`,
-    );
-    return true;
+    const mail = renderAdminWaitingEmail({
+      homeownerName,
+      title: job.title,
+      area,
+      link,
+    });
+    const recipients = await this.adminNotifyEmails();
+    await Promise.all(recipients.map((to) => this.mail(to, mail.subject, mail.text, mail.html)));
+    const admins = await this.prisma.user.findMany({ where: { role: 'admin' }, select: { id: true } }).catch(() => []);
+    if (admins.length) {
+      await this.prisma.notification.createMany({
+        data: admins.map((row) => ({
+          userId: row.id,
+          type: 'job_chat_waiting',
+          title: 'A homeowner is waiting for an artisan',
+          message: `${homeownerName} started ${job.title}${area ? ` in ${area}` : ''}.`,
+          data: { jobChatId: job.id },
+        })),
+      }).catch(() => undefined);
+    }
+    await this.ws.sendNotificationToRole('admin', {
+      type: 'job_chat_waiting',
+      title: 'A homeowner is waiting for an artisan',
+      message: `${homeownerName} started ${job.title}${area ? ` in ${area}` : ''}.`,
+      data: { jobChatId: job.id },
+    }).catch(() => undefined);
+    return recipients.length > 0 || admins.length > 0;
   }
 
   async resumeStartChat(jobChatId: string) {
@@ -447,7 +484,7 @@ export class JobChatService {
     if (!filter) return rows;
     if (filter === 'all') return rows.filter((row) => row.status !== 'closed');
     if (filter === 'attention') {
-      return rows.filter((row) => row.status === 'finding_replacement' || row.openFlags > 0 || row.status === 'funding_pending' || row.status === 'verification_pending' || row.silentMinutes >= 15 && row.status !== 'project_active' && row.status !== 'closed');
+      return rows.filter((row) => row.status === 'finding_replacement' || row.openFlags > 0 || row.status === 'funding_pending' || row.status === 'verification_pending' || (!row.providerJoined && row.status !== 'closed' && row.status !== 'project_active') || row.silentMinutes >= 15 && row.status !== 'project_active' && row.status !== 'closed');
     }
     if (filter === 'no_reply') return rows.filter((row) => row.silentMinutes >= 15 && row.status !== 'project_active' && row.status !== 'closed');
     if (filter === 'inspection_today') return rows.filter((row) => row.inspectionDay === today && row.inspectionStatus && row.inspectionStatus !== 'rescheduled');
@@ -460,6 +497,24 @@ export class JobChatService {
 
   async searchArtisans(query: string) {
     const term = query.trim();
+    if (!term) {
+      const accounts = await this.prisma.contractor.findMany({
+        include: { user: { select: { id: true, fullName: true, email: true, phone: true } } },
+        orderBy: { updatedAt: 'desc' },
+        take: 8,
+      });
+      return accounts.map((row) => ({
+        userId: row.userId,
+        name: row.name || row.user.fullName,
+        trade: row.specialty,
+        area: [row.lgaLabel, row.stateLabel].filter(Boolean).join(', ') || row.location || '',
+        verified: row.verified,
+        email: row.user.email,
+        phone: row.user.phone,
+        availability: row.availability,
+        availabilityConfirmedAt: row.availabilityConfirmedAt,
+      }));
+    }
     if (term.length < 2) return [];
     const [accounts, listings] = await Promise.all([
       this.prisma.contractor.findMany({
@@ -747,7 +802,12 @@ export class JobChatService {
     } else if (!name && !email && !phone) {
       throw new BadRequestException('Choose an artisan, or enter a name and a phone or email.');
     }
+    const previousInvite = job.invitations.some((row) => row.role === 'provider' && !row.declinedAt && !row.revokedAt);
     if (job.activeProviderUserId) await this.closeProvider(job, job.activeProviderUserId, input.reason || 'replaced');
+    await this.prisma.jobInvitation.updateMany({
+      where: { jobChatId: jobId, role: 'provider', revokedAt: null, declinedAt: null },
+      data: { revokedAt: new Date() },
+    });
     await this.prisma.jobAgreement.updateMany({
       where: { jobChatId: jobId, status: { in: ['draft', 'proposed'] } },
       data: { status: 'invalidated' },
@@ -781,9 +841,25 @@ export class JobChatService {
       photoCount,
     });
     const brief = aiBrief || written;
-    await this.prisma.jobChat.update({ where: { id: jobId }, data: { status: 'finding_replacement', activeProviderUserId: null, providerBrief: brief } });
+    await this.prisma.jobChat.update({
+      where: { id: jobId },
+      data: {
+        status: job.activeProviderUserId || previousInvite ? 'finding_replacement' : 'awaiting_participant',
+        activeProviderUserId: null,
+        providerBrief: brief,
+      },
+    });
     const link = this.link(issued.token, 'provider');
-    await this.mail(email, 'A job on BuildMyHouse', `${brief}\n\n${link}\n\n${PROVIDER_PAY_LINE}`);
+    await this.mailArtisanInvite({
+      email,
+      name: name || 'there',
+      trade: job.serviceCategory || 'artisan',
+      title: job.title,
+      area: formatArea(job.city, job.state),
+      homeownerWords: homeownerText,
+      photoCount,
+      link,
+    });
     await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'reassignment_started', actorId: adminId, payload: { providerUserId: input.providerUserId || null } } });
     return { providerLink: link, providerWhatsapp: this.whatsappTo(phone, `${job.title} in ${job.city}. ${link}`) };
   }
@@ -2036,13 +2112,50 @@ export class JobChatService {
     return project.id;
   }
 
-  private async mail(to: string | null | undefined, subject: string, text: string) {
+  private async mail(to: string | null | undefined, subject: string, text: string, html?: string) {
     if (!to) return;
     try {
-      await this.email.send({ to, subject, text, html: `<p>${text.replace(/\n/g, '<br>')}</p>` });
+      await this.email.send({ to, subject, text, html: html || `<p>${text.replace(/\n/g, '<br>')}</p>` });
     } catch {
       // A missed email must not lose the job chat. The admin still has the link.
     }
+  }
+
+  private async mailArtisanInvite(input: {
+    email: string | null | undefined;
+    name: string;
+    trade: string;
+    title: string;
+    area: string;
+    homeownerWords: string;
+    photoCount: number;
+    link: string;
+  }) {
+    const mail = renderArtisanJobEmail({
+      artisanName: input.name,
+      trade: input.trade,
+      title: input.title,
+      area: input.area,
+      homeownerWords: input.homeownerWords,
+      photoCount: input.photoCount,
+      link: input.link,
+    });
+    await this.mail(input.email, mail.subject, `${mail.text}\n\n${PROVIDER_PAY_LINE}`, `${mail.html}<p>${PROVIDER_PAY_LINE}</p>`);
+  }
+
+  private async adminNotifyEmails() {
+    const listed = [
+      process.env.ADMIN_NOTIFY_EMAIL,
+      process.env.SUPPORT_EMAIL,
+      ...(process.env.ADMIN_DASHBOARD_ALLOWED_EMAILS || '').split(','),
+    ]
+      .map((value) => String(value || '').trim().toLowerCase())
+      .filter((value) => value.includes('@'));
+    const admins = await this.prisma.user.findMany({
+      where: { role: 'admin' },
+      select: { email: true },
+    }).catch(() => []);
+    return Array.from(new Set([...listed, ...admins.map((row) => String(row.email || '').trim().toLowerCase()).filter((value) => value.includes('@'))]));
   }
 
   private assertEnabled() {

@@ -10,6 +10,10 @@ import {
 import { BUILDMYHOUSE_CONTACT } from '@/lib/home-landing-content';
 import { anonymousReferralId, getReferralCode } from '@/lib/referral-code';
 
+export const CONTRACTOR_EMAIL_CODE = 'CONTRACTOR_EMAIL';
+export const CONTRACTOR_EMAIL_LINE =
+  'This email is already used for a general contractor account. Use another email that is not linked to that contractor account.';
+
 export type StartChatResult = {
   reference: string | null;
   jobChatId: string | null;
@@ -17,6 +21,8 @@ export type StartChatResult = {
   needsVerification: boolean;
   inviteToken: string | null;
   alreadyOpen?: boolean;
+  errorCode?: string | null;
+  errorMessage?: string | null;
 };
 
 export function startWhatsAppUrl(text: string): string {
@@ -63,8 +69,23 @@ export async function saveStartRequest(input: {
       body: JSON.stringify(body),
       signal: controller.signal,
     });
-    if (!response.ok) return null;
-    const data = (await response.json()) as Partial<StartChatResult> & { id?: string };
+    const data = (await response.json().catch(() => ({}))) as Partial<StartChatResult> & {
+      id?: string;
+      code?: string;
+      message?: string | string[];
+    };
+    if (!response.ok) {
+      const message = Array.isArray(data.message) ? data.message[0] : data.message;
+      return {
+        reference: null,
+        jobChatId: null,
+        token: null,
+        needsVerification: false,
+        inviteToken: null,
+        errorCode: data.code || (message === CONTRACTOR_EMAIL_LINE ? CONTRACTOR_EMAIL_CODE : null),
+        errorMessage: message || null,
+      };
+    }
     return {
       reference: data.reference || null,
       jobChatId: data.jobChatId || null,

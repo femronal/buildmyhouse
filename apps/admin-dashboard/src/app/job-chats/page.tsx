@@ -61,7 +61,7 @@ const STATUS: Record<string, string> = {
 const TRADES = ['Plumber', 'Electrician', 'Carpenter', 'Painter', 'Tiler', 'Roofer', 'Mason', 'General'];
 
 function needsAttention(row: Row) {
-  return row.status === 'finding_replacement' || row.openFlags > 0 || row.status === 'funding_pending' || row.status === 'verification_pending' || ((row.silentMinutes || 0) >= 15 && row.status !== 'project_active' && row.status !== 'closed');
+  return row.status === 'finding_replacement' || row.openFlags > 0 || row.status === 'funding_pending' || row.status === 'verification_pending' || (!row.providerJoined && row.status !== 'closed' && row.status !== 'project_active') || ((row.silentMinutes || 0) >= 15 && row.status !== 'project_active' && row.status !== 'closed');
 }
 
 export default function JobChatsPage() {

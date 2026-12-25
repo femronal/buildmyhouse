@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -75,7 +76,14 @@ import {
   type PathId,
   type StartPath,
 } from '@/lib/start-project/flow';
-import { messageForDraft, saveStartRequest, startWhatsAppUrl, trackStart } from '@/lib/start-project/save';
+import {
+  CONTRACTOR_EMAIL_CODE,
+  CONTRACTOR_EMAIL_LINE,
+  messageForDraft,
+  saveStartRequest,
+  startWhatsAppUrl,
+  trackStart,
+} from '@/lib/start-project/save';
 import { isValidStartEmail } from '@/lib/start-project/intake-message';
 import { storeAuthToken, getAuthToken } from '@/lib/auth';
 import {
@@ -913,6 +921,7 @@ function Review({
   const { draft } = useStartDraft();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [contractorEmail, setContractorEmail] = useState(false);
   const rows = reviewRows(path, answers, { name, email, whatsapp });
   const showPlans = path.id === 'build' && answers.plans === 'ready-made';
 
@@ -936,6 +945,11 @@ function Review({
       referrer: draft.referrer,
       clientRequestId,
     });
+    if (saved?.errorCode === CONTRACTOR_EMAIL_CODE) {
+      setSending(false);
+      setContractorEmail(true);
+      return;
+    }
     if (!saved?.jobChatId) {
       setSending(false);
       setError('The job chat did not open. Try again.');
@@ -1026,6 +1040,37 @@ function Review({
           {sending ? 'Opening your job chat…' : 'Start my job chat'}
         </Text>
       </Pressable>
+      <Modal visible={contractorEmail} transparent animationType="fade" onRequestClose={() => setContractorEmail(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <View style={{ width: '100%', maxWidth: 420, backgroundColor: '#fff', borderRadius: 20, padding: 24 }}>
+            <Text style={{ fontFamily: 'Poppins_700Bold', fontSize: 12, letterSpacing: 1.2, color: '#000' }}>BUILDMYHOUSE</Text>
+            <View style={{ height: 4, backgroundColor: '#C6F25A', borderRadius: 999, marginTop: 10 }} />
+            <Text style={{ fontFamily: 'Poppins_700Bold', fontSize: 24, lineHeight: 30, color: '#000', marginTop: 18 }}>
+              This email is already a contractor account
+            </Text>
+            <Text style={{ fontFamily: 'Poppins_400Regular', fontSize: 15, lineHeight: 22, color: MUTED, marginTop: 12 }}>
+              {CONTRACTOR_EMAIL_LINE}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setContractorEmail(false);
+                router.replace(stepHref(path.id, 'contact', true) as never);
+              }}
+              style={{
+                marginTop: 22,
+                minHeight: 52,
+                borderRadius: 999,
+                backgroundColor: '#111',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ fontFamily: 'Poppins_600SemiBold', fontSize: 16, color: '#fff' }}>Use another email</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

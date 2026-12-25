@@ -172,7 +172,7 @@ export default function JobChatDetailPage() {
   const [artisans, setArtisans] = useState<Artisan[]>([]);
   const [reason, setReason] = useState('');
   const [manualName, setManualName] = useState('');
-  const [manualContact, setManualContact] = useState('');
+  const [manualEmail, setManualEmail] = useState('');
 
   const load = useCallback(() => {
     if (!params.id) return;
@@ -182,7 +182,7 @@ export default function JobChatDetailPage() {
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
-    if (!finder || artisanQuery.trim().length < 2) {
+    if (!finder) {
       setArtisans([]);
       return;
     }
@@ -274,7 +274,7 @@ export default function JobChatDetailPage() {
     setFinder(false);
     setArtisanQuery('');
     setManualName('');
-    setManualContact('');
+    setManualEmail('');
     setReason('');
     load();
   });
@@ -359,7 +359,7 @@ export default function JobChatDetailPage() {
                   ) : null}
                   {stageAction.kind === 'confirm' ? <button className="mt-3 w-full rounded-xl bg-neutral-950 px-3 py-3 text-sm font-semibold text-white disabled:opacity-50" type="button" disabled={Boolean(busy)} onClick={confirmPay}>Confirm payment</button> : null}
                   {stageAction.kind === 'remind' ? <button className="mt-3 w-full rounded-xl bg-neutral-950 px-3 py-3 text-sm font-semibold text-white disabled:opacity-50" type="button" disabled={Boolean(busy)} onClick={remind}>Remind artisan</button> : null}
-                  {stageAction.kind === 'find' ? <button className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-neutral-950 px-3 py-3 text-sm font-semibold text-white" type="button" onClick={() => setFinder(true)}><Search size={16} /> Find another artisan</button> : null}
+                  {stageAction.kind === 'find' || stageAction.kind === 'invite' ? <button className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-neutral-950 px-3 py-3 text-sm font-semibold text-white" type="button" onClick={() => setFinder(true)}><Search size={16} /> {stageAction.kind === 'invite' ? 'Invite an artisan' : 'Find another artisan'}</button> : null}
                 </div>
               ) : null}
             </section>
@@ -391,7 +391,7 @@ export default function JobChatDetailPage() {
                   onSwap={() => setFinder(true)}
                 />
               ) : (
-                <PersonCard name="None assigned" role="Artisan" badge="Open" badgeTone="amber" busy={busy} disabled />
+                <PersonCard name="None assigned" role="Artisan" badge="Open" badgeTone="amber" busy={busy} disabled={detail.status === 'closed'} onInvite={detail.status === 'closed' ? undefined : () => setFinder(true)} />
               )}
             </section>
 
@@ -514,13 +514,13 @@ export default function JobChatDetailPage() {
         <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/30 p-4 pt-16" onClick={() => setFinder(false)}>
           <div className="w-full max-w-md rounded-2xl bg-white p-4 shadow-xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <p className="text-base font-semibold">Find another artisan</p>
+              <p className="text-base font-semibold">{detail.providerName || detail.status === 'finding_replacement' ? 'Find another artisan' : 'Invite an artisan'}</p>
               <button className="text-neutral-400" type="button" onClick={() => setFinder(false)}>×</button>
             </div>
-            <p className="mt-1 text-sm text-neutral-500">Search for a name, phone, email, trade or area. Best matches first.</p>
+            <p className="mt-1 text-sm text-neutral-500">Search for a name, trade or area. You can also invite someone who is not on the app yet.</p>
             <div className="mt-3 flex items-center gap-2 rounded-xl border px-3">
               <Search size={16} className="text-neutral-400" />
-              <input className="w-full py-2 text-sm outline-none" placeholder="Search" value={artisanQuery} onChange={(event) => setArtisanQuery(event.target.value)} />
+              <input className="w-full py-2 text-sm outline-none" placeholder="Search name, trade or area" value={artisanQuery} onChange={(event) => setArtisanQuery(event.target.value)} />
             </div>
             <div className="mt-3 max-h-72 space-y-2 overflow-y-auto">
               {artisans.map((artisan) => (
@@ -537,17 +537,17 @@ export default function JobChatDetailPage() {
                 </div>
               ))}
             </div>
-            <p className="mt-4 text-xs text-neutral-500">Not listed? Enter a name and a phone or email to invite them.</p>
+            <p className="mt-4 text-xs text-neutral-500">Not listed? Enter a name and email to invite them.</p>
             <div className="mt-2 grid gap-2">
-              <input className="rounded-xl border px-3 py-2 text-sm" placeholder="Name" value={manualName} onChange={(event) => setManualName(event.target.value)} />
-              <input className="rounded-xl border px-3 py-2 text-sm" placeholder="Phone or email" value={manualContact} onChange={(event) => setManualContact(event.target.value)} />
+              <div className="grid grid-cols-2 gap-2">
+                <input className="rounded-xl border px-3 py-2 text-sm" placeholder="Name" value={manualName} onChange={(event) => setManualName(event.target.value)} />
+                <input className="rounded-xl border px-3 py-2 text-sm" placeholder="Email" value={manualEmail} onChange={(event) => setManualEmail(event.target.value)} />
+              </div>
               <input className="rounded-xl border px-3 py-2 text-sm" placeholder="Reason (optional)" value={reason} onChange={(event) => setReason(event.target.value)} />
-              <button className="rounded-xl border px-3 py-2 text-sm font-semibold disabled:opacity-50" type="button" disabled={Boolean(busy)} onClick={() => {
-                const contact = manualContact.trim();
+              <button className="rounded-xl bg-neutral-950 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" type="button" disabled={Boolean(busy) || !manualName.trim() || !manualEmail.includes('@')} onClick={() => {
                 assign({
                   providerName: manualName.trim() || undefined,
-                  providerEmail: contact.includes('@') ? contact : undefined,
-                  providerPhone: contact.includes('@') ? undefined : contact || undefined,
+                  providerEmail: manualEmail.trim() || undefined,
                 });
               }}>Invite this person</button>
             </div>
@@ -613,7 +613,7 @@ function ThreadItem({ message }: { message: Message }) {
   );
 }
 
-function PersonCard({ name, role, phone, badge, badgeTone, busy, disabled, onCopy, onResend, onRemind, onSwap }: {
+function PersonCard({ name, role, phone, badge, badgeTone, busy, disabled, onCopy, onResend, onRemind, onSwap, onInvite }: {
   name: string;
   role: string;
   phone?: string | null;
@@ -625,6 +625,7 @@ function PersonCard({ name, role, phone, badge, badgeTone, busy, disabled, onCop
   onResend?: () => void;
   onRemind?: () => void;
   onSwap?: () => void;
+  onInvite?: () => void;
 }) {
   return (
     <div className="mt-4 border-t border-neutral-100 pt-4 first:mt-3 first:border-0 first:pt-0">
@@ -639,8 +640,12 @@ function PersonCard({ name, role, phone, badge, badgeTone, busy, disabled, onCop
         <span className={`text-xs font-semibold ${badgeTone === 'green' ? 'text-emerald-600' : 'text-amber-600'}`}>{badge}</span>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button className="rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-40" type="button" disabled={disabled || Boolean(busy)} onClick={onResend}>Resend link</button>
-        <button className="rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-40" type="button" disabled={disabled || Boolean(busy)} onClick={onRemind}>Remind</button>
+        {onInvite ? <button className="rounded-full bg-neutral-950 px-3 py-1.5 text-xs font-semibold text-white" type="button" onClick={onInvite}>Invite an artisan</button> : (
+          <>
+            <button className="rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-40" type="button" disabled={disabled || Boolean(busy)} onClick={onResend}>Resend link</button>
+            <button className="rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-40" type="button" disabled={disabled || Boolean(busy)} onClick={onRemind}>Remind</button>
+          </>
+        )}
         {onSwap ? <button className="rounded-full border px-3 py-1.5 text-xs font-medium" type="button" onClick={onSwap}>Swap artisan</button> : null}
       </div>
     </div>
@@ -687,12 +692,13 @@ function ballLabel(detail: Detail, index: number) {
   if (detail.status === 'closed') return { text: 'Closed', green: false };
   if (index === 4) return { text: 'Now on the project', green: true };
   if (detail.status === 'awaiting_approval') return { text: 'Ball is with the homeowner', green: false };
-  if (detail.status === 'funding_pending' || detail.status === 'finding_replacement') return { text: 'Ball is with you', green: false };
-  return { text: detail.providerName ? 'Ball is with the artisan' : 'Ball is with the homeowner', green: false };
+  if (detail.status === 'funding_pending' || detail.status === 'finding_replacement' || !detail.providerName) return { text: 'Ball is with you', green: false };
+  return { text: 'Ball is with the artisan', green: false };
 }
 
 function stageCard(detail: Detail, version?: number) {
   if (detail.status === 'closed') return null;
+  if (!detail.providerName) return { kind: 'invite' as const, title: 'Invite an artisan', body: 'The homeowner is waiting. Pick someone on the app, or invite a new artisan by email.' };
   if (detail.status === 'finding_replacement') return { kind: 'find' as const, title: 'Choose a new artisan', body: 'Pick someone and we send the invite.' };
   if (detail.fundingDeclaredAt && !detail.fundingConfirmedAt && detail.providerVerified) {
     return { kind: 'confirm' as const, title: 'Confirm the first payment', body: `Artisan is verified and version ${version || 1} is approved.` };
@@ -713,8 +719,15 @@ function needItems(detail: Detail, flags: Flag[], actions: {
   openFinder: () => void;
 }) {
   const items: Array<{ title: string; body: string; actions: Array<{ label: string; tone: 'plain' | 'amber' | 'black'; run: () => void }> }> = [];
+  if (!detail.providerName && detail.status !== 'closed') {
+    items.push({
+      title: 'Customer needs an artisan',
+      body: `${detail.homeownerName || 'A homeowner'} started this job chat. No artisan has joined yet.`,
+      actions: [{ label: 'Invite an artisan', tone: 'black', run: actions.openFinder }],
+    });
+  }
   if (detail.status === 'finding_replacement') {
-    items.push({ title: 'Finding another artisan', body: 'Previous artisan declined. Homeowner was told.', actions: [] });
+    items.push({ title: 'Finding another artisan', body: 'Previous artisan declined. Homeowner was told.', actions: [{ label: 'Invite an artisan', tone: 'black', run: actions.openFinder }] });
   }
   if (detail.fundingDeclaredAt && !detail.fundingConfirmedAt) {
     items.push({

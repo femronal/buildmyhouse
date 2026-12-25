@@ -133,3 +133,7 @@ export function whatsappFallbackDue(createdAt: Date, hasArtisan: boolean, now = 
   if (hasArtisan) return false;
   return now - createdAt.getTime() >= minutes * 60 * 1000;
 }
+
+export const CONTRACTOR_EMAIL_CODE = 'CONTRACTOR_EMAIL';
+export const CONTRACTOR_EMAIL_LINE =
+  'This email is already used for a general contractor account. Use another email that is not linked to that contractor account.';

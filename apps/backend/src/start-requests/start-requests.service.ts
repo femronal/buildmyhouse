@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateStartRequestDto } from './dto/create-start-request.dto';
@@ -7,6 +7,8 @@ import { ReferralsService } from '../referrals/referrals.service';
 import { JobChatService } from '../job-chat/job-chat.service';
 import {
   buildStartIntakeMessage,
+  CONTRACTOR_EMAIL_CODE,
+  CONTRACTOR_EMAIL_LINE,
   isValidStartEmail,
   startIntakeCategory,
   startIntakeCity,
@@ -16,6 +18,7 @@ import {
   type StartAnswerLabels,
   type StartPathId,
 } from './start-intake';
+import { accountRoleFits } from '../job-chat/job-chat.policy';
 
 @Injectable()
 export class StartRequestsService {
@@ -30,6 +33,14 @@ export class StartRequestsService {
     const utm = dto.utmJson ? parseObject(dto.utmJson, 'utmJson') : undefined;
     const email = dto.email.trim().toLowerCase();
     if (!isValidStartEmail(email)) throw new BadRequestException('Enter a valid email address.');
+    const existing = await this.prisma.user.findUnique({ where: { email }, select: { role: true } });
+    if (existing && !accountRoleFits('homeowner', existing.role)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: CONTRACTOR_EMAIL_CODE,
+        message: CONTRACTOR_EMAIL_LINE,
+      });
+    }
 
     if (dto.clientRequestId) {
       const prior = await this.prisma.startRequest.findUnique({ where: { clientRequestId: dto.clientRequestId } });
