@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { useDisputes, type DisputeStatus } from '@/hooks/useDisputes';
+import TalkThreads from './TalkThreads';
 
 const STATUS_LABEL: Record<DisputeStatus, string> = {
   open: 'Open',
@@ -22,6 +23,7 @@ export default function DisputesPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | DisputeStatus>('open');
   const [mobileCase, setMobileCase] = useState(false);
   const [resolutionNotes, setResolutionNotes] = useState('');
+  const [view, setView] = useState<'talk' | 'disputes'>('talk');
   const { disputes: allDisputes, isLoading, updateDisputeStatus, isUpdatingStatus } = useDisputes('all');
   const disputes = useMemo(
     () => (statusFilter === 'all' ? allDisputes : allDisputes.filter((dispute) => dispute.status === statusFilter)),
@@ -79,9 +81,30 @@ export default function DisputesPage() {
   return (
     <div className="p-8 space-y-6">
       <div>
-        <h1 className="text-3xl font-bold font-poppins">Dispute Resolution</h1>
-        <p className="text-gray-500 mt-1">Track, investigate, and resolve payment and quality issues</p>
+        <h1 className="text-3xl font-bold font-poppins">Talk to BuildMyHouse</h1>
+        <p className="text-gray-500 mt-1">Questions, help, mediation, and adding a contractor. Stage disputes stay on their own tab.</p>
       </div>
+
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => setView('talk')}
+          className={`min-h-11 rounded-full px-4 text-sm font-medium ${view === 'talk' ? 'bg-gray-950 text-white' : 'bg-white text-gray-700 border border-gray-200'}`}
+        >
+          Chats
+        </button>
+        <button
+          type="button"
+          onClick={() => setView('disputes')}
+          className={`min-h-11 rounded-full px-4 text-sm font-medium ${view === 'disputes' ? 'bg-gray-950 text-white' : 'bg-white text-gray-700 border border-gray-200'}`}
+        >
+          Stage disputes
+        </button>
+      </div>
+
+      {view === 'talk' ? <TalkThreads /> : null}
+      {view === 'disputes' ? (
+      <>
 
       <div className={`flex gap-2 overflow-x-auto ${mobileCase ? 'hidden xl:flex' : ''}`}>
         {statusOptions.map((status) => (
@@ -239,6 +262,8 @@ export default function DisputesPage() {
           )}
         </div>
       </div>
+      </>
+      ) : null}
     </div>
   );
 }

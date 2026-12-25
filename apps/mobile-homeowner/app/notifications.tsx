@@ -18,6 +18,7 @@ import {
   useMarkAllNotificationsRead,
   type NotificationItem,
 } from "@/hooks/useNotifications";
+import { projectChatHref } from "@/lib/project-open";
 import { cardShadowStyle } from "@/lib/card-styles";
 
 function getNotificationIcon(item: NotificationItem) {
@@ -62,7 +63,7 @@ function getNotificationLink(item: NotificationItem): string | null {
     ) {
       return "/(tabs)/finance?tab=payments";
     }
-    return `/dashboard?projectId=${projectId}`;
+    return projectChatHref(projectId);
   }
 
   // Property viewing outcomes → Finance with relevant tab

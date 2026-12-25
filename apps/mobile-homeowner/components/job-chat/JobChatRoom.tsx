@@ -54,7 +54,7 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
     <SharedRoom
       jobId={jobId}
       client={client}
-      projectPath={(id) => `https://buildmyhouse.app/dashboard?projectId=${id}`}
+      projectPath={(id) => `https://buildmyhouse.app/chat?projectId=${id}`}
       onUpload={upload}
     />
   );

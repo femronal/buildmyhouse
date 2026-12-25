@@ -16,6 +16,7 @@ import LogoText from '@/components/LogoText';
 import { getBackendAssetUrl } from '@/lib/image';
 import { paidPayoutsFromStages } from '@/lib/job-payouts';
 import MoneyBreakdownCard from '@/components/money/MoneyBreakdownCard';
+import { projectChatHref } from '@/lib/project-open';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   getFloatingTabBarMetrics,
@@ -228,7 +229,7 @@ export default function HomeScreen() {
     }
     if (project.isPaid) {
       // Active project - go to dashboard
-      router.push(`/dashboard?projectId=${project.id || project.projectId}`);
+      router.push(projectChatHref(project.id || project.projectId) as any);
     } else if (project.status !== 'pending_payment') {
       router.push(`/house-summary?projectId=${project.id || project.projectId}` as any);
     } else {
@@ -277,7 +278,7 @@ export default function HomeScreen() {
 
       setShowPaymentModal(false);
       setSelectedProjectForPayment(null);
-      router.push(`/dashboard?projectId=${selectedProjectForPayment.id || selectedProjectForPayment.projectId}`);
+      router.push(projectChatHref(selectedProjectForPayment.id || selectedProjectForPayment.projectId) as any);
     } catch (error: any) {
       setPaymentError(error?.message || 'Failed to activate project');
     }

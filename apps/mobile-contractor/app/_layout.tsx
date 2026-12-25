@@ -62,6 +62,7 @@ export default function RootLayout() {
                 <Stack.Screen name="contractor" options={{ headerShown: false }} />
                 <Stack.Screen name="chat" options={{ headerShown: false }} />
                 <Stack.Screen name="access/[token]" options={{ headerShown: false }} />
+                <Stack.Screen name="p/[token]" options={{ headerShown: false }} />
                 <Stack.Screen name="claim-listing/request" options={{ headerShown: false }} />
                 <Stack.Screen name="claim-listing/[token]" options={{ headerShown: false }} />
                 <Stack.Screen name="vendor/manage" options={{ headerShown: false }} />

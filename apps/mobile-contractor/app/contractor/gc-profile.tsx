@@ -788,7 +788,7 @@ export default function GCProfileScreen() {
                 return (
                   <TouchableOpacity
                     key={project.id}
-                    onPress={() => router.push(`/contractor/gc-project-detail?id=${project.id}`)}
+                    onPress={() => router.push(`/contractor/chat?projectId=${project.id}`)}
                     accessibilityRole="button"
                     accessibilityLabel={project?.name || 'Finished job'}
                     className="bg-[#1E3A5F] rounded-2xl p-3 mb-3 border border-blue-900 flex-row items-center"

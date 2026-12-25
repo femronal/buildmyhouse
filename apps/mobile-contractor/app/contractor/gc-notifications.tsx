@@ -63,7 +63,7 @@ function getNotificationLink(item: NotificationItem): string | null {
 
   // Payment or project → project detail or earnings
   if (projectId) {
-    return `/contractor/gc-project-detail?id=${projectId}`;
+    return `/contractor/chat?projectId=${projectId}`;
   }
 
   return null;

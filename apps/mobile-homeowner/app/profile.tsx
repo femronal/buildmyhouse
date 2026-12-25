@@ -17,6 +17,7 @@ import { cardShadowStyle } from "@/lib/card-styles";
 import { contractorName, isDeclinedProject, jobStep } from "@/lib/job-step";
 import { prepareImageForUpload } from "@/lib/image-upload";
 import { friendlyUploadError } from "@/lib/upload-rules";
+import { projectChatHref } from "@/lib/project-open";
 
 type MenuItem = {
   icon: any;
@@ -402,7 +403,7 @@ export default function ProfileScreen() {
                 trulyActiveProjects.map((project: any) => (
                   <TouchableOpacity
                     key={project.id}
-                    onPress={() => router.push(`/dashboard?projectId=${project.id}`)}
+                    onPress={() => router.push(projectChatHref(project.id) as any)}
                     style={cardShadowStyle}
                     className="bg-gray-50 rounded-2xl p-4 mb-3 border border-gray-200"
                   >
@@ -532,7 +533,7 @@ export default function ProfileScreen() {
                 completedProjectsAllTime.map((project: any) => (
                   <TouchableOpacity
                     key={project.id}
-                    onPress={() => router.push(`/dashboard?projectId=${project.id}`)}
+                    onPress={() => router.push(projectChatHref(project.id) as any)}
                     style={cardShadowStyle}
                     className="bg-gray-50 rounded-2xl p-4 mb-3 border border-gray-200"
                   >

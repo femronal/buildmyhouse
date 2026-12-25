@@ -26,6 +26,7 @@ import { api } from "@/lib/api";
 import { useResponsivePadding } from "@/lib/responsive-layout";
 import { prepareImageForUpload } from "@/lib/image-upload";
 import { friendlyUploadError } from "@/lib/upload-rules";
+import { projectChatService } from "@/services/projectChatService";
 
 function getExtensionFromName(name?: string | null) {
   if (!name) return '';
@@ -64,11 +65,26 @@ export default function ContractorChatScreen() {
   const [composerFocused, setComposerFocused] = useState(false);
   const [uploadNotice, setUploadNotice] = useState("");
   const scrollViewRef = useRef<ScrollView>(null);
+  const { data: ownChats } = useQuery({
+    queryKey: ['contractor-chats', projectId, currentUser?.id],
+    queryFn: () => projectChatService.list(projectId!),
+    enabled: !!projectId && !!currentUser?.id,
+  });
+  const ownChat = (ownChats?.chats || [])[0];
+  const [scopeOpen, setScopeOpen] = useState(false);
+  const [scopeText, setScopeText] = useState('');
+  const [scopePrice, setScopePrice] = useState('');
+  const [scopeNote, setScopeNote] = useState('');
+  const recorder = useRef<any>(null);
+  const [listening, setListening] = useState(false);
 
   // Get or create conversation
   const { data: conversation, isLoading: conversationLoading } = useQuery({
-    queryKey: ['conversation', projectId, userId, currentUser?.id],
+    queryKey: ['conversation', projectId, userId, currentUser?.id, ownChat?.conversationId],
     queryFn: async () => {
+      if (projectId && ownChat?.conversationId) {
+        return { id: ownChat.conversationId, participants: [] };
+      }
       if (!userId || !currentUser?.id) return null;
       if (userId === currentUser.id) return null; // Guard: never create a self-chat
       return chatService.getOrCreateConversation(
@@ -76,7 +92,7 @@ export default function ContractorChatScreen() {
         projectId,
       );
     },
-    enabled: !!userId && !!currentUser?.id,
+    enabled: !!currentUser?.id && (!!ownChat?.conversationId || (!!userId && userId !== currentUser.id)),
   });
   const chatParticipant = conversation?.participants?.find((p) => p.id === userId);
   const displayName = chatParticipant?.fullName || userName || 'User';
@@ -122,7 +138,11 @@ export default function ContractorChatScreen() {
       if (!conversation?.id) throw new Error('No conversation found');
       return chatService.sendMessage(conversation.id, content);
     },
-    onSuccess: () => {
+    onSuccess: (result: any) => {
+      if (result?.code === 'contact_blocked') {
+        Alert.alert('Edit the message', result.message);
+        return;
+      }
       setNewMessage('');
       refetchMessages();
       queryClient.invalidateQueries({ queryKey: ['messages', conversation?.id] });
@@ -288,6 +308,13 @@ export default function ContractorChatScreen() {
   }, [allConversations, currentUser?.id, visibleAcceptedContractors]);
 
   // If projectId and userId are provided, show direct chat
+  useEffect(() => {
+    if (!projectId || userId || !ownChat) return;
+    const ownerId = (project as any)?.homeownerId || (project as any)?.homeowner?.id;
+    if (!ownerId) return;
+    router.replace(`/contractor/chat?projectId=${projectId}&userId=${ownerId}&name=${encodeURIComponent((project as any)?.homeowner?.fullName || 'Homeowner')}` as any);
+  }, [projectId, userId, ownChat, project, router]);
+
   if (projectId && userId && userName) {
     if (conversationLoading) {
       return (
@@ -325,6 +352,9 @@ export default function ContractorChatScreen() {
           </TouchableOpacity>
           <View className="flex-1 ml-3 min-w-0">
             <Text className="text-white" style={{ fontFamily: 'Poppins_600SemiBold' }} numberOfLines={1}>{displayName}</Text>
+            <TouchableOpacity onPress={() => router.push(`/contractor/talk-to-buildmyhouse?projectId=${projectId}` as any)}>
+              <Text className="text-[#C6F432] text-xs mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>Talk to BuildMyHouse</Text>
+            </TouchableOpacity>
             <Text className="text-gray-400 text-xs" style={{ fontFamily: 'Poppins_400Regular' }}>
               {(() => {
                 // Determine role based on project data
@@ -339,6 +369,14 @@ export default function ContractorChatScreen() {
               })()}
             </Text>
           </View>
+          {ownChat?.dashboardReady ? (
+            <TouchableOpacity
+              onPress={() => router.push(`/contractor/gc-project-detail?id=${projectId}` as any)}
+              className="bg-[#C6F432] rounded-full px-3 py-2"
+            >
+              <Text className="text-black text-xs" style={{ fontFamily: 'Poppins_700Bold' }}>Dashboard</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         {/* Messages */}
@@ -350,6 +388,100 @@ export default function ContractorChatScreen() {
           onContentSizeChange={() => scrollViewRef.current?.scrollToEnd({ animated: true })}
         >
           {/* Project Context Card - Similar to WhatsApp */}
+          {projectId && ownChat && !ownChat.scopeWritten ? (
+            <TouchableOpacity onPress={() => setScopeOpen(true)} className="bg-[#C6F432] rounded-xl px-4 py-3 mb-3">
+              <Text className="text-black" style={{ fontFamily: 'Poppins_700Bold' }}>Write the scope</Text>
+              <Text className="text-black/70 text-xs mt-1" style={{ fontFamily: 'Poppins_400Regular' }}>
+                Let BuildMyHouse write the quote from this chat, or write the stages yourself.
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+          {scopeOpen && ownChat ? (
+            <View className="bg-[#1E3A5F] rounded-xl p-4 mb-4 border border-blue-900">
+              <TouchableOpacity onPress={() => projectChatService.generateScope(ownChat.id).then(() => { setScopeOpen(false); refetchMessages(); })} className="mb-3">
+                <Text className="text-white" style={{ fontFamily: 'Poppins_600SemiBold' }}>Let BuildMyHouse write the quote from this chat</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  const host = globalThis as any;
+                  if (listening && recorder.current) {
+                    recorder.current.stop();
+                    return;
+                  }
+                  if (Platform.OS === 'web' && host.MediaRecorder && host.navigator?.mediaDevices) {
+                    void host.navigator.mediaDevices.getUserMedia({ audio: true }).then((stream: any) => {
+                      const rec = new host.MediaRecorder(stream);
+                      const chunks: any[] = [];
+                      rec.ondataavailable = (event: { data?: { size?: number } }) => { if (event.data?.size) chunks.push(event.data); };
+                      rec.onstop = async () => {
+                        stream.getTracks().forEach((track: { stop: () => void }) => track.stop());
+                        setListening(false);
+                        const blob = new Blob(chunks, { type: rec.mimeType || 'audio/mp4' });
+                        if (!blob.size) {
+                          setScopeNote('The voice note was empty. Try again.');
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = async () => {
+                          const audioBase64 = String(reader.result || '').split(',')[1] || '';
+                          const suggested: any = await projectChatService.suggestScope(ownChat.id, { audioBase64, mimeType: blob.type });
+                          if (suggested?.questions?.length) {
+                            setScopeNote(suggested.questions.join(' '));
+                            return;
+                          }
+                          if (suggested?.scope) setScopeText(suggested.scope);
+                          if (suggested?.contractorAmount) setScopePrice(String(suggested.contractorAmount));
+                          setScopeNote(suggested?.voiceTranscript || 'Voice note added. Check the scope, then send it.');
+                        };
+                        reader.readAsDataURL(blob);
+                      };
+                      recorder.current = rec;
+                      rec.start();
+                      setListening(true);
+                      setScopeNote('Recording. Tap again to stop.');
+                    }).catch(() => setScopeNote('Allow the microphone, or write the scope yourself.'));
+                    return;
+                  }
+                  setScopeNote('Record the voice note from the phone browser.');
+                }}
+                className="mb-3"
+              >
+                <Text className="text-white" style={{ fontFamily: 'Poppins_600SemiBold' }}>
+                  {listening ? 'Stop recording' : 'Record a voice note. BuildMyHouse will turn it into a quote.'}
+                </Text>
+              </TouchableOpacity>
+              {scopeNote ? <Text className="text-gray-300 text-xs mb-3" style={{ fontFamily: 'Poppins_400Regular' }}>{scopeNote}</Text> : null}
+              <TextInput
+                value={scopeText}
+                onChangeText={setScopeText}
+                placeholder="Write the scope yourself"
+                placeholderTextColor="#9CA3AF"
+                className="bg-[#0A1628] text-white rounded-xl px-3 py-3 mb-2"
+                style={{ fontFamily: 'Poppins_400Regular', fontSize: 16 }}
+              />
+              <TextInput
+                value={scopePrice}
+                onChangeText={setScopePrice}
+                placeholder="Price in naira"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="numeric"
+                className="bg-[#0A1628] text-white rounded-xl px-3 py-3 mb-3"
+                style={{ fontFamily: 'Poppins_400Regular', fontSize: 16 }}
+              />
+              <TouchableOpacity
+                onPress={() => projectChatService.saveScope(ownChat.id, {
+                  title: project?.name || 'Scope',
+                  scope: scopeText,
+                  contractorAmount: Number(scopePrice) || 0,
+                  stages: [{ name: 'Stage 1', doneWhen: 'The agreed work is finished.', amount: Number(scopePrice) || 0, duration: 'As agreed' }],
+                  inspectionChoice: 'skipped',
+                }).then(() => setScopeOpen(false))}
+                className="bg-[#C6F432] rounded-full py-3 items-center"
+              >
+                <Text className="text-black" style={{ fontFamily: 'Poppins_700Bold' }}>Send scope</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
           {projectId && project && (
             <View className={`bg-[#1E3A5F] rounded-xl border border-blue-900/50 overflow-hidden transition-all duration-300 ${composerFocused ? 'max-h-0 mb-0 opacity-0 p-0' : 'max-h-96 mb-4 p-4 opacity-100'}`}>
               <View className="flex-row items-center mb-3">
@@ -491,7 +623,7 @@ export default function ContractorChatScreen() {
             <View className="flex-1 bg-[#1E3A5F] rounded-full px-4 py-3 flex-row items-center border border-blue-900">
               <TextInput
                 className="flex-1 text-white"
-                style={{ fontFamily: 'Poppins_400Regular' }}
+                style={{ fontFamily: 'Poppins_400Regular', fontSize: 16 }}
                 placeholder="Type a message..."
                 placeholderTextColor="#6B7280"
                 value={newMessage}

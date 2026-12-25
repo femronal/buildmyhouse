@@ -11,6 +11,7 @@ import { Server, Socket } from 'socket.io';
 import { Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtAuthService, JWTPayload } from '../auth/jwt-auth.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { canUseConversation } from '../chat/conversation-access';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const websocketAllowedOrigins = (process.env.ALLOWED_ORIGINS || '')
@@ -145,8 +146,8 @@ export class WebSocketGateway
   ) {
     const userId = (client as any).userId as string | undefined;
     if (!userId) return { event: 'error', message: 'Not authenticated' };
-    const allowed = await this.canUseConversation(data.conversationId, userId, (client as any).userPayload?.role);
-    if (!allowed) return { event: 'error', message: 'You are not in this job chat.' };
+    const allowed = await canUseConversation(this.prisma, data.conversationId, userId, (client as any).userPayload?.role);
+    if (!allowed) return { event: 'error', message: 'You are not in this chat.' };
     const room = `conversation:${data.conversationId}`;
     client.join(room);
     this.logger.log(`Client ${client.id} joined conversation ${room}`);
@@ -175,8 +176,8 @@ export class WebSocketGateway
     if (!userId) {
       return { event: 'error', message: 'Not authenticated' };
     }
-    const allowed = await this.canUseConversation(data.conversationId, userId, (client as any).userPayload?.role);
-    if (!allowed) return { event: 'error', message: 'You are not in this job chat.' };
+    const allowed = await canUseConversation(this.prisma, data.conversationId, userId, (client as any).userPayload?.role);
+    if (!allowed) return { event: 'error', message: 'You are not in this chat.' };
 
     const room = `conversation:${data.conversationId}`;
     const messageWithSender = {
@@ -187,16 +188,6 @@ export class WebSocketGateway
     this.server.to(room).emit('message:new', messageWithSender);
     this.logger.log(`User ${userId} sent message in conversation ${data.conversationId}`);
     return { event: 'message:sent', success: true };
-  }
-
-  private async canUseConversation(conversationId: string, userId: string, role?: string) {
-    const conversation = await this.prisma.conversation.findUnique({
-      where: { id: conversationId },
-      include: { jobChat: { include: { participants: true } } },
-    });
-    if (conversation?.kind !== 'job') return true;
-    if (role === 'admin') return true;
-    return Boolean(conversation.jobChat?.participants.find((row) => row.userId === userId && !row.leftAt));
   }
 
   // ========== Helper methods for emitting events ==========

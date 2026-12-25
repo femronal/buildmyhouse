@@ -1,0 +1,778 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash, randomBytes, randomInt } from 'crypto';
+import * as bcrypt from 'bcryptjs';
+import { PrismaService } from '../prisma/prisma.service';
+import { JwtAuthService } from '../auth/jwt-auth.service';
+import { EmailService } from '../email/email.service';
+import { OpenAIService } from '../openai/openai.service';
+import { WebSocketService } from '../websocket/websocket.service';
+import {
+  AgreementInput,
+  CONTACT_BLOCKED_LINE,
+  accountRoleFits,
+  agreementProblems,
+  blocksSplitNumbers,
+  contactAction,
+  detectContact,
+  draftFromConversation,
+  interpretAiDraft,
+  normalizeAgreement,
+  priceBreakdown,
+  pricesAreInSource,
+} from '../job-chat/job-chat.policy';
+import { canUseConversation } from '../chat/conversation-access';
+import { scopeFirstStageFunded, stagesForScope } from './scope-funding';
+
+const INVITE_DAYS = 7;
+const CODE_MINUTES = 10;
+const MAX_CODE_ATTEMPTS = 5;
+export const TALK_EMPTY_STATE =
+  'Ask BuildMyHouse a question, get help with your project, or ask us to mediate.';
+
+@Injectable()
+export class ProjectChatService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwt: JwtAuthService,
+    private readonly email: EmailService,
+    private readonly openai: OpenAIService,
+    private readonly ws: WebSocketService,
+  ) {}
+
+  async listContractorChats(userId: string, role: string, projectId: string) {
+    const project = await this.loadProject(projectId);
+    await this.assertProjectMember(project, userId, role);
+    await this.ensurePrimary(project);
+    const rows = await this.prisma.projectContractor.findMany({
+      where: { projectId },
+      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+    });
+    const visible = role === 'admin' || project.homeownerId === userId
+      ? rows
+      : rows.filter((row) => row.contractorUserId === userId);
+    const chats = [];
+    for (const row of visible) {
+      const unreadCount = await this.prisma.message.count({
+        where: { conversationId: row.conversationId, senderId: { not: userId }, read: false },
+      });
+      const funded = await this.scopeFunded(row);
+      chats.push({
+        id: row.id,
+        role: row.role,
+        name: row.name,
+        email: project.homeownerId === userId || role === 'admin' ? row.email : undefined,
+        contractorUserId: row.contractorUserId,
+        conversationId: row.conversationId,
+        status: row.status,
+        isPrimary: row.isPrimary,
+        unreadCount,
+        scopeWritten: Boolean(row.scopeStatus),
+        scopeStatus: row.scopeStatus,
+        dashboardReady: Boolean(row.scopeStatus) || (row.isPrimary && (await this.primaryHasStages(projectId))),
+        contactsOpen: funded,
+      });
+    }
+    return { projectId, projectName: project.name, chats };
+  }
+
+  async openContractorChat(userId: string, role: string, projectId: string, contractorId?: string) {
+    const listed = await this.listContractorChats(userId, role, projectId);
+    const selected = contractorId
+      ? listed.chats.find((chat) => chat.id === contractorId || chat.contractorUserId === contractorId)
+      : listed.chats[0];
+    if (!selected) throw new NotFoundException('This contractor chat is not on the project.');
+    const row = await this.prisma.projectContractor.findUnique({ where: { id: selected.id } });
+    if (!row) throw new NotFoundException('This contractor chat is not on the project.');
+    await this.assertChatMember(row, userId, role);
+    const messages = await this.prisma.message.findMany({
+      where: { conversationId: row.conversationId, visibility: 'all' },
+      include: { sender: { select: { id: true, fullName: true, email: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    return {
+      ...selected,
+      projectName: listed.projectName,
+      scope: this.scopeView(row, role === 'general_contractor' || role === 'subcontractor'),
+      messages,
+    };
+  }
+
+  async sendContractorMessage(userId: string, role: string, conversationId: string, content: string, type: 'text' | 'image' | 'file' = 'text') {
+    const row = await this.prisma.projectContractor.findUnique({ where: { conversationId } });
+    if (!row) throw new NotFoundException('Conversation not found');
+    await this.assertChatMember(row, userId, role);
+    if (type === 'text') {
+      const blocked = await this.contactBlock(row, userId, content);
+      if (blocked) return blocked;
+    }
+    const message = await this.prisma.message.create({
+      data: { conversationId, senderId: userId, content, type },
+      include: { sender: { select: { id: true, fullName: true, email: true } } },
+    });
+    await this.prisma.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
+    this.ws.emitNewMessage(conversationId, message);
+    return message;
+  }
+
+  async saveScope(userId: string, role: string, contractorId: string, input: AgreementInput) {
+    const row = await this.requireContractorRow(contractorId);
+    if (role === 'admin') throw new ForbiddenException('The contractor writes the scope in their chat.');
+    if (row.contractorUserId !== userId) throw new ForbiddenException('Only this contractor can write the scope.');
+    const normalized = normalizeAgreement(input);
+    const problems = agreementProblems(normalized);
+    if (problems.length) throw new BadRequestException(problems.join(' '));
+    const updated = await this.prisma.projectContractor.update({
+      where: { id: row.id },
+      data: {
+        scopeTitle: normalized.title,
+        scopeBody: normalized.scope,
+        scopeExclusions: normalized.exclusions || null,
+        scopeMaterialsBy: normalized.materialsBy || null,
+        scopeStages: normalized.stages,
+        scopeStatus: 'proposed',
+        scopeVersion: row.scopeVersion + 1,
+        contractorAmount: normalized.contractorAmount,
+        homeownerApprovedAt: null,
+        contractorApprovedAt: new Date(),
+        status: 'scoped',
+      },
+    });
+    await this.system(row.conversationId, userId, 'The contractor sent a scope for this work.', { kind: 'scope_proposed', version: updated.scopeVersion });
+    return this.scopeView(updated, true);
+  }
+
+  async generateScope(userId: string, role: string, contractorId: string) {
+    const row = await this.requireContractorRow(contractorId);
+    if (role === 'admin') throw new ForbiddenException('The contractor writes the scope in their chat.');
+    if (row.contractorUserId !== userId) throw new ForbiddenException('Only this contractor can write the scope.');
+    const project = await this.loadProject(row.projectId);
+    const transcript = await this.transcript(row.conversationId);
+    let draft: { agreement?: AgreementInput; questions?: string[] } | null = null;
+    try {
+      const generated = await this.openai.draftJobAgreementFromChat({
+        title: project.name,
+        city: project.city || '',
+        state: project.state || '',
+        serviceCategory: row.role,
+        transcript,
+      });
+      if (generated) draft = interpretAiDraft(generated.draft, transcript, 'undecided');
+    } catch {
+      draft = null;
+    }
+    if (!draft) {
+      draft = draftFromConversation({ title: project.name, homeownerText: transcript, inspectionChoice: 'skipped' });
+      if (draft.agreement && !pricesAreInSource(draft.agreement.contractorAmount, transcript)) {
+        draft = { questions: ['What price, in naira, did you both agree?'] };
+      }
+    }
+    if (draft.questions || !draft.agreement) {
+      return { questions: draft.questions || ['What price, in naira, did you both agree?'] };
+    }
+    return this.saveScope(userId, role, contractorId, draft.agreement);
+  }
+
+  async suggestScope(userId: string, role: string, contractorId: string, input: { transcript?: string; audioBase64?: string; mimeType?: string }) {
+    const row = await this.requireContractorRow(contractorId);
+    if (row.contractorUserId !== userId) throw new ForbiddenException('Only this contractor can write the scope.');
+    const project = await this.loadProject(row.projectId);
+    let voice = '';
+    if (input.audioBase64) {
+      const audio = Buffer.from(input.audioBase64, 'base64');
+      if (audio.length > 8 * 1024 * 1024) throw new BadRequestException('That voice note is too long.');
+      voice = (await this.openai.transcribeJobAudio(audio, input.mimeType || 'audio/webm')) || '';
+    }
+    const transcript = [await this.transcript(row.conversationId), input.transcript || '', voice].filter(Boolean).join('\n');
+    const suggested = await this.openai.suggestJobQuote({
+      title: project.name,
+      area: [project.city, project.state].filter(Boolean).join(', '),
+      transcript,
+    });
+    if (!suggested) {
+      const fallback = draftFromConversation({ title: project.name, homeownerText: transcript, inspectionChoice: 'skipped' });
+      if (!fallback.agreement) return { questions: fallback.questions || ['What price, in naira, did you both agree?'], voiceTranscript: voice };
+      return { ...fallback.agreement, voiceTranscript: voice };
+    }
+    return { ...suggested, voiceTranscript: voice, voiceMissing: Boolean(input.audioBase64) && !voice };
+  }
+
+  async approveScope(userId: string, contractorId: string) {
+    const row = await this.requireContractorRow(contractorId);
+    const project = await this.loadProject(row.projectId);
+    if (project.homeownerId !== userId && row.contractorUserId !== userId) {
+      throw new ForbiddenException('You cannot approve this scope.');
+    }
+    if (!row.scopeStatus || row.scopeStatus === 'accepted') {
+      if (row.scopeStatus === 'accepted') return this.scopeView(row, row.contractorUserId === userId);
+      throw new BadRequestException('There is no scope to approve yet.');
+    }
+    const data = project.homeownerId === userId
+      ? { homeownerApprovedAt: new Date() }
+      : { contractorApprovedAt: new Date() };
+    const updated = await this.prisma.projectContractor.update({ where: { id: row.id }, data });
+    const both = Boolean(updated.homeownerApprovedAt && updated.contractorApprovedAt);
+    if (both) {
+      await this.prisma.projectContractor.update({ where: { id: row.id }, data: { scopeStatus: 'accepted' } });
+      await this.writeScopeStages(updated);
+      await this.system(row.conversationId, userId, 'Both people approved this scope. The dashboard is ready.', { kind: 'scope_accepted' });
+    }
+    const fresh = await this.requireContractorRow(contractorId);
+    return this.scopeView(fresh, row.contractorUserId === userId);
+  }
+
+  async requestScopeChanges(userId: string, contractorId: string) {
+    const row = await this.requireContractorRow(contractorId);
+    const project = await this.loadProject(row.projectId);
+    if (project.homeownerId !== userId) throw new ForbiddenException('Only the homeowner can ask for changes.');
+    if (!row.scopeStatus || row.scopeStatus === 'accepted') {
+      throw new BadRequestException('This scope is no longer open.');
+    }
+    const updated = await this.prisma.projectContractor.update({
+      where: { id: row.id },
+      data: { scopeStatus: 'changes_requested', homeownerApprovedAt: null, contractorApprovedAt: null },
+    });
+    await this.system(row.conversationId, userId, 'The homeowner asked for changes to the scope.', { kind: 'scope_changes' });
+    return this.scopeView(updated, false);
+  }
+
+  async scopeDashboard(userId: string, role: string, projectId: string, contractorId: string) {
+    const row = await this.requireContractorRow(contractorId);
+    if (row.projectId !== projectId) throw new NotFoundException('This scope is not on the project.');
+    await this.assertChatMember(row, userId, role);
+    const project = await this.loadProject(projectId);
+    const stages = stagesForScope(project.stages || [], row.id, row.isPrimary);
+    if (!row.scopeStatus && !(row.isPrimary && stages.length)) {
+      throw new BadRequestException('The dashboard opens after the scope is written.');
+    }
+    const money = stages.reduce((sum, stage) => sum + (Number(stage.estimatedCost) || 0), 0);
+    const deposits = stages.reduce((sum, stage) => sum + (Number(stage.depositDue ?? stage.estimatedCost) || 0), 0);
+    return {
+      projectId,
+      contractorId: row.id,
+      name: row.name,
+      role: row.role,
+      stages,
+      contractorAmount: row.contractorAmount ?? money,
+      totalPayable: deposits,
+      funded: await this.scopeFunded(row),
+    };
+  }
+
+  async addContractor(adminId: string, role: string, projectId: string, input: { role: string; name: string; email: string }) {
+    if (role !== 'admin') throw new ForbiddenException('Only admin can add a contractor.');
+    const project = await this.loadProject(projectId);
+    await this.ensurePrimary(project);
+    const name = String(input.name || '').trim();
+    const email = String(input.email || '').trim().toLowerCase();
+    const contractorRole = String(input.role || '').trim();
+    if (!name || !email.includes('@') || !contractorRole) {
+      throw new BadRequestException('Enter the role, name, and email.');
+    }
+    const existingUser = await this.prisma.user.findUnique({ where: { email } });
+    if (existingUser && !accountRoleFits('provider', existingUser.role)) {
+      throw new BadRequestException('This email already belongs to a different kind of BuildMyHouse account. It was not changed.');
+    }
+    const conversation = await this.prisma.conversation.create({
+      data: {
+        kind: 'direct',
+        projectId,
+        participants: {
+          connect: [
+            { id: project.homeownerId },
+            ...(existingUser ? [{ id: existingUser.id }] : []),
+          ],
+        },
+      },
+    });
+    const issued = this.issueToken();
+    const row = await this.prisma.projectContractor.create({
+      data: {
+        projectId,
+        contractorUserId: existingUser?.id || null,
+        role: contractorRole,
+        name,
+        email,
+        conversationId: conversation.id,
+        status: existingUser ? 'joined' : 'invited',
+        inviteTokenHash: issued.hash,
+        inviteExpiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000),
+      },
+    });
+    if (existingUser) {
+      await this.prisma.conversation.update({
+        where: { id: conversation.id },
+        data: { participants: { connect: { id: existingUser.id } } },
+      });
+    }
+    const link = `${this.providerUrl()}/p/${issued.token}`;
+    await this.mail(
+      email,
+      `BuildMyHouse added you to ${project.name}`,
+      `Hello ${name}, BuildMyHouse added you to ${project.name} as ${contractorRole}. Open this link and enter the code we email you: ${link}`,
+    );
+    const thread = await this.ensureAdminThread(projectId, project.homeownerId);
+    await this.prisma.message.create({
+      data: {
+        conversationId: thread.conversationId,
+        senderId: adminId,
+        content: `${name} was added as ${contractorRole}. A private chat with the homeowner is open.`,
+        type: 'system',
+      },
+    });
+    return { id: row.id, conversationId: conversation.id, inviteSent: true };
+  }
+
+  async previewInvite(token: string) {
+    const row = await this.invite(token);
+    const project = await this.loadProject(row.projectId);
+    return {
+      name: row.name,
+      role: row.role,
+      projectName: project.name,
+      city: project.city,
+      expired: false,
+    };
+  }
+
+  async requestInviteCode(token: string, emailRaw: string, name?: string) {
+    const row = await this.invite(token);
+    const email = emailRaw.trim().toLowerCase();
+    if (row.email.toLowerCase() !== email) throw new BadRequestException('Use the email this invite was made for.');
+    const recent = await this.prisma.projectContractorCode.count({
+      where: { projectContractorId: row.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } },
+    });
+    if (recent >= 3) throw new BadRequestException('Too many codes. Wait 10 minutes and try again.');
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await this.prisma.projectContractorCode.create({
+      data: {
+        projectContractorId: row.id,
+        email,
+        codeHash: sha256(code),
+        expiresAt: new Date(Date.now() + CODE_MINUTES * 60 * 1000),
+      },
+    });
+    if (name && !row.name) {
+      await this.prisma.projectContractor.update({ where: { id: row.id }, data: { name: name.trim() } });
+    }
+    await this.mail(email, 'Your BuildMyHouse code', `Your code is ${code}. It expires in ${CODE_MINUTES} minutes.`);
+    return { ok: true };
+  }
+
+  async verifyInviteCode(token: string, emailRaw: string, code: string) {
+    const row = await this.invite(token);
+    const email = emailRaw.trim().toLowerCase();
+    const stored = await this.prisma.projectContractorCode.findFirst({
+      where: { projectContractorId: row.id, email, consumedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!stored || stored.expiresAt < new Date()) throw new BadRequestException('That code has expired. Ask for a new one.');
+    if (stored.attempts >= MAX_CODE_ATTEMPTS) throw new ForbiddenException('Too many tries. Wait 10 minutes and ask for a new code.');
+    if (stored.codeHash !== sha256(code.trim())) {
+      await this.prisma.projectContractorCode.update({ where: { id: stored.id }, data: { attempts: { increment: 1 } } });
+      throw new BadRequestException('That code is not right.');
+    }
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing && !accountRoleFits('provider', existing.role)) {
+      throw new ForbiddenException('This email already belongs to a different kind of BuildMyHouse account. It was not changed.');
+    }
+    const user = existing || await this.createContractorUser(row.name, email, row.role);
+    await this.prisma.projectContractorCode.update({ where: { id: stored.id }, data: { consumedAt: new Date() } });
+    await this.prisma.projectContractor.update({
+      where: { id: row.id },
+      data: { contractorUserId: user.id, status: 'joined', inviteConsumedAt: new Date() },
+    });
+    await this.prisma.conversation.update({
+      where: { id: row.conversationId },
+      data: { participants: { connect: { id: user.id } } },
+    });
+    const accessToken = await this.jwt.generateToken(user.id, user.email, user.role, '30d');
+    return { token: accessToken, projectId: row.projectId, contractorId: row.id, conversationId: row.conversationId };
+  }
+
+  async openAdminThread(userId: string, role: string, projectId: string, personId?: string) {
+    const project = await this.loadProject(projectId);
+    const targetId = role === 'admin' ? (personId || project.homeownerId) : userId;
+    if (role !== 'admin') {
+      await this.assertProjectMember(project, userId, role);
+      if (targetId !== userId) throw new ForbiddenException('You can only open your own Talk to BuildMyHouse thread.');
+    }
+    const thread = await this.ensureAdminThread(projectId, targetId);
+    const messages = await this.prisma.message.findMany({
+      where: { conversationId: thread.conversationId },
+      include: { sender: { select: { id: true, fullName: true, email: true, role: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    const person = await this.prisma.user.findUnique({ where: { id: targetId }, select: { id: true, fullName: true, role: true } });
+    return {
+      id: thread.id,
+      projectId,
+      projectName: project.name,
+      conversationId: thread.conversationId,
+      person,
+      emptyState: TALK_EMPTY_STATE,
+      messages,
+    };
+  }
+
+  async sendAdminThreadMessage(userId: string, role: string, projectId: string, content: string, personId?: string) {
+    const opened = await this.openAdminThread(userId, role, projectId, personId);
+    const text = String(content || '').trim();
+    if (!text) throw new BadRequestException('Write a message.');
+    const message = await this.prisma.message.create({
+      data: { conversationId: opened.conversationId, senderId: userId, content: text, type: 'text' },
+      include: { sender: { select: { id: true, fullName: true, email: true } } },
+    });
+    await this.prisma.conversation.update({ where: { id: opened.conversationId }, data: { updatedAt: new Date() } });
+    await this.prisma.projectAdminThread.update({ where: { id: opened.id }, data: { updatedAt: new Date() } });
+    this.ws.emitNewMessage(opened.conversationId, message);
+    return message;
+  }
+
+  async requestAddContractor(userId: string, projectId: string, note?: string) {
+    const project = await this.loadProject(projectId);
+    if (project.homeownerId !== userId) throw new ForbiddenException('Only the homeowner can ask to add a contractor.');
+    const text = String(note || '').trim() || 'Add a contractor';
+    return this.sendAdminThreadMessage(userId, 'homeowner', projectId, text.startsWith('Add a contractor') ? text : `Add a contractor: ${text}`);
+  }
+
+  async listAdminThreads() {
+    const threads = await this.prisma.projectAdminThread.findMany({
+      include: {
+        project: { select: { id: true, name: true, city: true } },
+        user: { select: { id: true, fullName: true, role: true, email: true } },
+        conversation: {
+          include: { messages: { orderBy: { createdAt: 'desc' }, take: 1 } },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+    return threads.map((thread) => ({
+      id: thread.id,
+      projectId: thread.projectId,
+      projectName: thread.project.name,
+      city: thread.project.city,
+      person: thread.user,
+      lastMessage: thread.conversation.messages[0]?.content || '',
+      updatedAt: thread.updatedAt,
+    }));
+  }
+
+  async listStageDisputesForPerson(userId: string, role: string, projectId: string) {
+    const project = await this.loadProject(projectId);
+    await this.assertProjectMember(project, userId, role);
+    const where = role === 'admin' || project.homeownerId === userId
+      ? { projectId }
+      : { projectId, generalContractorId: userId };
+    return this.prisma.projectStageDispute.findMany({
+      where,
+      include: { stage: { select: { id: true, name: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async conversationContactsOpen(conversationId: string): Promise<boolean> {
+    const row = await this.prisma.projectContractor.findUnique({ where: { conversationId } });
+    if (!row) {
+      const conversation = await this.prisma.conversation.findUnique({ where: { id: conversationId } });
+      if (!conversation?.projectId || conversation.kind !== 'direct') return true;
+      const project = await this.prisma.project.findUnique({
+        where: { id: conversation.projectId },
+        include: { stages: { orderBy: { order: 'asc' } } },
+      });
+      if (!project) return true;
+      await this.ensurePrimary(project);
+      const primary = await this.prisma.projectContractor.findFirst({ where: { projectId: project.id, isPrimary: true } });
+      if (!primary) return false;
+      return this.scopeFunded(primary);
+    }
+    return this.scopeFunded(row);
+  }
+
+  async assertConversationAccess(conversationId: string, userId: string, role?: string) {
+    const allowed = await canUseConversation(this.prisma, conversationId, userId, role);
+    if (!allowed) throw new ForbiddenException('You do not have access to this conversation.');
+  }
+
+  async isProjectContractor(userId: string, projectId: string) {
+    const row = await this.prisma.projectContractor.findFirst({
+      where: { projectId, contractorUserId: userId },
+    });
+    return Boolean(row);
+  }
+
+  private async ensurePrimary(project: { id: string; homeownerId: string; generalContractorId: string | null; name: string }) {
+    if (!project.generalContractorId) return null;
+    const existing = await this.prisma.projectContractor.findFirst({
+      where: { projectId: project.id, isPrimary: true },
+    });
+    if (existing) {
+      await this.prisma.stage.updateMany({
+        where: { projectId: project.id, projectContractorId: null },
+        data: { projectContractorId: existing.id },
+      });
+      return existing;
+    }
+    const gc = await this.prisma.user.findUnique({
+      where: { id: project.generalContractorId },
+      select: { id: true, fullName: true, email: true },
+    });
+    if (!gc) return null;
+    const candidates = await this.prisma.conversation.findMany({
+      where: { kind: 'direct', projectId: project.id, participants: { some: { id: project.homeownerId } } },
+      include: { participants: { select: { id: true } } },
+    });
+    let conversation = candidates.find((row) => row.participants.some((person) => person.id === gc.id));
+    if (!conversation) {
+      conversation = await this.prisma.conversation.create({
+        data: {
+          kind: 'direct',
+          projectId: project.id,
+          participants: { connect: [{ id: project.homeownerId }, { id: gc.id }] },
+        },
+        include: { participants: { select: { id: true } } },
+      });
+    }
+    const row = await this.prisma.projectContractor.create({
+      data: {
+        projectId: project.id,
+        contractorUserId: gc.id,
+        role: 'GC',
+        name: gc.fullName,
+        email: gc.email,
+        conversationId: conversation.id,
+        status: 'joined',
+        isPrimary: true,
+        scopeStatus: (await this.primaryHasStages(project.id)) ? 'accepted' : null,
+      },
+    });
+    await this.prisma.stage.updateMany({
+      where: { projectId: project.id, projectContractorId: null },
+      data: { projectContractorId: row.id },
+    });
+    return row;
+  }
+
+  private async writeScopeStages(row: { id: string; projectId: string; isPrimary: boolean; scopeStages: unknown; contractorAmount: number | null }) {
+    if (row.isPrimary) {
+      const existing = await this.prisma.stage.count({ where: { projectId: row.projectId, projectContractorId: row.id } });
+      if (existing) return;
+    } else {
+      await this.prisma.stage.deleteMany({ where: { projectContractorId: row.id, status: 'not_started' } });
+    }
+    const stages = Array.isArray(row.scopeStages) ? row.scopeStages as Array<{ name: string; amount: number; duration?: string; doneWhen?: string }> : [];
+    if (!stages.length) return;
+    const breakdown = priceBreakdown(row.contractorAmount || stages.reduce((sum, stage) => sum + Number(stage.amount || 0), 0), stages.map((stage) => ({
+      name: stage.name,
+      doneWhen: stage.doneWhen || 'The agreed work for this stage is done.',
+      amount: Number(stage.amount) || 0,
+      duration: stage.duration || 'As agreed',
+    })));
+    const last = await this.prisma.stage.findFirst({ where: { projectId: row.projectId }, orderBy: { order: 'desc' } });
+    let order = (last?.order || 0) + 1;
+    for (const stage of breakdown.stages) {
+      await this.prisma.stage.create({
+        data: {
+          projectId: row.projectId,
+          projectContractorId: row.id,
+          name: stage.name,
+          order,
+          status: 'not_started',
+          estimatedCost: stage.amount,
+          depositDue: stage.depositDue,
+          estimatedDuration: stage.duration,
+        },
+      });
+      order += 1;
+    }
+  }
+
+  private async scopeFunded(row: { id: string; projectId: string; isPrimary: boolean }) {
+    const project = await this.prisma.project.findUnique({
+      where: { id: row.projectId },
+      include: {
+        stages: { orderBy: { order: 'asc' } },
+        payments: { where: { status: { in: ['completed', 'refunded'] } } },
+      },
+    });
+    if (!project) return false;
+    const stages = stagesForScope(project.stages, row.id, row.isPrimary);
+    const totalPayable = stages.reduce((sum, stage) => sum + (Number(stage.depositDue ?? stage.estimatedCost) || 0), 0);
+    return scopeFirstStageFunded({
+      isPrimary: row.isPrimary,
+      paymentModel: row.isPrimary ? project.paymentModel : 'pay_by_stage',
+      stages,
+      payments: project.payments,
+      totalPayable: row.isPrimary ? (project.budget || totalPayable) : totalPayable,
+    });
+  }
+
+  private async contactBlock(row: { conversationId: string; id: string; projectId: string; isPrimary: boolean }, userId: string, content: string) {
+    if (await this.scopeFunded(row)) return null;
+    const recentRows = await this.prisma.message.findMany({
+      where: {
+        conversationId: row.conversationId,
+        senderId: userId,
+        type: 'text',
+        createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { content: true },
+    });
+    const recent = recentRows.map((item) => item.content).join('\n');
+    const split = blocksSplitNumbers(content, recentRows.map((item) => item.content));
+    const contact = detectContact(content, recent);
+    const action = split ? 'block' : contact ? contactAction(content, recent) : 'allow';
+    const kind = split ? 'phone' : contact;
+    if (action === 'block' && kind) {
+      return { ok: false, code: 'contact_blocked', kind, message: CONTACT_BLOCKED_LINE };
+    }
+    return null;
+  }
+
+  private async ensureAdminThread(projectId: string, userId: string) {
+    const existing = await this.prisma.projectAdminThread.findUnique({
+      where: { projectId_userId: { projectId, userId } },
+    });
+    if (existing) return existing;
+    const conversation = await this.prisma.conversation.create({
+      data: {
+        kind: 'admin',
+        projectId,
+        participants: { connect: [{ id: userId }] },
+      },
+    });
+    return this.prisma.projectAdminThread.create({
+      data: { projectId, userId, conversationId: conversation.id },
+    });
+  }
+
+  private async loadProject(projectId: string) {
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      include: { stages: { orderBy: { order: 'asc' } } },
+    });
+    if (!project) throw new NotFoundException('Project not found');
+    return project;
+  }
+
+  private async assertProjectMember(project: { id: string; homeownerId: string; generalContractorId: string | null }, userId: string, role: string) {
+    if (role === 'admin') return;
+    if (project.homeownerId === userId || project.generalContractorId === userId) return;
+    if (await this.isProjectContractor(userId, project.id)) return;
+    throw new ForbiddenException('You do not have access to this project.');
+  }
+
+  private async assertChatMember(row: { projectId: string; contractorUserId: string | null; conversationId: string }, userId: string, role: string) {
+    const project = await this.loadProject(row.projectId);
+    if (role === 'admin') throw new ForbiddenException('Open this person in Talk to BuildMyHouse.');
+    if (project.homeownerId === userId) return;
+    if (row.contractorUserId === userId) return;
+    throw new ForbiddenException('You do not have access to this conversation.');
+  }
+
+  private async requireContractorRow(id: string) {
+    const row = await this.prisma.projectContractor.findUnique({ where: { id } });
+    if (!row) throw new NotFoundException('Contractor not found');
+    return row;
+  }
+
+  private scopeView(row: any, contractorView: boolean) {
+    if (!row.scopeStatus && !row.scopeStages) return null;
+    const stages = Array.isArray(row.scopeStages) ? row.scopeStages : [];
+    return {
+      title: row.scopeTitle,
+      scope: row.scopeBody,
+      exclusions: row.scopeExclusions,
+      materialsBy: row.scopeMaterialsBy,
+      stages: contractorView
+        ? stages.map((stage: any) => ({ name: stage.name, amount: stage.amount, doneWhen: stage.doneWhen, duration: stage.duration }))
+        : stages,
+      contractorAmount: row.contractorAmount,
+      status: row.scopeStatus,
+      version: row.scopeVersion,
+      homeownerApproved: Boolean(row.homeownerApprovedAt),
+      contractorApproved: Boolean(row.contractorApprovedAt),
+    };
+  }
+
+  private async transcript(conversationId: string) {
+    const rows = await this.prisma.message.findMany({
+      where: { conversationId, type: 'text', visibility: 'all' },
+      orderBy: { createdAt: 'asc' },
+      select: { content: true },
+    });
+    return rows.map((row) => row.content).join('\n');
+  }
+
+  private async system(conversationId: string, senderId: string, content: string, payload: Record<string, unknown>) {
+    await this.prisma.message.create({
+      data: { conversationId, senderId, content, type: 'system', payload: payload as any },
+    });
+  }
+
+  private async primaryHasStages(projectId: string) {
+    return (await this.prisma.stage.count({ where: { projectId } })) > 0;
+  }
+
+  private async invite(token: string) {
+    const row = await this.prisma.projectContractor.findUnique({ where: { inviteTokenHash: sha256(token) } });
+    if (!row || !row.inviteExpiresAt || row.inviteExpiresAt < new Date()) {
+      throw new NotFoundException('This link is not valid.');
+    }
+    return row;
+  }
+
+  private async createContractorUser(name: string, email: string, specialty: string) {
+    const user = await this.prisma.user.create({
+      data: {
+        email,
+        fullName: name,
+        password: await bcrypt.hash(randomBytes(24).toString('hex'), 10),
+        role: 'general_contractor',
+        signupSource: 'admin_created',
+        signupApp: 'project_chat',
+        managedParticipant: true,
+        profileSetupCompleted: false,
+      },
+    });
+    await this.prisma.contractor.create({
+      data: {
+        userId: user.id,
+        name,
+        specialty,
+        location: 'Nigeria',
+        verified: false,
+        hiringFee: 0,
+        type: 'general_contractor',
+        platformKind: 'artisan',
+      },
+    });
+    return user;
+  }
+
+  private issueToken() {
+    const token = tokenString();
+    return { token, hash: sha256(token) };
+  }
+
+  private providerUrl() {
+    return (process.env.JOB_CHAT_PROVIDER_URL || process.env.CONTRACTOR_APP_URL || 'https://gc.buildmyhouse.app').replace(/\/$/, '');
+  }
+
+  private async mail(to: string, subject: string, text: string) {
+    try {
+      await this.email.send({ to, subject, text, html: `<p>${text.replace(/\n/g, '<br>')}</p>` });
+    } catch {
+      // The invite row stays even if the email misses.
+    }
+  }
+}
+
+function sha256(value: string) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function tokenString() {
+  const alphabet = 'abcdefghijkmnopqrstuvwxyz23456789';
+  return Array.from(randomBytes(10), (byte) => alphabet[byte % alphabet.length]).join('');
+}

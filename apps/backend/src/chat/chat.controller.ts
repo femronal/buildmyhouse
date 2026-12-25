@@ -45,7 +45,7 @@ export class ChatController {
   @Get('conversations/:conversationId/messages')
   @UseGuards(JwtAuthGuard)
   async getMessages(@Request() req: any, @Param('conversationId') conversationId: string) {
-    return this.chatService.getConversationMessages(conversationId, req.user.sub);
+    return this.chatService.getConversationMessages(conversationId, req.user.sub, req.user.role);
   }
 
   @Post('conversations/:conversationId/messages')
@@ -61,6 +61,7 @@ export class ChatController {
       senderId,
       body.content,
       body.type || 'text',
+      req.user.role,
     );
   }
 
@@ -78,7 +79,7 @@ export class ChatController {
     @Param('conversationId') conversationId: string,
   ) {
     const userId = req.user.sub;
-    const count = await this.chatService.getConversationUnreadCount(conversationId, userId);
+    const count = await this.chatService.getConversationUnreadCount(conversationId, userId, req.user.role);
     return { unreadCount: count };
   }
 
@@ -89,7 +90,7 @@ export class ChatController {
     @Param('conversationId') conversationId: string,
   ) {
     const userId = req.user.sub;
-    return this.chatService.markConversationAsRead(conversationId, userId);
+    return this.chatService.markConversationAsRead(conversationId, userId, req.user.role);
   }
 }
 

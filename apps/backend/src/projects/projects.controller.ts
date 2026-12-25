@@ -581,6 +581,11 @@ export class ProjectsController {
       return project;
     }
 
+    const extraContractor = await this.projectsService.isProjectContractor(userId, id);
+    if (extraContractor) {
+      return this.projectsService.scopeProjectForContractor(project, userId);
+    }
+
     // Check if user is a subcontractor with an accepted request for this project
     if (userRole === 'subcontractor') {
       const hasAcceptedRequest = await this.projectsService.hasAcceptedRequestForProject(userId, id);

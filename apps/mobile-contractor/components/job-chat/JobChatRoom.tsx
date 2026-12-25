@@ -45,7 +45,7 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
     <SharedRoom
       jobId={jobId}
       client={client}
-      projectPath={(id) => `https://gc.buildmyhouse.app/contractor/gc-project-detail?id=${id}`}
+      projectPath={(id) => `https://gc.buildmyhouse.app/contractor/chat?projectId=${id}`}
       onUpload={upload}
       onVerify={() => {
         if (Platform.OS === 'web') window.location.assign('/contractor/verification');

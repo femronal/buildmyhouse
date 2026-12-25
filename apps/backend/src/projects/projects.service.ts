@@ -1191,10 +1191,18 @@ export class ProjectsService {
     const project = stage?.project;
     const model = project?.paymentModel as PaymentModel | null;
     if (!isPaymentModel(model)) return;
-    const stages = await this.prisma.stage.findMany({
+    if (stage.projectContractorId) {
+      const scope = await this.prisma.projectContractor.findUnique({ where: { id: stage.projectContractorId } });
+      if (scope && !scope.isPrimary) {
+        const paid = await this.prisma.payment.findFirst({ where: { stageId: stage.id, status: 'completed' } });
+        if (paid) return;
+        throw new BadRequestException('This stage cannot start until the homeowner has deposited the money for it.');
+      }
+    }
+    const stages = await this.primaryStages(stage.projectId, await this.prisma.stage.findMany({
       where: { projectId: stage.projectId },
       orderBy: { order: 'asc' },
-    });
+    }));
     const payments = await this.prisma.payment.findMany({
       where: { projectId: stage.projectId, status: { in: ['completed', 'refunded'] } },
       select: { amount: true, status: true },
@@ -1222,8 +1230,10 @@ export class ProjectsService {
   }
 
   private stageStartContext(project: any) {
-    const deposits = this.stageDepositsOf(project);
-    const totalPayable = this.invoiceTotal(project);
+    const stages = project.stages || [];
+    const scoped = { ...project, stages };
+    const deposits = this.stageDepositsOf(scoped);
+    const totalPayable = this.invoiceTotal(scoped);
     const received = netReceived(project.payments);
     const requests = readStageStartRequests(project.aiAnalysis);
     return {
@@ -1233,7 +1243,7 @@ export class ProjectsService {
       requests,
       stageStart: buildStageStart({
         paymentModel: project.paymentModel,
-        stages: project.stages || [],
+        stages: scoped.stages,
         deposits,
         totalPayable,
         received,
@@ -1249,14 +1259,133 @@ export class ProjectsService {
       select: { status: true, amount: true },
     });
     const planRequest = (project.projectRequests || []).find((item: any) => !item.stageId) || null;
+    const stages = await this.primaryStages(project.id, project.stages || []);
     return {
       ...project,
       stageStart: this.stageStartContext({
         ...project,
+        stages,
         payments,
         projectRequests: planRequest ? [planRequest] : [],
       }).stageStart,
     };
+  }
+
+  async isProjectContractor(userId: string, projectId: string) {
+    const row = await this.prisma.projectContractor.findFirst({
+      where: { projectId, contractorUserId: userId },
+      select: { id: true },
+    });
+    return Boolean(row);
+  }
+
+  async scopeProjectForContractor(project: any, userId: string) {
+    if (!this.prisma.projectContractor?.findFirst) return project;
+    const scope = await this.prisma.projectContractor.findFirst({
+      where: { projectId: project.id, contractorUserId: userId },
+    });
+    if (!scope || scope.isPrimary) return project;
+    const stages = (project.stages || []).filter((stage: any) => stage.projectContractorId === scope.id);
+    const payments = await this.prisma.payment.findMany({
+      where: { projectId: project.id, status: { in: ['completed', 'refunded'] } },
+      select: { stageId: true, status: true, amount: true },
+    });
+    const funded = stages[0]
+      ? payments.some((payment: any) => payment.stageId === stages[0].id && payment.status === 'completed')
+      : false;
+    const homeowner = project.homeowner
+      ? {
+          id: project.homeowner.id,
+          fullName: project.homeowner.fullName,
+          ...(funded ? { email: project.homeowner.email, phone: project.homeowner.phone } : {}),
+        }
+      : project.homeowner;
+    const generalContractor = project.generalContractor
+      ? {
+          id: project.generalContractor.id,
+          fullName: project.generalContractor.fullName,
+          contractorProfile: project.generalContractor.contractorProfile
+            ? {
+                id: project.generalContractor.contractorProfile.id,
+                name: project.generalContractor.contractorProfile.name,
+                specialty: project.generalContractor.contractorProfile.specialty,
+              }
+            : null,
+        }
+      : project.generalContractor;
+    const stageIds = new Set(stages.map((stage: any) => stage.id));
+    const scopedPayments = (project.payments || []).filter((payment: any) => stageIds.has(payment.stageId));
+    const budget = stages.reduce((sum: number, stage: any) => sum + (Number(stage.depositDue ?? stage.estimatedCost) || 0), 0);
+    return {
+      ...project,
+      stages,
+      payments: scopedPayments,
+      budget,
+      homeowner,
+      generalContractor,
+      projectRequests: [],
+      moneySummary: summarizeJobMoney({ budget, stages, payments: scopedPayments }),
+    };
+  }
+
+  private async primaryStages(projectId: string, stages: any[]) {
+    if (!this.prisma.projectContractor?.findMany) return stages || [];
+    const extras = await this.prisma.projectContractor.findMany({
+      where: { projectId, isPrimary: false },
+      select: { id: true },
+    });
+    const extraIds = new Set(extras.map((row) => row.id));
+    return (stages || []).filter((stage) => !stage.projectContractorId || !extraIds.has(stage.projectContractorId));
+  }
+
+  private async requestExtraScopeStageStart(project: any, scope: any, stage: any, actor: { userId: string; role: string }, isContractor: boolean) {
+    const stages = (project.stages || []).filter((item: any) => item.projectContractorId === scope.id);
+    const next = nextStageToStart(stages);
+    if (!next || next.stage.id !== stage.id) {
+      throw new BadRequestException('This step is not ready to start.');
+    }
+    const funded = (project.payments || []).some((payment: any) => payment.stageId === stage.id && payment.status === 'completed');
+    if (funded && isContractor) {
+      const started = await this.updateStageStatus(project.id, stage.id, 'in_progress', actor.role);
+      return { outcome: 'started' as const, message: 'This step has started.', stage: started, stageStart: null };
+    }
+    if (funded) {
+      return { outcome: 'ready_for_contractor' as const, message: 'This stage is funded. Your contractor can start it.', stageStart: null };
+    }
+    const amountDue = Number(stage.depositDue ?? stage.estimatedCost) || 0;
+    return {
+      outcome: 'waiting_for_confirmation' as const,
+      message: `Send the amount for ${stage.name} to the payment account, then email the receipt. BuildMyHouse opens the stage after the payment is confirmed.`,
+      stageStart: { stageId: stage.id, stageName: stage.name, amountDue, funded: false },
+    };
+  }
+
+  private async confirmExtraScopeStageFunding(project: any, scope: any, stage: any, actorUserId: string) {
+    const stages = (project.stages || []).filter((item: any) => item.projectContractorId === scope.id);
+    const next = nextStageToStart(stages);
+    if (!next || next.stage.id !== stage.id) {
+      throw new BadRequestException('This step is not the one waiting to be funded.');
+    }
+    const due = Number(stage.depositDue ?? stage.estimatedCost) || 0;
+    const transactionId = `stage-fund-${stage.id}`;
+    const already = (project.payments || []).some((payment: any) => payment.transactionId === transactionId && payment.status === 'completed');
+    if (!already && due > 0) {
+      await this.prisma.payment.create({
+        data: {
+          projectId: project.id,
+          stageId: stage.id,
+          homeownerId: project.homeownerId,
+          amount: due,
+          status: 'completed',
+          method: 'manual',
+          transactionId,
+          confirmedById: actorUserId,
+          snapshotProjectName: project.name,
+          snapshotStageName: stage.name,
+        },
+      });
+    }
+    return { stageStart: { stageId: stage.id, stageName: stage.name, amountDue: due, funded: true } };
   }
 
   private async saveStageStartRequest(project: any, stageId: string, patch: { requestedAt?: string | null; homeownerReadyAt?: string | null; fundedNotifiedAt?: string | null }) {
@@ -1326,20 +1455,30 @@ export class ProjectsService {
     });
     if (!project) throw new NotFoundException('Project not found');
     const isHomeowner = actor.role === 'homeowner' && project.homeownerId === actor.userId;
-    const isContractor = actor.role === 'general_contractor' && project.generalContractorId === actor.userId;
+    const requested = (project.stages || []).find((stage: any) => stage.id === stageId);
+    const extraScope = requested?.projectContractorId && this.prisma.projectContractor?.findUnique
+      ? await this.prisma.projectContractor.findUnique({ where: { id: requested.projectContractorId } })
+      : null;
+    const isContractor = actor.role === 'general_contractor' && (
+      project.generalContractorId === actor.userId || extraScope?.contractorUserId === actor.userId
+    );
     if (!isHomeowner && !isContractor) {
       throw new ForbiddenException('You cannot start a step on this project.');
     }
     if (project.status === 'paused') {
       throw new ForbiddenException('Project is paused for admin inspection');
     }
+    if (extraScope && !extraScope.isPrimary) {
+      return this.requestExtraScopeStageStart(project, extraScope, requested, actor, isContractor);
+    }
 
-    const next = nextStageToStart(project.stages || []);
+    const primary = await this.primaryStages(project.id, project.stages || []);
+    const next = nextStageToStart(primary);
     if (!next || next.stage.id !== stageId) {
       throw new BadRequestException('This step is not ready to start.');
     }
 
-    const context = this.stageStartContext(project);
+    const context = this.stageStartContext({ ...project, stages: primary });
     const stageStart = context.stageStart;
     if (!stageStart) throw new BadRequestException('This step is not ready to start.');
     const amountLabel = formatStageNaira(stageStart.amountDue);
@@ -1443,14 +1582,22 @@ export class ProjectsService {
       },
     });
     if (!project) throw new NotFoundException('Project not found');
+    const requested = (project.stages || []).find((stage: any) => stage.id === stageId);
+    const extraScope = requested?.projectContractorId && this.prisma.projectContractor?.findUnique
+      ? await this.prisma.projectContractor.findUnique({ where: { id: requested.projectContractorId } })
+      : null;
+    if (extraScope && !extraScope.isPrimary) {
+      return this.confirmExtraScopeStageFunding(project, extraScope, requested, actorUserId);
+    }
     if (project.paymentModel !== 'pay_by_stage') {
       throw new BadRequestException('This project is not paid stage by stage.');
     }
-    const next = nextStageToStart(project.stages || []);
+    const primary = await this.primaryStages(project.id, project.stages || []);
+    const next = nextStageToStart(primary);
     if (!next || next.stage.id !== stageId) {
       throw new BadRequestException('This step is not the one waiting to be funded.');
     }
-    const context = this.stageStartContext(project);
+    const context = this.stageStartContext({ ...project, stages: primary });
     const due = context.stageStart?.amountDue || 0;
     const transactionId = `stage-fund-${stageId}`;
     if (!context.stageStart?.funded && due > 0) {
@@ -3089,6 +3236,7 @@ export class ProjectsService {
       OR: [
         { homeownerId: userId },
         { generalContractorId: userId },
+        { projectContractors: { some: { contractorUserId: userId } } },
       ],
     };
 

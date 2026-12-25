@@ -390,6 +390,8 @@ model User {
   loggedPartnershipTouches        PartnershipTouch[]        @relation("PartnershipTouchLogger")
   bookedPartnershipMeetings       PartnershipMeeting[]      @relation("PartnershipMeetingBooker")
   partnershipStageChanges         PartnershipStageChange[]  @relation("PartnershipStageChanger")
+  projectContractors              ProjectContractor[]       @relation("ProjectContractorUser")
+  projectAdminThreads             ProjectAdminThread[]
 
   @@index([signupSource])
   @@map("users")
@@ -571,6 +573,8 @@ model Project {
   listingReviews          ListingReview[]
   partnerCommission       PartnerCommission?
   contractorPayouts       ContractorPayout[]
+  projectContractors      ProjectContractor[]
+  adminThreads            ProjectAdminThread[]
 
   @@index([needsExtraMonitoring])
   @@index([referrerId])
@@ -615,8 +619,11 @@ model Stage {
   changeRequests          StageChangeRequest[]
   professionalEngagements ProfessionalEngagement[]
   contractorPayouts       ContractorPayout[]
+  projectContractorId     String?
+  projectContractor       ProjectContractor?       @relation(fields: [projectContractorId], references: [id], onDelete: SetNull)
 
   @@index([status])
+  @@index([projectContractorId])
   @@map("stages")
 }
 
@@ -702,15 +709,17 @@ model Payment {
 model Conversation {
   id        String   @id @default(uuid())
   projectId String?
-  /// direct keeps the existing owner-contractor chat. job is a Silo Chat.
+  /// direct keeps the existing owner-contractor chat. job is a Silo Chat. admin is Talk to BuildMyHouse.
   kind      String   @default("direct")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations
-  participants User[]    @relation("Participants")
-  messages     Message[]
-  jobChat      JobChat?
+  participants      User[]              @relation("Participants")
+  messages          Message[]
+  jobChat           JobChat?
+  projectContractor ProjectContractor?
+  adminThread       ProjectAdminThread?
 
   @@index([kind])
   @@map("conversations")
@@ -5821,4 +5830,75 @@ model PartnershipAuditLog {
 
   @@index([entity, entityId])
   @@map("partnership_audit_logs")
+}
+
+/// One contractor on a project, with their own private chat, scope, and dashboard.
+model ProjectContractor {
+  id                   String    @id @default(uuid())
+  projectId            String
+  contractorUserId     String?
+  role                 String
+  name                 String
+  email                String
+  conversationId       String    @unique
+  status               String    @default("invited")
+  isPrimary            Boolean   @default(false)
+  inviteTokenHash      String?   @unique
+  inviteExpiresAt      DateTime?
+  inviteConsumedAt     DateTime?
+  scopeTitle           String?
+  scopeBody            String?   @db.Text
+  scopeExclusions      String?   @db.Text
+  scopeMaterialsBy     String?
+  scopeStages          Json?
+  scopeStatus          String?
+  scopeVersion         Int       @default(0)
+  contractorAmount     Float?
+  homeownerApprovedAt  DateTime?
+  contractorApprovedAt DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  project      Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  contractor   User?                     @relation("ProjectContractorUser", fields: [contractorUserId], references: [id], onDelete: SetNull)
+  conversation Conversation              @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  stages       Stage[]
+  codes        ProjectContractorCode[]
+
+  @@index([projectId])
+  @@index([contractorUserId])
+  @@map("project_contractors")
+}
+
+model ProjectContractorCode {
+  id                  String    @id @default(uuid())
+  projectContractorId String
+  email               String
+  codeHash            String
+  expiresAt           DateTime
+  consumedAt          DateTime?
+  attempts            Int       @default(0)
+  createdAt           DateTime  @default(now())
+
+  projectContractor ProjectContractor @relation(fields: [projectContractorId], references: [id], onDelete: Cascade)
+
+  @@index([projectContractorId, email])
+  @@map("project_contractor_codes")
+}
+
+/// Private Talk to BuildMyHouse thread for one person on one project.
+model ProjectAdminThread {
+  id             String   @id @default(uuid())
+  projectId      String
+  userId         String
+  conversationId String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@map("project_admin_threads")
 }

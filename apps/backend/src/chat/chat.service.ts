@@ -1,6 +1,14 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { WebSocketService } from '../websocket/websocket.service';
+import { canUseConversation } from './conversation-access';
+import {
+  CONTACT_BLOCKED_LINE,
+  blocksSplitNumbers,
+  contactAction,
+  detectContact,
+} from '../job-chat/job-chat.policy';
+import { scopeFirstStageFunded, stagesForScope } from '../project-chat/scope-funding';
 
 @Injectable()
 export class ChatService {
@@ -16,8 +24,13 @@ export class ChatService {
     senderId: string,
     content: string,
     type: 'text' | 'image' | 'file' = 'text',
+    role?: string,
   ) {
-    await this.assertDirectParticipant(conversationId, senderId);
+    await this.assertDirectParticipant(conversationId, senderId, role);
+    if (type === 'text') {
+      const blocked = await this.blockProjectContact(conversationId, senderId, content);
+      if (blocked) return blocked;
+    }
     // Create message in database
     const message = await this.prisma.message.create({
       data: {
@@ -129,8 +142,8 @@ export class ChatService {
   /**
    * Mark all messages in a conversation as read for a user
    */
-  async markConversationAsRead(conversationId: string, userId: string) {
-    await this.assertDirectParticipant(conversationId, userId);
+  async markConversationAsRead(conversationId: string, userId: string, role?: string) {
+    await this.assertDirectParticipant(conversationId, userId, role);
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
       include: { participants: true },
@@ -161,8 +174,8 @@ export class ChatService {
   /**
    * Get conversation messages
    */
-  async getConversationMessages(conversationId: string, userId: string) {
-    await this.assertDirectParticipant(conversationId, userId);
+  async getConversationMessages(conversationId: string, userId: string, role?: string) {
+    await this.assertDirectParticipant(conversationId, userId, role);
     return this.prisma.message.findMany({
       where: { conversationId },
       include: {
@@ -306,7 +319,7 @@ export class ChatService {
     return conversationsWithUnread;
   }
 
-  private async assertDirectParticipant(conversationId: string, userId: string) {
+  private async assertDirectParticipant(conversationId: string, userId: string, role?: string) {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
       include: { participants: { select: { id: true } } },
@@ -315,16 +328,76 @@ export class ChatService {
     if (conversation.kind === 'job') {
       throw new ForbiddenException('Open this job chat from its own link.');
     }
-    if (!conversation.participants.some((participant) => participant.id === userId)) {
+    const userRole = role || (await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } }))?.role;
+    const allowed = await canUseConversation(this.prisma, conversationId, userId, userRole);
+    if (!allowed) {
       throw new ForbiddenException('You do not have access to this conversation.');
     }
+  }
+
+  private async blockProjectContact(conversationId: string, senderId: string, content: string) {
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      include: { participants: { select: { id: true } } },
+    });
+    if (!conversation?.projectId || conversation.kind !== 'direct') return null;
+    const project = await this.prisma.project.findUnique({
+      where: { id: conversation.projectId },
+      include: {
+        stages: { orderBy: { order: 'asc' } },
+        payments: { where: { status: { in: ['completed', 'refunded'] } } },
+      },
+    });
+    if (!project) return null;
+    let row = await this.prisma.projectContractor.findUnique({ where: { conversationId } });
+    const ownerGcChat = Boolean(
+      project.generalContractorId &&
+      conversation.participants.some((person) => person.id === project.homeownerId) &&
+      conversation.participants.some((person) => person.id === project.generalContractorId),
+    );
+    if (!row && ownerGcChat) {
+      row = await this.prisma.projectContractor.findFirst({ where: { projectId: conversation.projectId, isPrimary: true } });
+    }
+    const isPrimary = row ? row.isPrimary : ownerGcChat;
+    const stages = row
+      ? stagesForScope(project.stages, row.id, row.isPrimary)
+      : isPrimary
+        ? project.stages.filter((stage) => !stage.projectContractorId)
+        : [];
+    const funded = scopeFirstStageFunded({
+      isPrimary,
+      paymentModel: isPrimary ? project.paymentModel : 'pay_by_stage',
+      stages: stages.length ? stages : (isPrimary ? project.stages : []),
+      payments: project.payments,
+      totalPayable: isPrimary ? project.budget : stages.reduce((sum, stage) => sum + (Number(stage.depositDue ?? stage.estimatedCost) || 0), 0),
+    });
+    if (funded) return null;
+    const recentRows = await this.prisma.message.findMany({
+      where: {
+        conversationId,
+        senderId,
+        type: 'text',
+        createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { content: true },
+    });
+    const recent = recentRows.map((item) => item.content).join('\n');
+    const split = blocksSplitNumbers(content, recentRows.map((item) => item.content));
+    const contact = detectContact(content, recent);
+    const action = split ? 'block' : contact ? contactAction(content, recent) : 'allow';
+    const kind = split ? 'phone' : contact;
+    if (action === 'block' && kind) {
+      return { ok: false, code: 'contact_blocked', kind, message: CONTACT_BLOCKED_LINE };
+    }
+    return null;
   }
 
   /**
    * Get unread message count for a specific conversation
    */
-  async getConversationUnreadCount(conversationId: string, userId: string) {
-    await this.assertDirectParticipant(conversationId, userId);
+  async getConversationUnreadCount(conversationId: string, userId: string, role?: string) {
+    await this.assertDirectParticipant(conversationId, userId, role);
     return this.prisma.message.count({
       where: {
         conversationId,

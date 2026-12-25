@@ -23,6 +23,7 @@ export default function ContractorLayout() {
       <Stack.Screen name="gc-project-detail" />
       <Stack.Screen name="stage-detail" />
       <Stack.Screen name="chat" />
+      <Stack.Screen name="talk-to-buildmyhouse" />
       <Stack.Screen name="privacy-settings" />
       <Stack.Screen name="terms-conditions" />
       <Stack.Screen name="help-support" />

@@ -1,0 +1,272 @@
+import { ForbiddenException } from '@nestjs/common';
+import { ProjectChatService } from './project-chat.service';
+import { CONTACT_BLOCKED_LINE } from '../job-chat/job-chat.policy';
+import * as fs from 'fs';
+import * as path from 'path';
+
+function serviceWith(prisma: any) {
+  return new ProjectChatService(
+    prisma,
+    { generateToken: async () => 'token' } as any,
+    { send: async () => true } as any,
+    { draftJobAgreementFromChat: async () => null, transcribeJobAudio: async () => null, suggestJobQuote: async () => null } as any,
+    { emitNewMessage: () => undefined } as any,
+  );
+}
+
+describe('project contractor chats', () => {
+  const project = {
+    id: 'p1',
+    name: 'Water Pump',
+    city: 'Lagos',
+    state: 'Lagos',
+    homeownerId: 'home',
+    generalContractorId: 'gc1',
+    budget: 195000,
+    paymentModel: 'pay_by_stage',
+    stages: [
+      { id: 's1', order: 1, estimatedCost: 100000, depositDue: 130000, projectContractorId: 'primary', status: 'not_started' },
+      { id: 'l1', order: 2, estimatedCost: 80000, depositDue: 104000, projectContractorId: 'lawyer', status: 'not_started' },
+    ],
+    payments: [],
+  };
+
+  it('stops a contractor from opening another contractor chat', async () => {
+    const prisma: any = {
+      project: { findUnique: async () => project },
+      projectContractor: {
+        findMany: async () => ([
+          { id: 'primary', projectId: 'p1', contractorUserId: 'gc1', role: 'GC', name: 'Chinedu', email: 'gc@example.com', conversationId: 'c1', status: 'joined', isPrimary: true, scopeStatus: 'accepted' },
+          { id: 'lawyer', projectId: 'p1', contractorUserId: 'gc2', role: 'Lawyer', name: 'Ngozi', email: 'lawyer@example.com', conversationId: 'c2', status: 'joined', isPrimary: false, scopeStatus: null },
+        ]),
+        findFirst: async ({ where }: any) => (where.isPrimary ? { id: 'primary', projectId: 'p1', isPrimary: true, conversationId: 'c1' } : where.contractorUserId === 'gc2' ? { id: 'lawyer' } : null),
+        findUnique: async ({ where }: any) => (where.id === 'lawyer' ? { id: 'lawyer', projectId: 'p1', contractorUserId: 'gc2', conversationId: 'c2', isPrimary: false } : null),
+      },
+      stage: { updateMany: async () => ({ count: 0 }), count: async () => 2 },
+      message: { count: async () => 0, findMany: async () => [] },
+      user: { findUnique: async () => ({ id: 'gc1', fullName: 'Chinedu', email: 'gc@example.com' }) },
+      conversation: { findMany: async () => [] },
+    };
+    const chats = serviceWith(prisma);
+    await expect(chats.openContractorChat('gc1', 'general_contractor', 'p1', 'lawyer')).rejects.toThrow();
+  });
+
+  it('lets the homeowner list every contractor chat', async () => {
+    const prisma: any = {
+      project: { findUnique: async () => project },
+      projectContractor: {
+        findMany: async () => ([
+          { id: 'primary', projectId: 'p1', contractorUserId: 'gc1', role: 'GC', name: 'Chinedu', email: 'gc@example.com', conversationId: 'c1', status: 'joined', isPrimary: true, scopeStatus: 'accepted' },
+          { id: 'lawyer', projectId: 'p1', contractorUserId: 'gc2', role: 'Lawyer', name: 'Ngozi', email: 'lawyer@example.com', conversationId: 'c2', status: 'joined', isPrimary: false, scopeStatus: 'proposed' },
+        ]),
+        findFirst: async () => ({ id: 'primary', projectId: 'p1', isPrimary: true, conversationId: 'c1' }),
+      },
+      stage: { updateMany: async () => ({ count: 0 }), count: async () => 2 },
+      message: { count: async () => 1 },
+    };
+    const chats = serviceWith(prisma);
+    const listed = await chats.listContractorChats('home', 'homeowner', 'p1');
+    expect(listed.chats.map((chat) => chat.id)).toEqual(['primary', 'lawyer']);
+  });
+
+  it('blocks a phone number in the owner GC chat before that scope is funded', async () => {
+    const prisma: any = {
+      projectContractor: {
+        findUnique: async () => ({ id: 'primary', projectId: 'p1', conversationId: 'c1', contractorUserId: 'gc1', isPrimary: true }),
+      },
+      project: {
+        findUnique: async () => ({ ...project, payments: [] }),
+      },
+      message: {
+        findMany: async () => [],
+        create: async () => {
+          throw new Error('should not send');
+        },
+      },
+    };
+    const chats = serviceWith(prisma);
+    const result = await chats.sendContractorMessage('home', 'homeowner', 'c1', 'Call me on 08031234567');
+    expect(result).toMatchObject({ ok: false, code: 'contact_blocked', message: CONTACT_BLOCKED_LINE });
+  });
+
+  it('allows a phone number after that scope first stage is funded, with no admin confirmation step', async () => {
+    const prisma: any = {
+      projectContractor: {
+        findUnique: async () => ({ id: 'primary', projectId: 'p1', conversationId: 'c1', contractorUserId: 'gc1', isPrimary: true }),
+      },
+      project: {
+        findUnique: async () => ({
+          ...project,
+          payments: [{ stageId: 's1', status: 'completed', amount: 130000 }],
+        }),
+      },
+      message: {
+        findMany: async () => [],
+        create: async ({ data }: any) => ({ id: 'm1', ...data, sender: { id: 'home', fullName: 'Adaeze', email: 'a@example.com' } }),
+      },
+      conversation: { update: async () => ({}) },
+    };
+    const chats = serviceWith(prisma);
+    const result = await chats.sendContractorMessage('home', 'homeowner', 'c1', 'Call me on 08031234567');
+    expect((result as any).content).toBe('Call me on 08031234567');
+  });
+
+  it('does not unblock a lawyer chat because the GC first stage was funded', async () => {
+    const prisma: any = {
+      projectContractor: {
+        findUnique: async () => ({ id: 'lawyer', projectId: 'p1', conversationId: 'c2', contractorUserId: 'gc2', isPrimary: false }),
+      },
+      project: {
+        findUnique: async () => ({
+          ...project,
+          payments: [{ stageId: 's1', status: 'completed', amount: 130000 }],
+        }),
+      },
+      message: { findMany: async () => [] },
+    };
+    const chats = serviceWith(prisma);
+    const result = await chats.sendContractorMessage('home', 'homeowner', 'c2', 'Email me at ada@example.com');
+    expect(result).toMatchObject({ code: 'contact_blocked' });
+  });
+
+  it('lets admin add a contractor and refuses a homeowner', async () => {
+    const created: any[] = [];
+    const prisma: any = {
+      project: { findUnique: async () => project },
+      projectContractor: {
+        findFirst: async () => ({ id: 'primary', projectId: 'p1', isPrimary: true, conversationId: 'c1' }),
+        findMany: async () => [],
+        create: async ({ data }: any) => {
+          created.push(data);
+          return { id: 'lawyer', ...data };
+        },
+        update: async () => ({}),
+      },
+      user: { findUnique: async () => null },
+      conversation: {
+        findMany: async () => [],
+        create: async () => ({ id: 'c2', participants: [] }),
+        update: async () => ({}),
+      },
+      stage: { updateMany: async () => ({ count: 0 }), count: async () => 1 },
+      projectAdminThread: {
+        findUnique: async () => ({ id: 't1', conversationId: 'admin1' }),
+      },
+      message: { create: async () => ({}) },
+    };
+    const chats = serviceWith(prisma);
+    await expect(chats.addContractor('home', 'homeowner', 'p1', { role: 'Lawyer', name: 'Ngozi', email: 'ngozi@example.com' })).rejects.toBeInstanceOf(ForbiddenException);
+    const added = await chats.addContractor('admin1', 'admin', 'p1', { role: 'Lawyer', name: 'Ngozi', email: 'ngozi@example.com' });
+    expect(added.conversationId).toBe('c2');
+    expect(created[0].email).toBe('ngozi@example.com');
+  });
+
+  it('keeps admin threads private', async () => {
+    const opened: string[] = [];
+    const prisma: any = {
+      project: { findUnique: async () => project },
+      projectContractor: { findFirst: async () => null },
+      projectAdminThread: {
+        findUnique: async ({ where }: any) => {
+          opened.push(where.projectId_userId.userId);
+          return { id: 't-' + where.projectId_userId.userId, conversationId: 'c-' + where.projectId_userId.userId, userId: where.projectId_userId.userId };
+        },
+      },
+      message: { findMany: async () => [] },
+      user: { findUnique: async ({ where }: any) => ({ id: where.id, fullName: where.id, role: where.id === 'home' ? 'homeowner' : 'general_contractor' }) },
+    };
+    const chats = serviceWith(prisma);
+    const contractorThread = await chats.openAdminThread('gc1', 'general_contractor', 'p1', 'home');
+    const homeownerThread = await chats.openAdminThread('home', 'homeowner', 'p1', 'gc1');
+    expect(contractorThread.person?.id).toBe('gc1');
+    expect(homeownerThread.person?.id).toBe('home');
+    expect(opened).toEqual(['gc1', 'home']);
+    await expect(chats.openAdminThread('stranger', 'homeowner', 'p1')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('returns only that scope stages and money on the dashboard', async () => {
+    const prisma: any = {
+      projectContractor: {
+        findUnique: async () => ({
+          id: 'lawyer',
+          projectId: 'p1',
+          contractorUserId: 'gc2',
+          conversationId: 'c2',
+          isPrimary: false,
+          name: 'Ngozi',
+          role: 'Lawyer',
+          scopeStatus: 'accepted',
+          contractorAmount: 80000,
+        }),
+      },
+      project: {
+        findUnique: async () => ({
+          ...project,
+          payments: [{ stageId: 'l1', status: 'completed', amount: 104000 }],
+        }),
+      },
+    };
+    const chats = serviceWith(prisma);
+    const dash = await chats.scopeDashboard('home', 'homeowner', 'p1', 'lawyer');
+    expect(dash.stages.map((stage: any) => stage.id)).toEqual(['l1']);
+    expect(dash.contractorAmount).toBe(80000);
+  });
+
+  it('creates stages when both people approve a written scope', async () => {
+    const stages: any[] = [];
+    const row = {
+      id: 'lawyer',
+      projectId: 'p1',
+      contractorUserId: 'gc2',
+      conversationId: 'c2',
+      isPrimary: false,
+      scopeStatus: 'proposed',
+      scopeStages: [{ name: 'Title check', amount: 80000, duration: '3 days', doneWhen: 'The report is written.' }],
+      contractorAmount: 80000,
+      homeownerApprovedAt: null,
+      contractorApprovedAt: new Date(),
+      scopeTitle: 'Title check',
+      scopeBody: 'Check the land title',
+      scopeVersion: 1,
+    };
+    const prisma: any = {
+      projectContractor: {
+        findUnique: async () => ({ ...row }),
+        update: async ({ data }: any) => Object.assign(row, data),
+      },
+      project: { findUnique: async () => project },
+      stage: {
+        deleteMany: async () => ({ count: 0 }),
+        findFirst: async () => ({ order: 2 }),
+        create: async ({ data }: any) => {
+          stages.push(data);
+          return data;
+        },
+      },
+      message: { create: async () => ({}) },
+    };
+    const chats = serviceWith(prisma);
+    await chats.approveScope('home', 'lawyer');
+    expect(stages).toHaveLength(1);
+    expect(stages[0].projectContractorId).toBe('lawyer');
+    expect(stages[0].name).toBe('Title check');
+  });
+
+  it('stops a contractor from sending in another contractor chat', async () => {
+    const prisma: any = {
+      projectContractor: {
+        findUnique: async () => ({ id: 'lawyer', projectId: 'p1', contractorUserId: 'gc2', conversationId: 'c2', isPrimary: false }),
+      },
+      project: { findUnique: async () => project },
+    };
+    const chats = serviceWith(prisma);
+    await expect(chats.sendContractorMessage('gc1', 'general_contractor', 'c2', 'Hello')).rejects.toThrow();
+  });
+
+  it('does not change the job chat funding handoff', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../job-chat/job-chat.service.ts'), 'utf8');
+    expect(source).toContain('private async copyJobChatIntoProject');
+    expect(source).toContain('await this.copyJobChatIntoProject(job, job.projectId)');
+    expect(source).toContain("kind: 'pre_job_imported'");
+  });
+});

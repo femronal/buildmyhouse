@@ -15,6 +15,8 @@ import { getScreenHorizontalPadding } from "@/lib/responsive-layout";
 import { cardShadowStyle } from "@/lib/card-styles";
 import { paidPayoutsFromStages } from "@/lib/job-payouts";
 import MoneyBreakdownCard from "@/components/money/MoneyBreakdownCard";
+import { projectChatHref } from "@/lib/project-open";
+import { projectChatService } from "@/services/projectChatService";
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -35,6 +37,7 @@ export default function DashboardScreen() {
     };
   }, [width, insets.top]);
   const projectId = params.projectId as string;
+  const contractorId = params.contractorId as string | undefined;
 
   const queryClient = useQueryClient();
   const [fundingMessage, setFundingMessage] = useState<string | null>(null);
@@ -51,6 +54,11 @@ export default function DashboardScreen() {
   });
   const { data: analysisData } = useProjectAnalysis(projectId || null);
   const { data: currentUser } = useCurrentUser();
+  const { data: listedChats } = useQuery({
+    queryKey: ['contractor-chats', projectId],
+    queryFn: () => projectChatService.list(projectId),
+    enabled: !!projectId,
+  });
   // Get GC info for chat
   const gcId = (project as any)?.generalContractorId || (project as any)?.generalContractor?.id;
   
@@ -192,27 +200,54 @@ export default function DashboardScreen() {
 
   const aiAnalysis = analysisData?.aiAnalysis || (project as any).aiAnalysis;
   const phases = aiAnalysis?.phases || [];
-  const stages = (project as any).stages || [];
+  const allStages = (project as any).stages || [];
+  const primaryScopeId = (listedChats?.chats || []).find((chat: any) => chat.isPrimary)?.id;
+  const scopeId = contractorId || primaryScopeId;
+  const stages = scopeId
+    ? allStages.filter((stage: any) => stage.projectContractorId === scopeId || (!stage.projectContractorId && scopeId === primaryScopeId))
+    : allStages;
   const gcName = (project as any).generalContractor?.fullName || 'Not Assigned';
   const currentStage = stages.find((s: any) => s.status === 'in_progress') || stages.find((s: any) => s.status === 'completed');
   const completedStages = stages.filter((s: any) => s.status === 'completed').length;
   const totalStages = stages.length || phases.length;
   const progress = totalStages > 0 ? Math.round((completedStages / totalStages) * 100) : project.progress || 0;
   const isProjectComplete = totalStages > 0 && completedStages === totalStages;
-  const stageStart = (project as {
-    stageStart?: {
-      stageId: string;
-      stageName: string;
-      amountDue: number;
-      funded: boolean;
-      requestedAt: string | null;
-      homeownerReadyAt: string | null;
-    } | null;
-    paymentModel?: string | null;
-  }).stageStart;
-  const showStageFunding = Boolean(
-    stageStart && !stageStart.funded && (project as { paymentModel?: string | null }).paymentModel === 'pay_by_stage',
-  );
+  const extraScope = Boolean(scopeId && primaryScopeId && scopeId !== primaryScopeId);
+  const extraPayments = Array.isArray((project as any)?.payments) ? (project as any).payments : [];
+  const extraNext = extraScope
+    ? stages.find((stage: any) => stage.status !== 'completed' && stage.status !== 'in_progress') || stages[0]
+    : null;
+  const extraFunded = extraNext
+    ? extraPayments.some((payment: any) => payment?.stageId === extraNext.id && payment?.status === 'completed')
+    : false;
+  const extraStageStart = extraNext
+    ? {
+        stageId: extraNext.id,
+        stageName: extraNext.name,
+        amountDue: Number(extraNext.depositDue ?? extraNext.estimatedCost) || 0,
+        funded: extraFunded,
+        requestedAt: null,
+        homeownerReadyAt: null,
+      }
+    : null;
+  const stageStart = extraScope
+    ? extraStageStart
+    : (project as {
+        stageStart?: {
+          stageId: string;
+          stageName: string;
+          amountDue: number;
+          funded: boolean;
+          requestedAt: string | null;
+          homeownerReadyAt: string | null;
+        } | null;
+        paymentModel?: string | null;
+      }).stageStart;
+  const showStageFunding = extraScope
+    ? Boolean(stageStart && !stageStart.funded)
+    : Boolean(
+        stageStart && !stageStart.funded && (project as { paymentModel?: string | null }).paymentModel === 'pay_by_stage',
+      );
   const stageAmountLabel = `₦${Math.round(Number(stageStart?.amountDue || 0)).toLocaleString('en-US')}`;
   const contractorProfileId = (project as any)?.generalContractor?.contractorProfile?.id as string | undefined;
   const reviewDeepLink = contractorProfileId
@@ -229,10 +264,15 @@ export default function DashboardScreen() {
         paidToTeamMembers?: number;
       }
     | undefined;
+  const extraPaid = extraScope
+    ? extraPayments
+        .filter((payment: any) => payment?.status === 'completed' && stages.some((stage: any) => stage.id === payment.stageId))
+        .reduce((sum: number, payment: any) => sum + (Number(payment.amount) || 0), 0)
+    : 0;
   const linePayouts = paidPayoutsFromStages(stages);
-  const sentToContractor = Number(moneySummary?.sentToContractor || 0);
-  const paidToShopsForMaterials = Number(moneySummary?.paidToShopsForMaterials || 0) || linePayouts.shop;
-  const paidToTeamMembers = Number(moneySummary?.paidToTeamMembers || 0) || (linePayouts.team + linePayouts.artisan);
+  const sentToContractor = extraScope ? 0 : Number(moneySummary?.sentToContractor || 0);
+  const paidToShopsForMaterials = extraScope ? linePayouts.shop : Number(moneySummary?.paidToShopsForMaterials || 0) || linePayouts.shop;
+  const paidToTeamMembers = extraScope ? linePayouts.team + linePayouts.artisan : Number(moneySummary?.paidToTeamMembers || 0) || (linePayouts.team + linePayouts.artisan);
 
   // Derive an effective project type to handle legacy rows where projectType may be missing/mismatched.
   const projectType =
@@ -302,7 +342,7 @@ export default function DashboardScreen() {
           <View className="flex-row items-start gap-3">
             <View className="flex-row items-center pt-0.5">
               <TouchableOpacity
-                onPress={() => (router.canGoBack() ? router.back() : router.push('/(tabs)/home'))}
+                onPress={() => router.push(projectChatHref(projectId, contractorId) as any)}
                 className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center mr-2"
               >
                 <ArrowLeft size={20} color="#000000" weight="bold" />
@@ -327,6 +367,9 @@ export default function DashboardScreen() {
               >
                 {project.name}
               </Text>
+              <TouchableOpacity onPress={() => router.push(projectChatHref(projectId, contractorId) as any)}>
+                <Text className="text-xs text-gray-500 mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>Back to chat</Text>
+              </TouchableOpacity>
               <View className="flex-row items-center mt-1">
                 <MapPin size={13} color="#737373" weight="regular" />
                 <Text
@@ -344,7 +387,7 @@ export default function DashboardScreen() {
           <>
             <View className="flex-row items-center mb-4">
               <TouchableOpacity
-                onPress={() => (router.canGoBack() ? router.back() : router.push('/(tabs)/home'))}
+                onPress={() => router.push(projectChatHref(projectId, contractorId) as any)}
                 className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center mr-3"
               >
                 <ArrowLeft size={22} color="#000000" weight="bold" />
@@ -368,6 +411,9 @@ export default function DashboardScreen() {
             >
               {project.name}
             </Text>
+            <TouchableOpacity onPress={() => router.push(projectChatHref(projectId, contractorId) as any)} className="mb-2">
+              <Text className="text-sm text-gray-500" style={{ fontFamily: 'Poppins_600SemiBold' }}>Back to chat</Text>
+            </TouchableOpacity>
             <View className="flex-row items-center">
               <MapPin size={14} color="#737373" weight="regular" />
               <Text
@@ -593,9 +639,9 @@ export default function DashboardScreen() {
         <View className="mb-6">
           <MoneyBreakdownCard
             summary={{
-              hasHomeownerReceipts: moneySummary?.hasHomeownerReceipts,
-              youSentIn: moneySummary?.youSentIn,
-              stillWithBuildMyHouse: moneySummary?.stillWithBuildMyHouse,
+              hasHomeownerReceipts: extraScope ? extraPaid > 0 : moneySummary?.hasHomeownerReceipts,
+              youSentIn: extraScope ? extraPaid : moneySummary?.youSentIn,
+              stillWithBuildMyHouse: extraScope ? extraPaid : moneySummary?.stillWithBuildMyHouse,
               sentToContractor,
               paidToShopsForMaterials,
               paidToTeamMembers,
@@ -847,7 +893,7 @@ export default function DashboardScreen() {
 
       {/* Floating Chat Button */}
       <TouchableOpacity 
-        onPress={() => router.push(`/chat?projectId=${projectId}`)}
+        onPress={() => router.push(projectChatHref(projectId, contractorId) as any)}
         className="absolute bottom-8 right-6 bg-black rounded-full p-5 shadow-lg"
       >
         <ChatCircle size={28} color="#FFFFFF" weight="regular" />

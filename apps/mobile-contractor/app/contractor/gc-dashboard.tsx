@@ -244,7 +244,7 @@ export default function GCDashboardScreen() {
       handleUnpaidProjectPress(project);
       return;
     }
-    router.push(`/contractor/gc-project-detail?id=${project.id}`);
+    router.push(`/contractor/chat?projectId=${project.id}`);
   };
 
   const openWhatsAppHelp = () => {

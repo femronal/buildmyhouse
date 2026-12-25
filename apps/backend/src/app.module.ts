@@ -39,6 +39,7 @@ import { PartnershipsModule } from './partnerships/partnerships.module';
 import { ReferralsModule } from './referrals/referrals.module';
 import { FundingModule } from './funding/funding.module';
 import { JobChatModule } from './job-chat/job-chat.module';
+import { ProjectChatModule } from './project-chat/project-chat.module';
 
 @Module({
   imports: [
@@ -89,6 +90,7 @@ import { JobChatModule } from './job-chat/job-chat.module';
     PartnershipsModule,
     FundingModule,
     JobChatModule,
+    ProjectChatModule,
   ],
   controllers: [],
   providers: [

@@ -26,6 +26,7 @@ import { getBackendAssetUrl } from "@/lib/image";
 import { api } from "@/lib/api";
 import { useResponsivePadding } from "@/lib/responsive-layout";
 import { contractorProfit, fundedJobPrice, paymentChoiceLabel } from "@/lib/job-profit";
+import { projectChatService } from "@/services/projectChatService";
 
 function paidPayoutsFromStages(stages?: Array<{
   materials?: Array<{ payeeKind?: string | null; status?: string | null; totalPrice?: number | null; quantity?: number | null; unitPrice?: number | null }>;
@@ -84,6 +85,12 @@ export default function GCProjectDetailScreen() {
   const { data: project, isLoading: projectLoading, error: projectError, refetch } = useProject(projectId || null);
   const { data: earnings = [], isLoading: loadingEarnings } = useGCEarnings();
   const { data: currentUser } = useCurrentUser();
+  const { data: ownChats } = useQuery({
+    queryKey: ['contractor-chats', projectId, currentUser?.id],
+    queryFn: () => projectChatService.list(projectId),
+    enabled: !!projectId && !!currentUser?.id,
+  });
+  const ownScopeId = (ownChats?.chats || [])[0]?.id;
   
   // Get homeowner info for chat
   const homeownerId = (project as any)?.homeownerId || (project as any)?.homeowner?.id;
@@ -273,7 +280,7 @@ export default function GCProjectDetailScreen() {
     );
   }
 
-  const stages = project.stages || [];
+  const stages = (project.stages || []).filter((stage: any) => !ownScopeId || !stage.projectContractorId || stage.projectContractorId === ownScopeId);
   const homeowner = project.homeowner;
   const homeownerName = homeowner?.fullName || 'Homeowner';
   const homeownerPhotoUrls = (() => {
@@ -445,6 +452,9 @@ export default function GCProjectDetailScreen() {
         <Text className="text-white mb-2" style={{ fontFamily: 'Poppins_800ExtraBold', fontSize: 24, lineHeight: 32 }}>
           {project.name}
         </Text>
+        <TouchableOpacity onPress={() => router.push(`/contractor/chat?projectId=${project.id}` as any)} className="mb-2">
+          <Text className="text-[#C6F432] text-sm" style={{ fontFamily: 'Poppins_600SemiBold' }}>Back to chat</Text>
+        </TouchableOpacity>
         <View className="flex-row items-center">
           <MapPin size={16} color="#CBD5E1" strokeWidth={2} />
           <Text className="ml-2 flex-1" style={{ fontFamily: 'Poppins_400Regular', fontSize: 16, color: '#CBD5E1' }}>
