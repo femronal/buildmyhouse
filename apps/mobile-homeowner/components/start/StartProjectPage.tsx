@@ -80,8 +80,10 @@ import { isValidStartEmail } from '@/lib/start-project/intake-message';
 import { storeAuthToken, getAuthToken } from '@/lib/auth';
 import {
   answersFor,
+  beginStartChatOpen,
   clearStartDraft,
-  clearStartIdentity,
+  finishStartChatOpen,
+  isOpeningStartChat,
   readStartRetry,
   rememberStartRetry,
   setStartAnswer,
@@ -225,14 +227,18 @@ export default function StartProjectPage() {
   }, [path, step, stepParam, isSent, router]);
 
   useEffect(() => {
-    if (!hydrated || !path || !step) return;
+    if (isHub) finishStartChatOpen();
+  }, [isHub]);
+
+  useEffect(() => {
+    if (!hydrated || !path || !step || isOpeningStartChat()) return;
     const href = guardHref(path, step.id, answersFor(path.id), {
       name: draft.name,
       email: draft.email,
       whatsapp: draft.whatsapp,
     });
     if (href && href !== pathname) openStartHref(router, href, true);
-  }, [hydrated, path, step, draft.name, draft.email, draft.whatsapp, pathname, router]);
+  }, [hydrated, path, step, draft.name, draft.email, draft.whatsapp, pathname, router, draft]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -937,27 +943,29 @@ function Review({
     }
     if (saved.reference) setStartReference(saved.reference);
     trackStart('start_open_job_chat', { path: path.id, saved: true });
+    beginStartChatOpen();
     if (saved.token) {
       await storeAuthToken(saved.token);
-      clearStartIdentity();
       if (Platform.OS === 'web' && typeof sessionStorage !== 'undefined') sessionStorage.removeItem('bmh.startRequest.clientId');
       setSending(false);
       router.replace(`/job-chats/${saved.jobChatId}` as never);
+      clearStartDraft();
       return;
     }
     if (saved.needsVerification && saved.inviteToken) {
-      clearStartIdentity();
       setSending(false);
       router.replace(`/j/${saved.inviteToken}` as never);
+      clearStartDraft();
       return;
     }
     const existing = await getAuthToken();
     if (saved.alreadyOpen && existing) {
-      clearStartIdentity();
       setSending(false);
       router.replace(`/job-chats/${saved.jobChatId}` as never);
+      clearStartDraft();
       return;
     }
+    finishStartChatOpen();
     setSending(false);
     setError('Open the job chat from the email we sent, or try again.');
   };

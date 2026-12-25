@@ -32,4 +32,18 @@ describe('start my job chat', () => {
     expect(contact).toContain('isValidStartEmail');
     expect(contact).toContain('WhatsApp number');
   });
+
+  it('opens the job chat before clearing the start draft', () => {
+    const review = page.slice(page.indexOf('function Review'), page.indexOf('function Sent'));
+    const openAt = review.indexOf('beginStartChatOpen()');
+    const chatAt = review.indexOf('router.replace(`/job-chats/${saved.jobChatId}`');
+    const inviteAt = review.indexOf('router.replace(`/j/${saved.inviteToken}`');
+    const clearAt = review.indexOf('clearStartDraft()');
+    expect(openAt).toBeGreaterThan(-1);
+    expect(chatAt).toBeGreaterThan(openAt);
+    expect(inviteAt).toBeGreaterThan(openAt);
+    expect(clearAt).toBeGreaterThan(chatAt);
+    expect(page).toContain('isOpeningStartChat()');
+    expect(review).not.toContain('clearStartIdentity()');
+  });
 });

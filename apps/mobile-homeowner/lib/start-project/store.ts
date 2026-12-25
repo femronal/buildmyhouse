@@ -38,6 +38,7 @@ const EMPTY: StartDraft = {
 let draft: StartDraft = EMPTY;
 let hydrated = false;
 let sessionRetryUrl: string | null = null;
+let openingJobChat = false;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -141,6 +142,22 @@ export function setStartReference(reference: string | null) {
 
 export function clearStartIdentity() {
   persist({ ...draft, name: '', email: '', whatsapp: '' });
+}
+
+/** Keep the start-step guard from sending the homeowner back after a successful save. */
+export function beginStartChatOpen() {
+  openingJobChat = true;
+  emit();
+}
+
+export function finishStartChatOpen() {
+  if (!openingJobChat) return;
+  openingJobChat = false;
+  emit();
+}
+
+export function isOpeningStartChat() {
+  return openingJobChat;
 }
 
 export function rememberStartRetry(url: string) {
