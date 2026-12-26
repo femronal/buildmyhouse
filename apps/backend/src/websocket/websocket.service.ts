@@ -50,6 +50,7 @@ export class WebSocketService {
     };
     content: string;
     type: string;
+    payload?: unknown;
     read?: boolean;
     createdAt: Date;
   }) {

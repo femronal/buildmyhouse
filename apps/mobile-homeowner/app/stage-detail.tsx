@@ -1,7 +1,7 @@
-import { View, Text, ScrollView, TouchableOpacity, Image, Modal, ActivityIndicator, Linking, Alert, TextInput, useWindowDimensions } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, Image, Modal, ActivityIndicator, Linking, Alert, TextInput, useWindowDimensions, Platform } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { ArrowLeft, Package, Users, FileText, CheckCircle, File, VideoCamera, Image as ImageIcon, MusicNote, House, Phone, DownloadSimple, Lock, CreditCard, Clock, Warning, Check, CaretDown } from "phosphor-react-native";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useProject } from '@/hooks/useProject';
 import { projectService } from '@/services/projectService';
@@ -63,8 +63,11 @@ const reviewForStage = (stage: any) => {
 
 export default function StageDetailScreen() {
   const router = useRouter();
-  const { id, stageId, name, status, projectId } = useLocalSearchParams();
+  const { id, stageId, name, status, projectId, tab, itemId } = useLocalSearchParams();
   const actualStageId = stageId || id; // Handle both 'id' and 'stageId' params
+  const highlightId = String(itemId || '');
+  const scrollRef = useRef<ScrollView>(null);
+  const itemY = useRef<Record<string, number>>({});
   const [activeTab, setActiveTab] = useState<'materials' | 'team' | 'files'>('materials');
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [paymentApproved, setPaymentApproved] = useState(false);
@@ -138,6 +141,25 @@ export default function StageDetailScreen() {
   const isCompactMobile = useMemo(() => width <= 768, [width]);
   const materials = stage?.materials || [];
   const teamMembers = stage?.teamMembers || [];
+  const contactsOpen = stage?.contactsOpen === true || materials.some((item: any) => item.supplierContact) || teamMembers.some((item: any) => item.phone || item.email);
+
+  useEffect(() => {
+    const nextTab = String(tab || '');
+    if (nextTab === 'materials' || nextTab === 'team' || nextTab === 'files') setActiveTab(nextTab);
+  }, [tab]);
+
+  useEffect(() => {
+    if (!highlightId) return;
+    const timer = setTimeout(() => {
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        document.getElementById(`stage-item-${highlightId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      const y = itemY.current[highlightId];
+      if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [highlightId, activeTab, materials.length, teamMembers.length]);
   const media = stage?.media || [];
   const documents = stage?.documents || [];
   const stageChangeRequests = (stage?.changeRequests || []) as any[];
@@ -469,6 +491,7 @@ export default function StageDetailScreen() {
       </View>
 
       <ScrollView
+        ref={scrollRef}
         className="flex-1 px-6"
         contentContainerStyle={{ paddingBottom: isCompactMobile ? (isInProgress ? 88 : 120) : 140 }}
       >
@@ -606,6 +629,11 @@ export default function StageDetailScreen() {
         {/* Materials Tab */}
         {activeTab === 'materials' && (
           <View className="pb-32">
+            {!contactsOpen && materials.length > 0 ? (
+              <Text className="text-gray-500 text-sm mb-3" style={{ fontFamily: 'Poppins_400Regular' }}>
+                Supplier contact shows once the first stage of this scope is funded.
+              </Text>
+            ) : null}
             {materials.length === 0 ? (
               <View className="bg-gray-50 rounded-2xl p-6 items-center border border-gray-200">
                 <Package size={48} color="#D4D4D4" weight="light" />
@@ -618,7 +646,12 @@ export default function StageDetailScreen() {
               </View>
             ) : (
               materials.map((material: any, index: number) => (
-                <View key={material.id || index} className="bg-white rounded-2xl mb-4 overflow-hidden border border-gray-200 relative">
+                <View
+                  key={material.id || index}
+                  nativeID={material.id ? `stage-item-${material.id}` : undefined}
+                  onLayout={(event) => { if (material.id) itemY.current[material.id] = event.nativeEvent.layout.y; }}
+                  className={`bg-white rounded-2xl mb-4 overflow-hidden border relative ${highlightId && material.id === highlightId ? 'border-[#C6F432] border-2' : 'border-gray-200'}`}
+                >
                   <View className="flex-row items-center">
                     {material.photoUrl ? (
                       <View className="w-24 h-24 ml-3 rounded-xl overflow-hidden bg-gray-100">
@@ -671,6 +704,7 @@ export default function StageDetailScreen() {
                     >
                       <DownloadSimple size={16} color="#FFFFFF" weight="bold" />
                     </TouchableOpacity>
+                    {(material.supplierContact || material.supplierPhone) ? (
                     <TouchableOpacity
                       onPress={() => callSupplier(material.supplierContact || material.supplierPhone)}
                       className="w-8 h-8 rounded-full bg-emerald-600 items-center justify-center"
@@ -678,6 +712,7 @@ export default function StageDetailScreen() {
                     >
                       <Phone size={16} color="#FFFFFF" weight="regular" />
                     </TouchableOpacity>
+                    ) : null}
                   </View>
                 </View>
               ))
@@ -688,6 +723,11 @@ export default function StageDetailScreen() {
         {/* Team Tab */}
         {activeTab === 'team' && (
           <View className="pb-32">
+            {!contactsOpen && teamMembers.length > 0 ? (
+              <Text className="text-gray-500 text-sm mb-3" style={{ fontFamily: 'Poppins_400Regular' }}>
+                Phone and email show once the first stage of this scope is funded.
+              </Text>
+            ) : null}
             {teamMembers.length === 0 ? (
               <View className="bg-gray-50 rounded-2xl p-6 items-center border border-gray-200">
                 <Users size={48} color="#D4D4D4" weight="light" />
@@ -700,7 +740,12 @@ export default function StageDetailScreen() {
               </View>
             ) : (
               teamMembers.map((member: any, index: number) => (
-                <View key={member.id || index} className="bg-white rounded-2xl mb-4 overflow-hidden border border-gray-200 relative">
+                <View
+                  key={member.id || index}
+                  nativeID={member.id ? `stage-item-${member.id}` : undefined}
+                  onLayout={(event) => { if (member.id) itemY.current[member.id] = event.nativeEvent.layout.y; }}
+                  className={`bg-white rounded-2xl mb-4 overflow-hidden border relative ${highlightId && member.id === highlightId ? 'border-[#C6F432] border-2' : 'border-gray-200'}`}
+                >
                   <View className="flex-row p-4">
                     {member.photoUrl ? (
                       <Image
@@ -753,6 +798,7 @@ export default function StageDetailScreen() {
                     >
                       <DownloadSimple size={16} color="#FFFFFF" weight="bold" />
                     </TouchableOpacity>
+                    {member.phone ? (
                     <TouchableOpacity
                       onPress={() => callTeamMember(member.phone)}
                       className="w-8 h-8 rounded-full bg-emerald-600 items-center justify-center"
@@ -760,6 +806,7 @@ export default function StageDetailScreen() {
                     >
                       <Phone size={16} color="#FFFFFF" weight="regular" />
                     </TouchableOpacity>
+                    ) : null}
                   </View>
                 </View>
               ))
@@ -784,7 +831,9 @@ export default function StageDetailScreen() {
               allFiles.map((file: any, index: number) => (
                 <View 
                   key={file.id || index}
-                  className="bg-gray-50 rounded-2xl p-4 mb-3 flex-row items-center border border-gray-200"
+                  nativeID={file.id ? `stage-item-${file.id}` : undefined}
+                  onLayout={(event) => { if (file.id) itemY.current[file.id] = event.nativeEvent.layout.y; }}
+                  className={`bg-gray-50 rounded-2xl p-4 mb-3 flex-row items-center border ${highlightId && file.id === highlightId ? 'border-[#C6F432] border-2' : 'border-gray-200'}`}
                 >
                   <View className="w-12 h-12 bg-black rounded-xl items-center justify-center">
                     {getFileIcon(file.fileType || 'file')}
@@ -882,7 +931,7 @@ export default function StageDetailScreen() {
                 className={`text-green-700 ml-2 ${isCompactMobile ? 'text-sm flex-1' : 'text-base'}`}
                 style={{ fontFamily: 'Poppins_700Bold', lineHeight: isCompactMobile ? 18 : 22 }}
               >
-                Payment approved — work in progress
+                Payment approved. Work in progress
               </Text>
             </View>
             {!isCompactMobile ? (

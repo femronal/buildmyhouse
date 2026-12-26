@@ -60,12 +60,16 @@ function stageRecord(projectId = 'p1') {
     id: 's1',
     name: 'Roof',
     projectId,
+    status: 'in_progress',
     project: {
       id: projectId,
       name: 'House',
       homeownerId: 'home-1',
+      generalContractorId: 'gc-1',
       latitude: 6.4541,
       longitude: 3.3947,
+      stages: [],
+      payments: [],
     },
   };
 }
@@ -233,9 +237,9 @@ describe('stage media provenance', () => {
     });
     expect(saved.id).toBe('new-media');
     expect(wsService.sendNotification).toHaveBeenCalledWith('home-1', expect.objectContaining({
-      type: 'stage_media_added',
-      title: 'Files added',
-      message: 'Your GC added a photo to "Roof" for project "House".',
+      type: 'stage_file_added',
+      title: 'File added',
+      message: 'File added: Photo',
     }));
   });
 

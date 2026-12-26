@@ -43,7 +43,7 @@ describe('project contractor chats', () => {
         findUnique: async ({ where }: any) => (where.id === 'lawyer' ? { id: 'lawyer', projectId: 'p1', contractorUserId: 'gc2', conversationId: 'c2', isPrimary: false } : null),
       },
       stage: { updateMany: async () => ({ count: 0 }), count: async () => 2 },
-      message: { count: async () => 0, findMany: async () => [] },
+      message: { count: async () => 0, findMany: async () => [], findFirst: async () => null, create: async (args: any) => ({ id: 'scope-card', ...args.data, createdAt: new Date() }), update: async () => ({}) },
       user: { findUnique: async () => ({ id: 'gc1', fullName: 'Chinedu', email: 'gc@example.com' }) },
       conversation: { findMany: async () => [] },
     };
@@ -195,7 +195,7 @@ describe('project contractor chats', () => {
         findUnique: async () => ({ id: 'primary', projectId: 'p1', contractorUserId: 'gc1', conversationId: 'c1', isPrimary: true, scopeStatus: 'accepted', scopeTitle: null, scopeBody: null, scopeStages: null }),
       },
       stage: { updateMany: async () => ({ count: 0 }), count: async () => 1 },
-      message: { count: async () => 0, findMany: async () => [] },
+      message: { count: async () => 0, findMany: async () => [], findFirst: async () => null, create: async (args: any) => ({ id: 'scope-card', ...args.data, createdAt: new Date() }), update: async () => ({}) },
       user: { findUnique: async () => ({ id: 'gc1', fullName: 'Chinedu', email: 'gc@example.com' }) },
       conversation: { findMany: async () => [] },
     };

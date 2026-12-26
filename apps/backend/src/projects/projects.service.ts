@@ -48,6 +48,17 @@ import { notifyPlanRequestLate } from '../contractors/plan-request-notify';
 import { attentionReasons, hasConfirmedMoney, isDormant, lastActivityAt } from '../admin/dashboard-rules';
 import { paymentReference } from '../funding/funding-invoice';
 import { checkContractorPayout } from './contractor-payouts';
+import {
+  assertCanManageStageItem,
+  assertNotesAllowed,
+  assertStageInProgress,
+  hideStageContactsForHomeowner,
+  loadStageForItem,
+  stripMaterialContacts,
+  stripTeamContacts,
+  scopeFundedForStage,
+} from './stage-item-access';
+import { postStageCard } from '../chat/card-messages';
 
 const stageMediaQuery = {
   orderBy: [{ order: 'asc' as const }, { createdAt: 'asc' as const }],
@@ -1364,7 +1375,7 @@ export class ProjectsService {
     const stages = (project.stages || []).filter((item: any) => item.projectContractorId === scope.id);
     const next = nextStageToStart(stages);
     if (!next || next.stage.id !== stage.id) {
-      throw new BadRequestException('This step is not the one waiting to be funded.');
+      throw new BadRequestException('This step is not the one ready to fund.');
     }
     const due = Number(stage.depositDue ?? stage.estimatedCost) || 0;
     const transactionId = `stage-fund-${stage.id}`;
@@ -1528,7 +1539,7 @@ export class ProjectsService {
       })}/projects/${projectId}`;
       await this.wsService.sendNotificationToRole('admin', {
         type: 'stage_funding_requested',
-        title: 'Stage waiting on funding',
+        title: 'Homeowner funds this stage before it starts',
         message: `${gcFirst} wants to start ${stageName} on "${project.name}". The homeowner still needs to send ${amountLabel} and email the receipt.`,
         data: { projectId, stageId, ctaUrl: adminProjectUrl, ctaLabel: 'Open project' },
       });
@@ -1595,7 +1606,7 @@ export class ProjectsService {
     const primary = await this.primaryStages(project.id, project.stages || []);
     const next = nextStageToStart(primary);
     if (!next || next.stage.id !== stageId) {
-      throw new BadRequestException('This step is not the one waiting to be funded.');
+      throw new BadRequestException('This step is not the one ready to fund.');
     }
     const context = this.stageStartContext({ ...project, stages: primary });
     const due = context.stageStart?.amountDue || 0;
@@ -2440,7 +2451,7 @@ export class ProjectsService {
       throw new NotFoundException('Stage not found');
     }
     if (stage.status === 'pending_homeowner_approval') {
-      throw new BadRequestException('This stage is already waiting for homeowner approval');
+      throw new BadRequestException('This stage is already sent for homeowner approval');
     }
     if (stage.status === 'completed') {
       throw new BadRequestException('This stage is already complete');
@@ -2494,7 +2505,7 @@ export class ProjectsService {
       throw new ForbiddenException('Only the homeowner of this project can approve this stage');
     }
     if (stage.status !== 'pending_homeowner_approval') {
-      throw new BadRequestException('This stage is not waiting for homeowner approval');
+      throw new BadRequestException('This stage is not sent for homeowner approval');
     }
     if (params.method === 'admin_on_behalf' && !String(params.note || '').trim()) {
       throw new BadRequestException('A note is required');
@@ -2988,14 +2999,39 @@ export class ProjectsService {
     const withMoney = await this.attachMoneySummary(presented);
     const visible = await this.attachStageStart(viewer === 'admin' ? withMoney : this.hideRejectedPayoutLines(withMoney));
     const withProvenance = this.attachMediaProvenance(visible, viewer);
+    const safeContacts = viewer === 'homeowner'
+      ? await hideStageContactsForHomeowner(this.prisma, withProvenance)
+      : withProvenance;
     if (project.designId && planRequest) {
       return {
-        ...withProvenance,
+        ...safeContacts,
         planRequestStep: getPlanRequestStep(planRequest, project, viewer),
       };
     }
 
-    return withProvenance;
+    return safeContacts;
+  }
+
+  async assertCanWriteStageItem(projectId: string, stageId: string, actor: { userId: string; role: string }, mode: 'add' | 'edit' = 'add') {
+    const stage = await loadStageForItem(this.prisma, stageId);
+    if (stage.projectId !== projectId) throw new NotFoundException('Stage not found');
+    await assertCanManageStageItem(this.prisma, stage, actor);
+    if (mode === 'add') assertStageInProgress(stage, actor);
+    return stage;
+  }
+
+  async assertCanManageItemById(kind: 'material' | 'team' | 'media' | 'document', itemId: string, actor: { userId: string; role: string }) {
+    const item = kind === 'material'
+      ? await this.prisma.stageMaterial.findUnique({ where: { id: itemId }, select: { stageId: true } })
+      : kind === 'team'
+        ? await this.prisma.stageTeamMember.findUnique({ where: { id: itemId }, select: { stageId: true } })
+        : kind === 'media'
+          ? await this.prisma.stageMedia.findUnique({ where: { id: itemId }, select: { stageId: true } })
+          : await this.prisma.stageDocument.findUnique({ where: { id: itemId }, select: { stageId: true } });
+    if (!item) throw new NotFoundException('Item not found');
+    const stage = await loadStageForItem(this.prisma, item.stageId);
+    await assertCanManageStageItem(this.prisma, stage, actor);
+    return stage;
   }
 
   private attachMediaProvenance(project: any, viewer: MediaViewer) {
@@ -3985,14 +4021,12 @@ export class ProjectsService {
   /**
    * Add team member to a stage
    */
-  async addStageTeamMember(stageId: string, dto: CreateStageTeamMemberDto, actorRole?: string) {
-    const stage = await this.prisma.stage.findUnique({
-      where: { id: stageId },
-      include: { project: { select: { id: true, name: true, homeownerId: true } } },
-    });
-
-    if (!stage) {
-      throw new NotFoundException('Stage not found');
+  async addStageTeamMember(stageId: string, dto: CreateStageTeamMemberDto, actorRole?: string, actor?: { userId: string; role: string }) {
+    const stage = await loadStageForItem(this.prisma, stageId);
+    if (actor) {
+      await assertCanManageStageItem(this.prisma, stage, actor);
+      assertStageInProgress(stage, actor);
+      await assertNotesAllowed(this.prisma, stage, dto.notes);
     }
 
     const { payoutOverrideNote, ...fields } = dto;
@@ -4012,18 +4046,13 @@ export class ProjectsService {
       },
     });
 
-    if (stage.project?.homeownerId) {
-      await this.wsService.sendNotification(stage.project.homeownerId, {
-        type: 'stage_team_member_added',
-        title: 'Team member added',
-        message: `Your GC added a team member to "${stage.name}" for project "${stage.project.name}".`,
-        data: {
-          projectId: stage.projectId,
-          stageId,
-          teamMemberId: created.id,
-        },
-      });
-    }
+    await postStageCard(this.prisma, this.wsService, {
+      stage,
+      actorId: actor?.userId || stage.project?.generalContractorId || created.id,
+      kind: 'team',
+      itemId: created.id,
+      title: `Team member added: ${created.name}`,
+    });
 
     return created;
   }
@@ -4031,23 +4060,32 @@ export class ProjectsService {
   /**
    * Get team members for a stage
    */
-  async getStageTeamMembers(stageId: string, includeRejected = false) {
-    return this.prisma.stageTeamMember.findMany({
+  async getStageTeamMembers(stageId: string, includeRejected = false, viewerRole?: string) {
+    const rows = await this.prisma.stageTeamMember.findMany({
       where: includeRejected ? { stageId } : { stageId, payStatus: { not: 'rejected' } },
       orderBy: { createdAt: 'desc' },
     });
+    if (viewerRole !== 'homeowner') return rows;
+    const stage = await loadStageForItem(this.prisma, stageId);
+    if (await scopeFundedForStage(this.prisma, stage)) return rows;
+    return rows.map(stripTeamContacts);
   }
 
   /**
    * Update team member
    */
-  async updateStageTeamMember(teamMemberId: string, dto: UpdateStageTeamMemberDto, actorRole?: string) {
+  async updateStageTeamMember(teamMemberId: string, dto: UpdateStageTeamMemberDto, actorRole?: string, actor?: { userId: string; role: string }) {
     const existing = await this.prisma.stageTeamMember.findUnique({
       where: { id: teamMemberId },
       include: { stage: { select: { projectId: true } } },
     });
     if (!existing) {
       throw new NotFoundException('Team member not found');
+    }
+    if (actor) await this.assertCanManageItemById('team', teamMemberId, actor);
+    if (actor && dto.notes) {
+      const stage = await loadStageForItem(this.prisma, existing.stageId);
+      await assertNotesAllowed(this.prisma, stage, dto.notes);
     }
     const { payoutOverrideNote, ...fields } = dto;
     const pay = teamPayWrite(dto, existing, 'update');
@@ -4067,7 +4105,8 @@ export class ProjectsService {
   /**
    * Delete team member
    */
-  async deleteStageTeamMember(teamMemberId: string) {
+  async deleteStageTeamMember(teamMemberId: string, actor?: { userId: string; role: string }) {
+    if (actor) await this.assertCanManageItemById('team', teamMemberId, actor);
     return this.prisma.stageTeamMember.delete({
       where: { id: teamMemberId },
     });
@@ -4076,14 +4115,12 @@ export class ProjectsService {
   /**
    * Add material to a stage
    */
-  async addStageMaterial(stageId: string, dto: CreateStageMaterialDto, actorRole?: string) {
-    const stage = await this.prisma.stage.findUnique({
-      where: { id: stageId },
-      include: { project: { select: { id: true, name: true, homeownerId: true } } },
-    });
-
-    if (!stage) {
-      throw new NotFoundException('Stage not found');
+  async addStageMaterial(stageId: string, dto: CreateStageMaterialDto, actorRole?: string, actor?: { userId: string; role: string }) {
+    const stage = await loadStageForItem(this.prisma, stageId);
+    if (actor) {
+      await assertCanManageStageItem(this.prisma, stage, actor);
+      assertStageInProgress(stage, actor);
+      await assertNotesAllowed(this.prisma, stage, dto.notes);
     }
 
     const { payoutOverrideNote, ...fields } = dto;
@@ -4106,18 +4143,13 @@ export class ProjectsService {
       },
     });
 
-    if (stage.project?.homeownerId) {
-      await this.wsService.sendNotification(stage.project.homeownerId, {
-        type: 'stage_material_added',
-        title: 'Material added',
-        message: `Your GC added "${dto.name}" to "${stage.name}" for project "${stage.project.name}".`,
-        data: {
-          projectId: stage.projectId,
-          stageId,
-          materialId: created.id,
-        },
-      });
-    }
+    await postStageCard(this.prisma, this.wsService, {
+      stage,
+      actorId: actor?.userId || stage.project?.generalContractorId || created.id,
+      kind: 'material',
+      itemId: created.id,
+      title: `Material added: ${created.name}`,
+    });
 
     return created;
   }
@@ -4125,23 +4157,32 @@ export class ProjectsService {
   /**
    * Get materials for a stage
    */
-  async getStageMaterials(stageId: string, includeRejected = false) {
-    return this.prisma.stageMaterial.findMany({
+  async getStageMaterials(stageId: string, includeRejected = false, viewerRole?: string) {
+    const rows = await this.prisma.stageMaterial.findMany({
       where: includeRejected ? { stageId } : { stageId, status: { not: 'rejected' } },
       orderBy: { createdAt: 'desc' },
     });
+    if (viewerRole !== 'homeowner') return rows;
+    const stage = await loadStageForItem(this.prisma, stageId);
+    if (await scopeFundedForStage(this.prisma, stage)) return rows;
+    return rows.map(stripMaterialContacts);
   }
 
   /**
    * Update material
    */
-  async updateStageMaterial(materialId: string, dto: UpdateStageMaterialDto, actorRole?: string) {
+  async updateStageMaterial(materialId: string, dto: UpdateStageMaterialDto, actorRole?: string, actor?: { userId: string; role: string }) {
     const existing = await this.prisma.stageMaterial.findUnique({
       where: { id: materialId },
       include: { stage: { select: { projectId: true } } },
     });
     if (!existing) {
       throw new NotFoundException('Material not found');
+    }
+    if (actor) await this.assertCanManageItemById('material', materialId, actor);
+    if (actor && dto.notes) {
+      const stage = await loadStageForItem(this.prisma, existing.stageId);
+      await assertNotesAllowed(this.prisma, stage, dto.notes);
     }
 
     const { payoutOverrideNote, ...fields } = dto;
@@ -4167,7 +4208,8 @@ export class ProjectsService {
   /**
    * Delete material
    */
-  async deleteStageMaterial(materialId: string) {
+  async deleteStageMaterial(materialId: string, actor?: { userId: string; role: string }) {
+    if (actor) await this.assertCanManageItemById('material', materialId, actor);
     return this.prisma.stageMaterial.delete({
       where: { id: materialId },
     });
@@ -4192,6 +4234,10 @@ export class ProjectsService {
     if (!stage || stage.projectId !== projectId) {
       throw new NotFoundException('Stage not found');
     }
+    const managed = await loadStageForItem(this.prisma, stageId);
+    await assertCanManageStageItem(this.prisma, managed, actor);
+    assertStageInProgress(managed, actor);
+    await assertNotesAllowed(this.prisma, managed, dto.caption);
 
     const source = resolveSource({ role: actor.role, captureMethod: dto.captureMethod });
     const capturedAt = normalizeCapturedAt(dto.capturedAt, new Date());
@@ -4251,19 +4297,14 @@ export class ProjectsService {
       },
     });
 
-    if (stage.project?.homeownerId) {
-      const mediaType = dto.type === 'video' ? 'video' : 'photo';
-      await this.wsService.sendNotification(stage.project.homeownerId, {
-        type: 'stage_media_added',
-        title: 'Files added',
-        message: `Your GC added a ${mediaType} to "${stage.name}" for project "${stage.project.name}".`,
-        data: {
-          projectId: stage.projectId,
-          stageId,
-          mediaId: created.id,
-        },
-      });
-    }
+    await postStageCard(this.prisma, this.wsService, {
+      stage: managed,
+      actorId: actor.userId,
+      kind: 'file',
+      itemId: created.id,
+      itemType: 'media',
+      title: `File added: ${dto.caption || (dto.type === 'video' ? 'Video' : 'Photo')}`,
+    });
 
     const viewer: MediaViewer = actor.role === 'admin' ? 'admin' : 'gc';
     return this.shapeStageMedia({ ...created, duplicateOf }, viewer, projectId);
@@ -4288,7 +4329,8 @@ export class ProjectsService {
         throw new ForbiddenException('Project is paused for admin inspection');
       }
       if (stage.project?.homeownerId !== actor.userId && stage.project?.generalContractorId !== actor.userId) {
-        throw new ForbiddenException('You do not have permission to view this project');
+        const extra = await this.isProjectContractor(actor.userId, projectId);
+        if (!extra) throw new ForbiddenException('You do not have permission to view this project');
       }
     }
     const viewer: MediaViewer = actor.role === 'admin' ? 'admin' : actor.role === 'general_contractor' ? 'gc' : 'homeowner';
@@ -4303,8 +4345,8 @@ export class ProjectsService {
       },
     });
     if (!media) throw new NotFoundException('Media not found');
-    if (actor.role !== 'admin' && media.stage?.project?.generalContractorId !== actor.userId) {
-      throw new ForbiddenException('You do not have permission to change this photo');
+    if (actor.role !== 'admin') {
+      await this.assertCanManageItemById('media', mediaId, actor);
     }
     return media;
   }
@@ -4313,7 +4355,11 @@ export class ProjectsService {
    * Update media
    */
   async updateStageMedia(mediaId: string, dto: UpdateStageMediaDto, actor: { userId: string; role: string }) {
-    await this.loadMediaForEdit(mediaId, actor);
+    const media = await this.loadMediaForEdit(mediaId, actor);
+    if (dto.caption) {
+      const stage = await loadStageForItem(this.prisma, media.stageId);
+      await assertNotesAllowed(this.prisma, stage, dto.caption);
+    }
     const data: { caption?: string; order?: number } = {};
     if (dto.caption !== undefined) data.caption = dto.caption;
     if (dto.order !== undefined) data.order = dto.order;
@@ -4454,14 +4500,12 @@ export class ProjectsService {
   /**
    * Add document to a stage
    */
-  async addStageDocument(stageId: string, dto: CreateStageDocumentDto) {
-    const stage = await this.prisma.stage.findUnique({
-      where: { id: stageId },
-      include: { project: { select: { id: true, name: true, homeownerId: true } } },
-    });
-
-    if (!stage) {
-      throw new NotFoundException('Stage not found');
+  async addStageDocument(stageId: string, dto: CreateStageDocumentDto, actor?: { userId: string; role: string }) {
+    const stage = await loadStageForItem(this.prisma, stageId);
+    if (actor) {
+      await assertCanManageStageItem(this.prisma, stage, actor);
+      assertStageInProgress(stage, actor);
+      await assertNotesAllowed(this.prisma, stage, dto.notes);
     }
 
     const created = await this.prisma.stageDocument.create({
@@ -4471,18 +4515,14 @@ export class ProjectsService {
       },
     });
 
-    if (stage.project?.homeownerId) {
-      await this.wsService.sendNotification(stage.project.homeownerId, {
-        type: 'stage_document_added',
-        title: 'Document added',
-        message: `Your GC added a document to "${stage.name}" for project "${stage.project.name}".`,
-        data: {
-          projectId: stage.projectId,
-          stageId,
-          documentId: created.id,
-        },
-      });
-    }
+    await postStageCard(this.prisma, this.wsService, {
+      stage,
+      actorId: actor?.userId || stage.project?.generalContractorId || created.id,
+      kind: 'file',
+      itemId: created.id,
+      itemType: 'document',
+      title: `File added: ${created.name}`,
+    });
 
     return created;
   }
@@ -4500,7 +4540,12 @@ export class ProjectsService {
   /**
    * Update document
    */
-  async updateStageDocument(documentId: string, dto: Partial<CreateStageDocumentDto>) {
+  async updateStageDocument(documentId: string, dto: Partial<CreateStageDocumentDto>, actor?: { userId: string; role: string }) {
+    if (actor) await this.assertCanManageItemById('document', documentId, actor);
+    if (actor && dto.notes) {
+      const stage = await this.assertCanManageItemById('document', documentId, actor);
+      await assertNotesAllowed(this.prisma, stage, dto.notes);
+    }
     return this.prisma.stageDocument.update({
       where: { id: documentId },
       data: dto,
@@ -4510,7 +4555,8 @@ export class ProjectsService {
   /**
    * Delete document
    */
-  async deleteStageDocument(documentId: string) {
+  async deleteStageDocument(documentId: string, actor?: { userId: string; role: string }) {
+    if (actor) await this.assertCanManageItemById('document', documentId, actor);
     return this.prisma.stageDocument.delete({
       where: { id: documentId },
     });

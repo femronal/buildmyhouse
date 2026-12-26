@@ -1,0 +1,48 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.join(__dirname, '..');
+
+function read(rel: string) {
+  return fs.readFileSync(path.join(root, rel), 'utf8');
+}
+
+describe('contractor project chat cards', () => {
+  it('uses the dark contractor chat and all six attach actions', () => {
+    const chat = read('components/project-chat/ContractorProjectChat.tsx');
+    expect(chat).toContain("const THEME = 'dark'");
+    expect(chat).toContain('#0A1628');
+    expect(chat).toContain('onLocation=');
+    expect(chat).toContain('onMaterial=');
+    expect(chat).toContain('onTeam=');
+    expect(chat).toContain('onProjectFile=');
+    expect(chat).toContain('You can add materials, team and files once the scope is approved.');
+    expect(chat).toContain('Add a stage');
+    expect(chat).not.toContain("backgroundColor: '#fff'");
+  });
+
+  it('hides Material, Team member and File until stages exist', () => {
+    const chat = read('components/project-chat/ContractorProjectChat.tsx');
+    expect(chat).toContain('onMaterial={stagesReady ?');
+    expect(chat).toContain('onTeam={stagesReady ?');
+    expect(chat).toContain('onProjectFile={stagesReady ?');
+  });
+
+  it('opens card Edit on the dashboard form and card notifications in the chat', () => {
+    const chat = read('components/project-chat/ContractorProjectChat.tsx');
+    const detail = read('app/contractor/stage-detail.tsx');
+    const notes = read('app/contractor/gc-notifications.tsx');
+    expect(chat).toContain('edit=1');
+    expect(detail).toContain('StageItemModal');
+    expect(detail).toContain('Edit material');
+    expect(notes).toContain('messageId');
+    expect(notes).toContain('/contractor/chat?projectId=');
+  });
+
+  it('shows the project name and Homeowner on every messages row', () => {
+    const inbox = read('app/contractor/chat.tsx');
+    expect(inbox).toContain('contractor.projectName');
+    expect(inbox).toContain("'Homeowner'");
+    expect(inbox).toContain('/contractor/chat?projectId=${contractor.projectId}');
+  });
+});

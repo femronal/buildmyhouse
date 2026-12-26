@@ -1,7 +1,9 @@
-export function projectChatHref(projectId: string, contractorId?: string) {
+export function projectChatHref(projectId: string, contractorId?: string, messageId?: string) {
   const id = encodeURIComponent(projectId);
-  if (contractorId) return `/chat?projectId=${id}&contractorId=${encodeURIComponent(contractorId)}`;
-  return `/chat?projectId=${id}`;
+  const chat = contractorId
+    ? `/chat?projectId=${id}&contractorId=${encodeURIComponent(contractorId)}`
+    : `/chat?projectId=${id}`;
+  return messageId ? `${chat}&messageId=${encodeURIComponent(messageId)}` : chat;
 }
 
 export function projectDashboardHref(projectId: string, contractorId?: string) {

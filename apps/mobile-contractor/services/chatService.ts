@@ -4,7 +4,9 @@ export interface Message {
   id: string;
   senderId: string;
   content: string;
-  type: 'text' | 'image' | 'file' | 'system';
+  type: 'text' | 'image' | 'file' | 'system' | 'location' | 'card';
+  payload?: Record<string, any>;
+  card?: Record<string, any>;
   read: boolean;
   createdAt: string;
   sender?: {
@@ -63,12 +65,14 @@ export const chatService = {
   sendMessage: async (
     conversationId: string,
     content: string,
-    type: 'text' | 'image' | 'file' = 'text',
+    type: 'text' | 'image' | 'file' | 'location' = 'text',
+    payload?: Record<string, unknown>,
   ): Promise<Message> => {
     try {
       const response = await api.post(`/chat/conversations/${conversationId}/messages`, {
         content,
         type,
+        payload,
       });
       return response;
     } catch (error: any) {

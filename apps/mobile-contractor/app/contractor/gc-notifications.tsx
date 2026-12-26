@@ -40,9 +40,23 @@ function getNotificationLink(item: NotificationItem): string | null {
   const stageId = data.stageId as string | undefined;
   const disputeId = data.disputeId as string | undefined;
   const requestId = data.requestId as string | undefined;
+  const messageId = data.messageId as string | undefined;
 
-  // Chat/message → chat list (user finds conversation)
-  if (item.type === "new_message" || item.type?.includes("message")) {
+  // Chat, card, and message notifications open the project chat at the card
+  if (
+    item.type === "new_message" ||
+    item.type?.includes("message") ||
+    item.type?.includes("stage_material") ||
+    item.type?.includes("stage_team") ||
+    item.type?.includes("stage_media") ||
+    item.type?.includes("stage_document") ||
+    item.type?.includes("stage_file")
+  ) {
+    if (projectId) {
+      return messageId
+        ? `/contractor/chat?projectId=${projectId}&messageId=${encodeURIComponent(messageId)}`
+        : `/contractor/chat?projectId=${projectId}`;
+    }
     return "/contractor/chat";
   }
 

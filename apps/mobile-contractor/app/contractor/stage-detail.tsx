@@ -1,7 +1,7 @@
 import { View, Text, ScrollView, TouchableOpacity, Modal, TextInput, Alert, ActivityIndicator, Platform, Linking, useWindowDimensions } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { ArrowLeft, Package, Users, FileText, CheckCircle, File, Video, Image as ImageIcon, Music, Home, Plus, Camera, X, Phone, Upload, Download, Trash2, Check, PenLine, MessageCircle } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useProject, useUpdateStageStatus } from '@/hooks/useProjects';
 import { stageDocumentationService } from '@/services/stageDocumentationService';
@@ -14,6 +14,7 @@ import { StoredImage } from '@/components/StoredImage';
 import { IMAGE_ACCEPT, VIDEO_ACCEPT, VIDEO_TOO_LARGE, MAX_VIDEO_BYTES, friendlyUploadError } from '@/lib/upload-rules';
 import { useResponsivePadding } from '@/lib/responsive-layout';
 import { useAppAlert } from '../../components/AppAlertProvider';
+import { StageItemModal } from '@/components/stage-forms/StageItemModal';
 
 const MATERIAL_UNITS = ['bags', 'kg', 'pieces', 'liters', 'meters', 'tonnes'] as const;
 
@@ -54,9 +55,11 @@ export default function GCStageDetailScreen() {
   const { showAlert } = useAppAlert();
   const { width: screenWidth } = useWindowDimensions();
   const unitLabelSize = screenWidth < 480 ? 10 : 12;
-  const { stageId, name, status, projectId } = useLocalSearchParams();
+  const { stageId, name, status, projectId, tab, itemId, edit } = useLocalSearchParams();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'materials' | 'team' | 'files'>('materials');
+  const [editItem, setEditItem] = useState<{ kind: 'material' | 'team' | 'file'; item: any } | null>(null);
+  const openedEdit = useRef(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [paymentRequested, setPaymentRequested] = useState(false);
   
@@ -166,6 +169,26 @@ export default function GCStageDetailScreen() {
   const { data: project, refetch: refetchProject } = useProject(projectId as string || null);
 
   const stage = project?.stages?.find((s: any) => s.id === stageId) as any;
+
+  useEffect(() => {
+    const nextTab = String(tab || '');
+    if (nextTab === 'materials' || nextTab === 'team' || nextTab === 'files') setActiveTab(nextTab);
+  }, [tab]);
+
+  useEffect(() => {
+    if (openedEdit.current || String(edit || '') !== '1' || !itemId || !stage) return;
+    const id = String(itemId);
+    const material = (stage.materials || []).find((item: any) => item.id === id);
+    const member = (stage.teamMembers || []).find((item: any) => item.id === id);
+    const mediaItem = (stage.media || []).find((item: any) => item.id === id);
+    const documentItem = (stage.documents || []).find((item: any) => item.id === id);
+    if (material) setEditItem({ kind: 'material', item: { ...material, stageId: stage.id } });
+    else if (member) setEditItem({ kind: 'team', item: { ...member, stageId: stage.id } });
+    else if (mediaItem) setEditItem({ kind: 'file', item: { ...mediaItem, stageId: stage.id, itemType: 'media', name: mediaItem.caption || 'Photo' } });
+    else if (documentItem) setEditItem({ kind: 'file', item: { ...documentItem, stageId: stage.id, itemType: 'document', isMedia: false } });
+    else return;
+    openedEdit.current = true;
+  }, [edit, itemId, stage]);
   const actualStatus = stage?.status || status;
   const isWaiting = actualStatus === 'pending_homeowner_approval';
   const isComplete = actualStatus === 'complete' || actualStatus === 'completed';
@@ -1071,7 +1094,7 @@ export default function GCStageDetailScreen() {
             className="text-xs text-white"
             style={{ fontFamily: 'Poppins_500Medium' }}
           >
-            {isComplete ? 'Complete' : isWaiting ? 'Waiting for homeowner approval' : 'In Progress'}
+            {isComplete ? 'Complete' : isWaiting ? 'Sent for homeowner approval' : 'In Progress'}
           </Text>
         </View>
         {isWaiting && stage?.submittedForApprovalAt ? (
@@ -1215,6 +1238,13 @@ export default function GCStageDetailScreen() {
                       <Phone size={16} color="#FFFFFF" strokeWidth={2} />
                     </TouchableOpacity>
                     <TouchableOpacity
+                      onPress={() => setEditItem({ kind: 'material', item: { ...material, stageId: stage.id } })}
+                      className="w-9 h-9 rounded-full bg-blue-600 items-center justify-center mr-2"
+                      accessibilityLabel="Edit material"
+                    >
+                      <PenLine size={16} color="#FFFFFF" strokeWidth={2} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
                       onPress={() => handleDeleteMaterial(material.id, material.name)}
                       className="w-9 h-9 rounded-full bg-red-600 items-center justify-center"
                       accessibilityLabel="Delete material"
@@ -1307,6 +1337,13 @@ export default function GCStageDetailScreen() {
                       <Phone size={16} color="#FFFFFF" strokeWidth={2} />
                     </TouchableOpacity>
                     <TouchableOpacity
+                      onPress={() => setEditItem({ kind: 'team', item: { ...member, stageId: stage.id } })}
+                      className="w-9 h-9 rounded-full bg-blue-600 items-center justify-center mr-2"
+                      accessibilityLabel="Edit team member"
+                    >
+                      <PenLine size={16} color="#FFFFFF" strokeWidth={2} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
                       onPress={() => handleDeleteTeamMember(member.id, member.name)}
                       className="w-9 h-9 rounded-full bg-red-600 items-center justify-center"
                       accessibilityLabel="Delete team member"
@@ -1380,6 +1417,13 @@ export default function GCStageDetailScreen() {
                       accessibilityLabel="Download file"
                     >
                       <Download size={16} color="#FFFFFF" strokeWidth={2} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setEditItem({ kind: 'file', item: { ...file, stageId: stage.id, itemType: file.isMedia ? 'media' : 'document' } })}
+                      className="w-9 h-9 rounded-full bg-blue-600 items-center justify-center mr-2"
+                      accessibilityLabel="Edit file"
+                    >
+                      <PenLine size={16} color="#FFFFFF" strokeWidth={2} />
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={() => handleDeleteFile(file.id, file.name, file.isMedia)}
@@ -2866,6 +2910,22 @@ export default function GCStageDetailScreen() {
           </View>
         </View>
       </Modal>
+      {editItem ? (
+        <StageItemModal
+          visible
+          kind={editItem.kind}
+          projectId={String(projectId || '')}
+          stages={[{ id: String(stageId), name: String(name || stage?.name || 'Stage'), status: stage?.status, order: stage?.order }]}
+          initialStageId={String(stageId)}
+          editing={editItem.item}
+          onClose={() => setEditItem(null)}
+          onSaved={() => {
+            setEditItem(null);
+            queryClient.invalidateQueries({ queryKey: ['gc-projects', projectId] });
+            refetchProject();
+          }}
+        />
+      ) : null}
     </View>
   );
 }

@@ -40,17 +40,26 @@ function getNotificationLink(item: NotificationItem): string | null {
   const projectId = data.projectId as string | undefined;
   const stageId = data.stageId as string | undefined;
   const outcomeStatus = data.outcomeStatus as string | undefined;
+  const messageId = data.messageId as string | undefined;
+  const contractorId = data.contractorId as string | undefined;
 
   // Project-related: dashboard, stage detail, or billing
   if (projectId) {
     if (
+      item.type?.includes("stage_material") ||
+      item.type?.includes("stage_team") ||
+      item.type?.includes("stage_media") ||
+      item.type?.includes("stage_document") ||
+      item.type?.includes("stage_file") ||
+      item.type === "new_message"
+    ) {
+      const chat = projectChatHref(projectId, contractorId);
+      return messageId ? `${chat}&messageId=${encodeURIComponent(messageId)}` : chat;
+    }
+    if (
       stageId &&
       (item.type?.includes("dispute") ||
         data.disputeId ||
-        item.type?.includes("stage_material") ||
-        item.type?.includes("stage_team") ||
-        item.type?.includes("stage_media") ||
-        item.type?.includes("stage_document") ||
         item.type === "stage_update")
     ) {
       return `/stage-detail?stageId=${stageId}&projectId=${projectId}`;

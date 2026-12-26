@@ -316,31 +316,28 @@ export class ProjectsController {
     @Body() body: CreateStageTeamMemberDto,
   ) {
     const userId = req.user.sub;
-    const project = await this.projectsService.getProject(projectId);
-    if (project.generalContractorId !== userId && req.user.role !== 'admin') {
-      throw new ForbiddenException('You do not have permission to add team members');
-    }
-    return this.projectsService.addStageTeamMember(stageId, body, req.user.role);
+    await this.projectsService.assertCanWriteStageItem(projectId, stageId, { userId, role: req.user.role }, 'add');
+    return this.projectsService.addStageTeamMember(stageId, body, req.user.role, { userId, role: req.user.role });
   }
 
   @Get(':projectId/stages/:stageId/team-members')
   @UseGuards(JwtAuthGuard)
   async getTeamMembers(@Param('stageId') stageId: string, @Request() req: any) {
-    return this.projectsService.getStageTeamMembers(stageId, req.user?.role === 'admin');
+    return this.projectsService.getStageTeamMembers(stageId, req.user?.role === 'admin', req.user?.role);
   }
 
   @Patch('stages/team-members/:teamMemberId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('general_contractor', 'admin')
   async updateTeamMember(@Param('teamMemberId') teamMemberId: string, @Request() req: any, @Body() body: UpdateStageTeamMemberDto) {
-    return this.projectsService.updateStageTeamMember(teamMemberId, body, req.user.role);
+    return this.projectsService.updateStageTeamMember(teamMemberId, body, req.user.role, { userId: req.user.sub, role: req.user.role });
   }
 
   @Delete('stages/team-members/:teamMemberId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('general_contractor', 'admin')
-  async deleteTeamMember(@Param('teamMemberId') teamMemberId: string) {
-    return this.projectsService.deleteStageTeamMember(teamMemberId);
+  async deleteTeamMember(@Param('teamMemberId') teamMemberId: string, @Request() req: any) {
+    return this.projectsService.deleteStageTeamMember(teamMemberId, { userId: req.user.sub, role: req.user.role });
   }
 
   // Materials
@@ -354,31 +351,28 @@ export class ProjectsController {
     @Body() body: CreateStageMaterialDto,
   ) {
     const userId = req.user.sub;
-    const project = await this.projectsService.getProject(projectId);
-    if (project.generalContractorId !== userId && req.user.role !== 'admin') {
-      throw new ForbiddenException('You do not have permission to add materials');
-    }
-    return this.projectsService.addStageMaterial(stageId, body, req.user.role);
+    await this.projectsService.assertCanWriteStageItem(projectId, stageId, { userId, role: req.user.role }, 'add');
+    return this.projectsService.addStageMaterial(stageId, body, req.user.role, { userId, role: req.user.role });
   }
 
   @Get(':projectId/stages/:stageId/materials')
   @UseGuards(JwtAuthGuard)
   async getMaterials(@Param('stageId') stageId: string, @Request() req: any) {
-    return this.projectsService.getStageMaterials(stageId, req.user?.role === 'admin');
+    return this.projectsService.getStageMaterials(stageId, req.user?.role === 'admin', req.user?.role);
   }
 
   @Patch('stages/materials/:materialId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('general_contractor', 'admin')
   async updateMaterial(@Param('materialId') materialId: string, @Request() req: any, @Body() body: UpdateStageMaterialDto) {
-    return this.projectsService.updateStageMaterial(materialId, body, req.user.role);
+    return this.projectsService.updateStageMaterial(materialId, body, req.user.role, { userId: req.user.sub, role: req.user.role });
   }
 
   @Delete('stages/materials/:materialId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('general_contractor', 'admin')
-  async deleteMaterial(@Param('materialId') materialId: string) {
-    return this.projectsService.deleteStageMaterial(materialId);
+  async deleteMaterial(@Param('materialId') materialId: string, @Request() req: any) {
+    return this.projectsService.deleteStageMaterial(materialId, { userId: req.user.sub, role: req.user.role });
   }
 
   // Media
@@ -392,10 +386,7 @@ export class ProjectsController {
     @Body() body: CreateStageMediaDto,
   ) {
     const userId = req.user.sub;
-    const project = await this.projectsService.getProject(projectId);
-    if (project.generalContractorId !== userId && req.user.role !== 'admin') {
-      throw new ForbiddenException('You do not have permission to add media');
-    }
+    await this.projectsService.assertCanWriteStageItem(projectId, stageId, { userId, role: req.user.role }, 'add');
     return this.projectsService.addStageMedia(stageId, body, { userId, role: req.user.role }, projectId);
   }
 
@@ -438,11 +429,8 @@ export class ProjectsController {
     @Body() body: any,
   ) {
     const userId = req.user.sub;
-    const project = await this.projectsService.getProject(projectId);
-    if (project.generalContractorId !== userId && req.user.role !== 'admin') {
-      throw new ForbiddenException('You do not have permission to add documents');
-    }
-    return this.projectsService.addStageDocument(stageId, body);
+    await this.projectsService.assertCanWriteStageItem(projectId, stageId, { userId, role: req.user.role }, 'add');
+    return this.projectsService.addStageDocument(stageId, body, { userId, role: req.user.role });
   }
 
   @Get(':projectId/stages/:stageId/documents')
@@ -454,15 +442,15 @@ export class ProjectsController {
   @Patch('stages/documents/:documentId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('general_contractor', 'admin')
-  async updateDocument(@Param('documentId') documentId: string, @Body() body: any) {
-    return this.projectsService.updateStageDocument(documentId, body);
+  async updateDocument(@Param('documentId') documentId: string, @Request() req: any, @Body() body: any) {
+    return this.projectsService.updateStageDocument(documentId, body, { userId: req.user.sub, role: req.user.role });
   }
 
   @Delete('stages/documents/:documentId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('general_contractor', 'admin')
-  async deleteDocument(@Param('documentId') documentId: string) {
-    return this.projectsService.deleteStageDocument(documentId);
+  async deleteDocument(@Param('documentId') documentId: string, @Request() req: any) {
+    return this.projectsService.deleteStageDocument(documentId, { userId: req.user.sub, role: req.user.role });
   }
 
   @Post(':projectId/stages/:stageId/disputes')

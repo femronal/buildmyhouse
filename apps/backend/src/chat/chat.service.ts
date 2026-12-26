@@ -9,6 +9,7 @@ import {
   detectContact,
 } from '../job-chat/job-chat.policy';
 import { scopeFirstStageFunded, stagesForScope } from '../project-chat/scope-funding';
+import { hydrateConversationCards } from './card-messages';
 
 @Injectable()
 export class ChatService {
@@ -23,10 +24,14 @@ export class ChatService {
     conversationId: string,
     senderId: string,
     content: string,
-    type: 'text' | 'image' | 'file' = 'text',
+    type: 'text' | 'image' | 'file' | 'location' | 'card' = 'text',
     role?: string,
+    payload?: Record<string, unknown>,
   ) {
     await this.assertDirectParticipant(conversationId, senderId, role);
+    if (type === 'card') {
+      throw new ForbiddenException('Cards are posted when an item is added.');
+    }
     if (type === 'text') {
       const blocked = await this.blockProjectContact(conversationId, senderId, content);
       if (blocked) return blocked;
@@ -38,6 +43,7 @@ export class ChatService {
         senderId,
         content,
         type,
+        payload: payload ? (payload as any) : undefined,
       },
       include: {
         sender: {
@@ -91,6 +97,7 @@ export class ChatService {
       },
       content: message.content,
       type: message.type,
+      payload: message.payload,
       read: message.read,
       createdAt: message.createdAt,
     });
@@ -113,6 +120,7 @@ export class ChatService {
           data: {
             conversationId,
             messageId: message.id,
+            projectId: conversation.projectId,
           },
         });
       });
@@ -176,7 +184,7 @@ export class ChatService {
    */
   async getConversationMessages(conversationId: string, userId: string, role?: string) {
     await this.assertDirectParticipant(conversationId, userId, role);
-    return this.prisma.message.findMany({
+    const messages = await this.prisma.message.findMany({
       where: { conversationId },
       include: {
         sender: {
@@ -189,6 +197,7 @@ export class ChatService {
       },
       orderBy: { createdAt: 'asc' },
     });
+    return hydrateConversationCards(this.prisma, messages, { userId, role });
   }
 
   /**

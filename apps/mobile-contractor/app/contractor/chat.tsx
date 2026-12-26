@@ -865,7 +865,7 @@ function ContractorChatInbox() {
           <TouchableOpacity
                   key={contractor.requestId || `accepted-gc-${contractor.id}-${contractor.projectId}-${index}`}
                   onPress={() => {
-                    router.push(`/contractor/chat?projectId=${contractor.projectId}&userId=${contractor.id}&name=${encodeURIComponent(contractor.fullName)}`);
+                    router.push(`/contractor/chat?projectId=${contractor.projectId}`);
                   }}
             className={`rounded-xl p-4 mb-3 flex-row items-center border ${unreadCount > 0 ? 'bg-[#244A7A] border-blue-600' : 'bg-[#1E3A5F] border-blue-900'}`}
           >
@@ -888,12 +888,17 @@ function ContractorChatInbox() {
                       )}
                     </View>
                     <Text className="text-gray-400 text-xs" style={{ fontFamily: 'Poppins_400Regular' }}>
-                      {contractor.role === 'homeowner' ? 'Homeowner' : contractor.specialty || contractor.type || 'Contractor'}
+                      {contractor.role === 'homeowner' || String(contractor.requestId || '').startsWith('homeowner-') ? 'Homeowner' : contractor.specialty || contractor.type || 'Contractor'}
                     </Text>
+                    {contractor.projectName ? (
+                      <Text className="text-gray-300 text-xs mt-1" style={{ fontFamily: 'Poppins_500Medium' }} numberOfLines={1}>
+                        {contractor.projectName}
+                      </Text>
+                    ) : null}
                     <Text className="text-gray-300 text-xs mt-1" style={{ fontFamily: 'Poppins_400Regular' }} numberOfLines={1}>
                       {lastMessage?.content
-                        ? `${lastMessage.type === 'image' ? 'Photo' : lastMessage.content}`
-                        : contractor.projectName}
+                        ? `${lastMessage.type === 'image' ? 'Photo' : lastMessage.type === 'card' ? 'Job update' : lastMessage.content}`
+                        : 'No messages yet'}
                     </Text>
                     <Text className="text-gray-500 text-[10px] mt-1" style={{ fontFamily: 'Poppins_400Regular' }}>
                       {lastActivityAt ? formatTimeAgo(lastActivityAt) : ''}

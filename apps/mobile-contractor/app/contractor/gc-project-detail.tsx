@@ -629,13 +629,13 @@ export default function GCProjectDetailScreen() {
                   </Text>
                   <Text style={{ fontFamily: 'Poppins_400Regular', fontSize: 16, color: '#CBD5E1' }}>
                     {currentStage.status === 'pending_homeowner_approval'
-                      ? 'Waiting for homeowner'
+                      ? 'Sent for homeowner approval'
                       : currentStage.status === 'in_progress'
                         ? 'Doing now'
                         : waitingOnFunding
-                          ? 'Waiting on funding'
+                          ? 'Homeowner funds this stage before it starts'
                           : waitingOnFullPayment
-                            ? 'Waiting on full payment'
+                            ? 'Homeowner funds the project before this stage starts'
                             : stageStart?.funded
                               ? 'Ready to start'
                               : 'Not started'} · {naira(currentStage.estimatedCost)}

@@ -1,6 +1,6 @@
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -15,13 +15,16 @@ import {
   ChatSystem,
   ContactBlock,
   DashboardIconButton,
+  ItemCard,
+  LocationCard,
+  LocationShareSheet,
   NextStepCard,
   ScopeCard,
   SheetField,
   SheetRow,
   TalkIconButton,
   clockLabel,
-  scopeHasContent,
+  dayLabel,
 } from '@buildmyhouse/shared-ui/src/job-chat/chat-chrome';
 import { chatService, Message } from '@/services/chatService';
 import { projectChatService } from '@/services/projectChatService';
@@ -30,21 +33,30 @@ import { useProject } from '@/hooks/useProjects';
 import { getBackendAssetUrl } from '@/lib/image';
 import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
+import { StageItemModal } from '@/components/stage-forms/StageItemModal';
+
+const THEME = 'dark' as const;
+const EMPTY_STAGE = { name: 'Stage 1', amount: '', duration: 'As agreed', doneWhen: 'The agreed work is finished.' };
 
 export default function ContractorProjectChat({ projectId }: { projectId: string }) {
   const router = useRouter();
+  const params = useLocalSearchParams();
+  const messageId = typeof params.messageId === 'string' ? params.messageId : '';
   const insets = useSafeAreaInsets();
   const { data: currentUser } = useCurrentUser();
   const queryClient = useQueryClient();
   const scrollRef = useRef<ScrollView>(null);
+  const cardY = useRef<Record<string, number>>({});
   const recorder = useRef<any>(null);
   const [draft, setDraft] = useState('');
   const [blocked, setBlocked] = useState('');
   const [attachOpen, setAttachOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
+  const [itemKind, setItemKind] = useState<'material' | 'team' | 'file' | null>(null);
   const [scopeOpen, setScopeOpen] = useState(false);
   const [scopeText, setScopeText] = useState('');
-  const [scopePrice, setScopePrice] = useState('');
   const [scopeNote, setScopeNote] = useState('');
+  const [stagesDraft, setStagesDraft] = useState([{ ...EMPTY_STAGE }]);
   const [listening, setListening] = useState(false);
   const [notice, setNotice] = useState('');
   const [sending, setSending] = useState(false);
@@ -65,12 +77,14 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
   });
 
   const conversationId = opened?.conversationId || ownChat?.conversationId;
-  const messages: Message[] = opened?.messages || [];
+  const messages: Message[] = useMemo(() => opened?.messages || [], [opened?.messages]);
   const homeownerName = (project as any)?.homeowner?.fullName || 'Homeowner';
   const picture = getBackendAssetUrl((project as any)?.homeowner?.pictureUrl);
   const scope = opened?.scope;
-  const written = scopeHasContent(scope);
   const needsScope = Boolean(ownChat && (!ownChat.scopeWritten || ownChat.scopeStatus === 'changes_requested'));
+  const ownStages = (opened?.stages || ownChat?.stages || (project as any)?.stages || []) as { id: string; name?: string; status?: string; order?: number }[];
+  const stagesReady = ownStages.length > 0 && (ownChat?.scopeStatus === 'accepted' || Boolean(ownChat?.dashboardReady));
+  const inProgress = ownStages.find((stage) => stage.status === 'in_progress');
 
   useEffect(() => {
     if (conversationId && messages.length) {
@@ -80,8 +94,13 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
   }, [conversationId, messages.length, queryClient]);
 
   useEffect(() => {
-    if (messages.length) setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
-  }, [messages.length]);
+    if (!messages.length) return;
+    if (messageId && cardY.current[messageId] != null) {
+      setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, cardY.current[messageId] - 24), animated: true }), 80);
+      return;
+    }
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
+  }, [messages.length, messageId]);
 
   const sendText = async () => {
     if (!conversationId || !draft.trim() || sending) return;
@@ -120,14 +139,34 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
     }
   };
 
+  const sendLocation = async (content: string, payload: Record<string, unknown>) => {
+    if (!conversationId) return;
+    setLocationOpen(false);
+    setSending(true);
+    try {
+      await chatService.sendMessage(conversationId, content, 'location', payload);
+      await refetch();
+    } catch (error: any) {
+      setNotice(error?.message || 'The location was not sent.');
+    } finally {
+      setSending(false);
+    }
+  };
+
   const saveWrittenScope = async () => {
     if (!ownChat) return;
-    const amount = Number(scopePrice) || 0;
+    const stages = stagesDraft.map((stage, index) => ({
+      name: stage.name.trim() || `Stage ${index + 1}`,
+      doneWhen: stage.doneWhen.trim() || 'The agreed work is finished.',
+      amount: Number(stage.amount) || 0,
+      duration: stage.duration.trim() || 'As agreed',
+    }));
+    const amount = stages.reduce((sum, stage) => sum + stage.amount, 0);
     await projectChatService.saveScope(ownChat.id, {
       title: (project as any)?.name || 'Scope',
       scope: scopeText,
       contractorAmount: amount,
-      stages: [{ name: 'Stage 1', doneWhen: 'The agreed work is finished.', amount, duration: 'As agreed' }],
+      stages,
       inspectionChoice: 'skipped',
     });
     setScopeOpen(false);
@@ -164,7 +203,16 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
               return;
             }
             if (suggested?.scope) setScopeText(suggested.scope);
-            if (suggested?.contractorAmount) setScopePrice(String(suggested.contractorAmount));
+            if (Array.isArray(suggested?.stages) && suggested.stages.length) {
+              setStagesDraft(suggested.stages.map((stage: any) => ({
+                name: stage.name || 'Stage',
+                amount: stage.amount != null ? String(stage.amount) : '',
+                duration: stage.duration || 'As agreed',
+                doneWhen: stage.doneWhen || 'The agreed work is finished.',
+              })));
+            } else if (suggested?.contractorAmount) {
+              setStagesDraft((rows) => rows.map((row, index) => index === 0 ? { ...row, amount: String(suggested.contractorAmount) } : row));
+            }
             setScopeNote(suggested?.voiceTranscript || 'Voice note added. Check the scope, then send it.');
           };
           reader.readAsDataURL(blob);
@@ -181,29 +229,64 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
     setScopeNote('Record the voice note from the phone browser.');
   };
 
+  const openItem = (kind: 'material' | 'team' | 'file') => {
+    setAttachOpen(false);
+    if (!stagesReady) {
+      setNotice('You can add materials, team and files once the scope is approved.');
+      return;
+    }
+    if (!inProgress) {
+      setNotice('You can add items only to the stage in progress.');
+      return;
+    }
+    setItemKind(kind);
+  };
+
+  const openEdit = (card: any) => {
+    if (!card?.stageId || !card?.itemId) return;
+    const tab = card.kind === 'team' ? 'team' : card.kind === 'file' ? 'files' : 'materials';
+    router.push(`/contractor/stage-detail?stageId=${card.stageId}&projectId=${projectId}&tab=${tab}&itemId=${card.itemId}&edit=1` as any);
+  };
+
+  const rendered = useMemo(() => {
+    const rows: { key: string; day?: string; node: any }[] = [];
+    let lastDay = '';
+    messages.forEach((msg: any) => {
+      const day = dayLabel(msg.createdAt);
+      if (day && day !== lastDay) {
+        rows.push({ key: `day-${day}-${msg.id}`, day, node: null });
+        lastDay = day;
+      }
+      rows.push({ key: msg.id, node: msg });
+    });
+    return rows;
+  }, [messages]);
+
   if (projectLoading || chatsLoading || (ownChat?.id && conversationLoading)) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color="#111" />
-        <Text style={{ color: '#525252', marginTop: 12, fontFamily: 'Poppins_400Regular' }}>Loading chat...</Text>
+      <View style={{ flex: 1, backgroundColor: '#0A1628', alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color="#C6F432" />
+        <Text style={{ color: '#CBD5E1', marginTop: 12, fontFamily: 'Poppins_400Regular' }}>Loading chat...</Text>
       </View>
     );
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#fff' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ChatScreen>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#0A1628' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ChatScreen theme={THEME}>
         <ChatHeader
+          theme={THEME}
           paddingTop={Math.max(insets.top, 12)}
           name={homeownerName}
-          role="Homeowner"
+          role={`Homeowner · ${(project as any)?.name || 'Project'}`}
           pictureUrl={picture}
           onBack={() => (router.canGoBack() ? router.back() : router.replace('/contractor/chat'))}
           right={(
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <TalkIconButton onPress={() => router.push(`/contractor/talk-to-buildmyhouse?projectId=${projectId}` as any)} />
+              <TalkIconButton theme={THEME} onPress={() => router.push(`/contractor/talk-to-buildmyhouse?projectId=${projectId}` as any)} />
               {ownChat?.dashboardReady ? (
                 <DashboardIconButton
+                  theme={THEME}
                   progress={(project as any)?.progress}
                   onPress={() => router.push(`/contractor/gc-project-detail?id=${projectId}` as any)}
                 />
@@ -212,68 +295,120 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
           )}
         />
         <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
-          {messages.length === 0 ? <ChatSystem text="No messages yet. Start the conversation." /> : null}
-          {messages.map((msg) => {
-            if (msg.type === 'system') return <ChatSystem key={msg.id} text={msg.content} />;
+          {messages.length === 0 ? <ChatSystem theme={THEME} text="No messages yet. Start the conversation." /> : null}
+          {rendered.map((row) => {
+            if (row.day) return <ChatSystem key={row.key} theme={THEME} text={row.day} />;
+            const msg = row.node;
             const mine = msg.senderId === currentUser?.id;
-            if (msg.type === 'image') return <ChatPhoto key={msg.id} uri={getBackendAssetUrl(msg.content)} mine={mine} />;
+            const wrap = (node: any) => (
+              <View key={msg.id} onLayout={(event) => { cardY.current[msg.id] = event.nativeEvent.layout.y; }}>
+                {node}
+              </View>
+            );
+            if (msg.type === 'system') return wrap(<ChatSystem theme={THEME} text={msg.content} />);
+            if (msg.type === 'image') return wrap(<ChatPhoto uri={getBackendAssetUrl(msg.content)} mine={mine} />);
+            if (msg.type === 'location') return wrap(<LocationCard theme={THEME} payload={msg.payload} content={msg.content} mine={mine} directions />);
+            if (msg.type === 'card') {
+              const card = msg.card || {};
+              if (card.kind === 'scope') {
+                return wrap(
+                  <ScopeCard
+                    theme={THEME}
+                    inline
+                    kicker="SCOPE"
+                    title={card.title || scope?.title}
+                    body={card.body || scope?.scope}
+                    stages={card.stages || scope?.stages}
+                  />,
+                );
+              }
+              return wrap(
+                <ItemCard
+                  theme={THEME}
+                  viewer="contractor"
+                  card={card}
+                  resolveUrl={(url) => getBackendAssetUrl(url || '') || url || ''}
+                  onEdit={card.removed ? undefined : () => openEdit(card)}
+                />,
+              );
+            }
             if (msg.type === 'file') {
-              return (
+              return wrap(
                 <ChatFile
-                  key={msg.id}
+                  theme={THEME}
                   mine={mine}
                   label={msg.content.includes('video') || msg.content.endsWith('.mp4') ? 'Open video' : 'Open document'}
                   onPress={() => Linking.openURL(getBackendAssetUrl(msg.content))}
-                />
+                />,
               );
             }
-            return (
+            return wrap(
               <ChatBubble
-                key={msg.id}
+                theme={THEME}
                 mine={mine}
                 text={msg.content}
                 time={clockLabel(msg.createdAt)}
                 receipt={mine ? (msg.read ? 'Seen' : 'Sent') : undefined}
-              />
+              />,
             );
           })}
         </ScrollView>
-        {notice ? <Text style={{ color: '#a32d2d', paddingHorizontal: 12, paddingBottom: 6, fontFamily: 'Poppins_400Regular' }}>{notice}</Text> : null}
+        {notice ? <Text style={{ color: '#FCA5A5', paddingHorizontal: 12, paddingBottom: 6, fontFamily: 'Poppins_400Regular' }}>{notice}</Text> : null}
         {blocked ? <ContactBlock message={blocked} onEdit={() => setBlocked('')} /> : null}
         {needsScope && !scopeOpen ? (
           <NextStepCard
+            theme={THEME}
             title="Write the scope"
             line="Let BuildMyHouse write the quote from this chat, or write the stages yourself."
             action="Write the scope"
             onPress={() => setScopeOpen(true)}
           />
         ) : null}
-        {written ? (
-          <ScopeCard
-            kicker="SCOPE"
-            title={scope?.title}
-            body={scope?.scope}
-            stages={scope?.stages}
-          />
-        ) : null}
         <ChatComposer
+          theme={THEME}
           value={draft}
           onChange={setDraft}
           onSend={() => { void sendText(); }}
           onAttach={() => setAttachOpen(true)}
           sending={sending}
+          placeholder="Write a message"
         />
         {attachOpen ? (
           <AttachSheet
+            theme={THEME}
             onClose={() => setAttachOpen(false)}
             onPhoto={() => { void sendAttachment('image'); }}
             onVideo={() => { void sendAttachment('video'); }}
-            onFile={() => { void sendAttachment('file'); }}
+            onLocation={() => { setAttachOpen(false); setLocationOpen(true); }}
+            onMaterial={stagesReady ? () => openItem('material') : undefined}
+            onTeam={stagesReady ? () => openItem('team') : undefined}
+            onProjectFile={stagesReady ? () => openItem('file') : undefined}
+            lockedNote={stagesReady ? undefined : 'You can add materials, team and files once the scope is approved.'}
+          />
+        ) : null}
+        {locationOpen ? (
+          <LocationShareSheet theme={THEME} onClose={() => setLocationOpen(false)} onSend={(content, payload) => { void sendLocation(content, payload); }} />
+        ) : null}
+        {itemKind ? (
+          <StageItemModal
+            visible
+            kind={itemKind}
+            projectId={projectId}
+            stages={ownStages}
+            initialStageId={inProgress?.id}
+            showStagePicker
+            onClose={() => setItemKind(null)}
+            onSaved={() => {
+              setItemKind(null);
+              void refetch();
+              queryClient.invalidateQueries({ queryKey: ['gc-projects', projectId] });
+            }}
           />
         ) : null}
         {scopeOpen && ownChat ? (
-          <ChatSheet title="Write the scope" onClose={() => setScopeOpen(false)}>
+          <ChatSheet title="Write the scope" onClose={() => setScopeOpen(false)} theme={THEME}>
             <SheetRow
+              theme={THEME}
               title="Let BuildMyHouse write the quote from this chat"
               onPress={() => {
                 void projectChatService.generateScope(ownChat.id).then(async () => {
@@ -284,14 +419,31 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
               }}
             />
             <SheetRow
+              theme={THEME}
               title={listening ? 'Stop recording' : 'Record a voice note. BuildMyHouse will turn it into a quote.'}
               onPress={() => { void recordVoice(); }}
             />
-            {scopeNote ? <Text style={{ color: '#525252', fontFamily: 'Poppins_400Regular' }}>{scopeNote}</Text> : null}
-            <SheetField value={scopeText} onChange={setScopeText} placeholder="Write the scope yourself" />
-            <SheetField value={scopePrice} onChange={setScopePrice} placeholder="Price in naira" keyboardType="numeric" />
-            <Pressable onPress={() => { void saveWrittenScope(); }} style={{ backgroundColor: '#111', borderRadius: 999, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: '#fff', fontFamily: 'Poppins_700Bold' }}>Send scope</Text>
+            {scopeNote ? <Text style={{ color: '#CBD5E1', fontFamily: 'Poppins_400Regular' }}>{scopeNote}</Text> : null}
+            <SheetField theme={THEME} value={scopeText} onChange={setScopeText} placeholder="Write the scope yourself" />
+            {stagesDraft.map((stage, index) => (
+              <View key={`stage-${index}`} style={{ gap: 8 }}>
+                <Text style={{ color: '#fff', fontFamily: 'Poppins_600SemiBold' }}>Stage {index + 1}</Text>
+                <SheetField theme={THEME} value={stage.name} onChange={(name) => setStagesDraft((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, name } : row))} placeholder="Stage name" />
+                <SheetField theme={THEME} value={stage.duration} onChange={(duration) => setStagesDraft((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, duration } : row))} placeholder="How long" />
+                <SheetField theme={THEME} value={stage.amount} onChange={(amount) => setStagesDraft((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, amount } : row))} placeholder="Your price in naira" keyboardType="numeric" />
+                <SheetField theme={THEME} value={stage.doneWhen} onChange={(doneWhen) => setStagesDraft((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, doneWhen } : row))} placeholder="Finished when" />
+                {stagesDraft.length > 1 ? (
+                  <Pressable onPress={() => setStagesDraft((rows) => rows.filter((_, rowIndex) => rowIndex !== index))}>
+                    <Text style={{ color: '#C6F432', fontFamily: 'Poppins_600SemiBold' }}>Remove stage</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ))}
+            <Pressable onPress={() => setStagesDraft((rows) => [...rows, { name: `Stage ${rows.length + 1}`, amount: '', duration: 'As agreed', doneWhen: 'The agreed work is finished.' }])}>
+              <Text style={{ color: '#C6F432', fontFamily: 'Poppins_600SemiBold' }}>Add a stage</Text>
+            </Pressable>
+            <Pressable onPress={() => { void saveWrittenScope(); }} style={{ backgroundColor: '#C6F432', borderRadius: 999, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#0A1628', fontFamily: 'Poppins_700Bold' }}>Send scope</Text>
             </Pressable>
           </ChatSheet>
         ) : null}

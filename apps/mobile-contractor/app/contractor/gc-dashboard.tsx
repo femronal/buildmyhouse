@@ -195,7 +195,7 @@ export default function GCDashboardScreen() {
         const progress = Math.max(0, Math.min(100, Math.round(Number(project?.progress || 0))));
         const status = String(project?.status || '');
         const quote = acceptedQuoteRequest(project);
-        let line = 'Waiting for homeowner';
+        let line = 'Homeowner confirms the next step';
         let button = 'See job';
         let action: 'price' | 'photos' | 'paused' | 'unpaid' | 'job' = 'unpaid';
         let priority = 3;
@@ -215,7 +215,7 @@ export default function GCDashboardScreen() {
           action = 'price';
           priority = 0;
         } else if (status === 'pending_payment') {
-          line = 'Waiting for homeowner to pay';
+          line = 'Homeowner funds this stage before it starts';
           button = 'See job';
           action = 'unpaid';
           priority = 3;
@@ -383,7 +383,7 @@ export default function GCDashboardScreen() {
             const StatusIcon = job.action === 'photos' ? Camera : job.action === 'price' ? DollarSign : job.action === 'paused' ? Lock : job.action === 'job' ? Check : Clock;
             const ButtonIcon = job.action === 'photos' ? Camera : job.action === 'price' ? DollarSign : job.action === 'paused' ? Lock : Eye;
             return (
-              <View key={job.project.id} className="bg-[#1E3A5F] rounded-2xl p-4 mb-4 border border-blue-900">
+              <TouchableOpacity key={job.project.id} onPress={() => openNextJob(job)} accessibilityRole="button" className="bg-[#1E3A5F] rounded-2xl p-4 mb-4 border border-blue-900">
                 <Text className="text-white text-2xl" style={{ fontFamily: 'Poppins_700Bold' }}>
                   {job.project.name}
                 </Text>
@@ -413,7 +413,7 @@ export default function GCDashboardScreen() {
                 <View className="h-3 bg-[#0A1628] rounded-full overflow-hidden">
                   <View className="h-full bg-green-500 rounded-full" style={{ width: `${job.progress}%` }} />
                 </View>
-              </View>
+              </TouchableOpacity>
             );
           })
         )}

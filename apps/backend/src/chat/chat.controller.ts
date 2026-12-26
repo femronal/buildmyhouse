@@ -53,7 +53,7 @@ export class ChatController {
   async sendMessage(
     @Request() req: any,
     @Param('conversationId') conversationId: string,
-    @Body() body: { content: string; type?: 'text' | 'image' | 'file' },
+    @Body() body: { content: string; type?: 'text' | 'image' | 'file' | 'location' | 'card'; payload?: Record<string, unknown> },
   ) {
     const senderId = req.user.sub;
     return this.chatService.sendMessage(
@@ -62,6 +62,7 @@ export class ChatController {
       body.content,
       body.type || 'text',
       req.user.role,
+      body.payload,
     );
   }
 

@@ -22,6 +22,7 @@ import {
 } from '../job-chat/job-chat.policy';
 import { canUseConversation } from '../chat/conversation-access';
 import { scopeFirstStageFunded, stagesForScope } from './scope-funding';
+import { hydrateConversationCards } from '../chat/card-messages';
 
 const INVITE_DAYS = 7;
 const CODE_MINUTES = 10;
@@ -70,6 +71,12 @@ export class ProjectChatService {
         scopeStatus: row.scopeStatus,
         dashboardReady: Boolean(row.scopeStatus) || (row.isPrimary && (await this.primaryHasStages(projectId))),
         contactsOpen: funded,
+        stages: stagesForScope(project.stages || [], row.id, row.isPrimary).map((stage) => ({
+          id: stage.id,
+          name: (project.stages || []).find((item) => item.id === stage.id)?.name,
+          status: stage.status,
+          order: stage.order,
+        })),
       });
     }
     return { projectId, projectName: project.name, chats };
@@ -89,11 +96,12 @@ export class ProjectChatService {
       include: { sender: { select: { id: true, fullName: true, email: true } } },
       orderBy: { createdAt: 'asc' },
     });
+    const withScope = await this.ensureScopeCard(row, messages);
     return {
       ...selected,
       projectName: listed.projectName,
       scope: this.scopeView(row, role === 'general_contractor' || role === 'subcontractor'),
-      messages,
+      messages: await hydrateConversationCards(this.prisma, withScope, { userId, role }),
     };
   }
 
@@ -138,6 +146,7 @@ export class ProjectChatService {
       },
     });
     await this.system(row.conversationId, userId, 'The contractor sent a scope for this work.', { kind: 'scope_proposed', version: updated.scopeVersion });
+    await this.postScopeCard(updated, userId);
     return this.scopeView(updated, true);
   }
 
@@ -710,6 +719,37 @@ export class ProjectChatService {
     await this.prisma.message.create({
       data: { conversationId, senderId, content, type: 'system', payload: payload as any },
     });
+  }
+
+  private async postScopeCard(row: { id: string; conversationId: string; scopeTitle?: string | null }, senderId: string) {
+    const existing = await this.prisma.message.findFirst({
+      where: { conversationId: row.conversationId, type: 'card', payload: { path: ['kind'], equals: 'scope' } },
+    });
+    if (existing) {
+      await this.prisma.message.update({
+        where: { id: existing.id },
+        data: { content: row.scopeTitle || 'Scope', payload: { kind: 'scope', contractorId: row.id } },
+      });
+      return existing;
+    }
+    return this.prisma.message.create({
+      data: {
+        conversationId: row.conversationId,
+        senderId,
+        content: row.scopeTitle || 'Scope',
+        type: 'card',
+        payload: { kind: 'scope', contractorId: row.id },
+      },
+    });
+  }
+
+  private async ensureScopeCard(row: { id: string; conversationId: string; contractorUserId: string | null; scopeTitle?: string | null; scopeBody?: string | null; scopeStages?: unknown }, messages: any[]) {
+    const hasScope = Boolean(String(row.scopeTitle || '').trim() || String(row.scopeBody || '').trim() || (Array.isArray(row.scopeStages) && row.scopeStages.length));
+    if (!hasScope) return messages;
+    const existing = messages.find((message) => message.type === 'card' && (message.payload as any)?.kind === 'scope');
+    if (existing) return messages;
+    const created = await this.postScopeCard(row, row.contractorUserId || messages[0]?.senderId || row.id);
+    return [...messages, created].sort((left, right) => new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime());
   }
 
   private async primaryHasStages(projectId: string) {

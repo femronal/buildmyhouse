@@ -60,8 +60,34 @@ describe('project chat as the first screen', () => {
   it('does not render a scope card until a scope is written', () => {
     const chat = read('app/chat.tsx');
     expect(chat).toContain('scopeHasContent');
-    expect(chat).toContain('{written ? (');
+    expect(chat).toContain("card.kind === 'scope'");
+    expect(chat).toContain('written &&');
     expect(chat).not.toContain('>SCOPE</Text>');
+  });
+
+  it('keeps Material, Team member and File off the homeowner attach sheet', () => {
+    const chat = read('app/chat.tsx');
+    expect(chat).toContain('onLocation=');
+    expect(chat).not.toContain('onMaterial=');
+    expect(chat).not.toContain('onTeam=');
+    expect(chat).not.toContain('onProjectFile=');
+  });
+
+  it('opens a homeowner card on the matching stage tab and item', () => {
+    const chat = read('app/chat.tsx');
+    const detail = read('app/stage-detail.tsx');
+    expect(chat).toContain('/stage-detail?stageId=');
+    expect(chat).toContain('itemId=');
+    expect(detail).toContain("nextTab === 'materials' || nextTab === 'team' || nextTab === 'files'");
+    expect(detail).toContain('highlightId');
+    expect(detail).toContain('stage-item-');
+  });
+
+  it('opens card notifications in the project chat at the card', () => {
+    const notes = read('app/notifications.tsx');
+    expect(notes).toContain('messageId');
+    expect(notes).toContain('projectChatHref');
+    expect(notes).toContain('stage_material');
   });
 
   it('hides the floating WhatsApp bubble on Talk to BuildMyHouse', () => {
