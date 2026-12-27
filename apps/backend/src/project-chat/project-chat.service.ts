@@ -23,6 +23,7 @@ import {
 import { canUseConversation } from '../chat/conversation-access';
 import { scopeFirstStageFunded, stagesForScope } from './scope-funding';
 import { hydrateConversationCards } from '../chat/card-messages';
+import { groupContactsOpen, groupUnreadCount, stripGroupSender } from '../chat/group-chat';
 
 const INVITE_DAYS = 7;
 const CODE_MINUTES = 10;
@@ -83,7 +84,174 @@ export class ProjectChatService {
         })),
       });
     }
-    return { projectId, projectName: project.name, chats };
+    return { projectId, projectName: project.name, chats, groups: await this.listGroupsForUser(userId, role, projectId) };
+  }
+
+  async listGroupsForUser(userId: string, role: string, projectId: string) {
+    if (!this.prisma.conversation?.findMany) return [];
+    const groups = await this.prisma.conversation.findMany({
+      where: {
+        kind: 'group',
+        projectId,
+        ...(role === 'admin' ? {} : { groupMembers: { some: { userId, removedAt: null } } }),
+      },
+      include: {
+        groupMembers: {
+          where: { removedAt: null },
+          include: { user: { select: { id: true, fullName: true, role: true, pictureUrl: true } } },
+        },
+        messages: { where: { visibility: 'all' }, orderBy: { createdAt: 'desc' }, take: 1 },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+    const listed = [];
+    for (const group of groups) {
+      listed.push(await this.groupSummary(group, userId, role));
+    }
+    return listed;
+  }
+
+  async groupOptions(adminId: string, role: string, projectId: string) {
+    if (role !== 'admin') throw new ForbiddenException('Only BuildMyHouse can create a group.');
+    const project = await this.loadProject(projectId);
+    const homeowner = await this.prisma.user.findUnique({
+      where: { id: project.homeownerId },
+      select: { id: true, fullName: true },
+    });
+    const contractors = await this.prisma.projectContractor.findMany({
+      where: { projectId },
+      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+    });
+    return {
+      projectId,
+      projectName: project.name,
+      homeowner: { id: homeowner?.id, name: homeowner?.fullName || 'Homeowner', alwaysIncluded: true },
+      contractors: contractors.map((row) => ({
+        id: row.id,
+        name: row.name,
+        role: row.role,
+        joined: Boolean(row.contractorUserId),
+      })),
+    };
+  }
+
+  async createGroup(adminId: string, role: string, projectId: string, input: { name?: string; contractorIds?: string[] }) {
+    if (role !== 'admin') throw new ForbiddenException('Only BuildMyHouse can create a group.');
+    const project = await this.loadProject(projectId);
+    const name = String(input.name || '').trim();
+    if (!name) throw new BadRequestException('Give the group a name.');
+    const contractorIds = [...new Set((input.contractorIds || []).map((id) => String(id || '').trim()).filter(Boolean))];
+    if (contractorIds.length < 2) throw new BadRequestException('Pick at least two contractors who have joined.');
+    const rows = await this.prisma.projectContractor.findMany({
+      where: { projectId, id: { in: contractorIds } },
+    });
+    if (rows.length !== contractorIds.length) throw new BadRequestException('Every contractor must already be on this project.');
+    if (rows.some((row) => !row.contractorUserId)) throw new BadRequestException('Every contractor in the group must have joined.');
+    const memberIds = [project.homeownerId, ...rows.map((row) => row.contractorUserId as string)];
+    const conversation = await this.prisma.conversation.create({
+      data: {
+        kind: 'group',
+        projectId,
+        title: name,
+        createdByAdminId: adminId,
+        participants: { connect: memberIds.map((id) => ({ id })) },
+        groupMembers: {
+          create: memberIds.map((userId) => ({ userId })),
+        },
+      },
+    });
+    const people = await this.prisma.user.findMany({
+      where: { id: { in: memberIds } },
+      select: { id: true, fullName: true },
+    });
+    const names = memberIds.map((id) => people.find((person) => person.id === id)?.fullName || 'Member');
+    const createdLine = names.length > 1
+      ? `BuildMyHouse created this group with ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}.`
+      : `BuildMyHouse created this group with ${names[0]}.`;
+    const message = await this.prisma.message.create({
+      data: { conversationId: conversation.id, senderId: adminId, content: createdLine, type: 'system' },
+    });
+    for (const userId of memberIds) {
+      await this.ws.sendNotification?.(userId, {
+        type: 'group_created',
+        title: name,
+        message: createdLine,
+        data: { projectId, conversationId: conversation.id, groupId: conversation.id, messageId: message.id },
+      });
+    }
+    return this.openGroup(adminId, role, projectId, conversation.id);
+  }
+
+  async listProjectGroups(adminId: string, role: string, projectId: string) {
+    if (role !== 'admin') throw new ForbiddenException('Only BuildMyHouse can list project groups.');
+    await this.loadProject(projectId);
+    return this.listGroupsForUser(adminId, role, projectId);
+  }
+
+  async openGroup(userId: string, role: string, projectId: string, groupId: string) {
+    const group = await this.prisma.conversation.findUnique({
+      where: { id: groupId },
+      include: {
+        groupMembers: {
+          where: { removedAt: null },
+          include: { user: { select: { id: true, fullName: true, role: true, pictureUrl: true } } },
+        },
+      },
+    });
+    if (!group || group.kind !== 'group' || group.projectId !== projectId) {
+      throw new NotFoundException('This group is not on the project.');
+    }
+    const member = group.groupMembers.some((row) => row.userId === userId);
+    if (!member && role !== 'admin') throw new ForbiddenException('You are not in this group.');
+    const contactsOpen = await groupContactsOpen(this.prisma, group);
+    const messages = await this.prisma.message.findMany({
+      where: { conversationId: group.id, visibility: 'all' },
+      include: { sender: { select: { id: true, fullName: true, email: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    const hideEmail = role !== 'admin' && !contactsOpen;
+    const contractors = await this.prisma.projectContractor.findMany({ where: { projectId } });
+    return {
+      ...(await this.groupSummary(group, userId, role)),
+      contactsOpen,
+      readOnly: role === 'admin' && !member,
+      members: group.groupMembers.map((row) => ({
+        id: row.userId,
+        name: row.user.fullName,
+        role: row.userId === contractors.find((item) => item.contractorUserId === row.userId)?.contractorUserId
+          ? (contractors.find((item) => item.contractorUserId === row.userId)?.role || 'Contractor')
+          : (row.user.role === 'homeowner' ? 'Homeowner' : 'Contractor'),
+        pictureUrl: row.user.pictureUrl,
+      })),
+      messages: messages.map((message) => stripGroupSender(message, hideEmail)),
+    };
+  }
+
+  private async groupSummary(group: any, userId: string, role: string) {
+    const contractors = group.projectId
+      ? await this.prisma.projectContractor.findMany({ where: { projectId: group.projectId } })
+      : [];
+    const members = (group.groupMembers || []).map((row: any) => {
+      const contractor = contractors.find((item) => item.contractorUserId === row.userId);
+      return {
+        id: row.userId,
+        name: row.user?.fullName || contractor?.name || 'Member',
+        role: contractor ? contractor.role : 'Homeowner',
+      };
+    });
+    return {
+      id: group.id,
+      conversationId: group.id,
+      kind: 'group',
+      name: group.title || 'Group',
+      role: 'Group',
+      projectId: group.projectId,
+      memberCount: members.length,
+      members,
+      unreadCount: role === 'admin' ? 0 : await groupUnreadCount(this.prisma, group.id, userId),
+      lastMessage: group.messages?.[0]?.content || '',
+      contactsOpen: await groupContactsOpen(this.prisma, group),
+    };
   }
 
   async openContractorChat(userId: string, role: string, projectId: string, contractorId?: string) {

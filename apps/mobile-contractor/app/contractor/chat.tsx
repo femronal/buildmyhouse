@@ -297,6 +297,15 @@ function ContractorChatInbox() {
       .map((contractor: any) => {
         const key = `${contractor.id}:${contractor.projectId || ''}`;
         const conversation = byParticipantAndProject.get(key) || byParticipantOnly.get(contractor.id);
+        if (contractor.kind === 'group') {
+          return {
+            contractor,
+            conversationId: contractor.id,
+            unreadCount: Number(contractor.unreadCount || 0),
+            lastMessage: contractor.lastMessage,
+            lastActivityAt: contractor.lastActivityAt || contractor.lastMessage?.createdAt || null,
+          };
+        }
         const unreadCount = Number(conversation?.unreadCount || 0);
         const lastMessage = conversation?.messages?.[0];
         const lastActivityAt = conversation?.updatedAt || lastMessage?.createdAt || null;
@@ -865,20 +874,33 @@ function ContractorChatInbox() {
           <TouchableOpacity
                   key={contractor.requestId || `accepted-gc-${contractor.id}-${contractor.projectId}-${index}`}
                   onPress={() => {
-                    router.push(`/contractor/chat?projectId=${contractor.projectId}`);
+                    router.push(contractor.kind === 'group'
+                      ? `/contractor/chat?projectId=${contractor.projectId}&groupId=${contractor.id}`
+                      : `/contractor/chat?projectId=${contractor.projectId}`);
                   }}
             className={`rounded-xl p-4 mb-3 flex-row items-center border ${unreadCount > 0 ? 'bg-[#244A7A] border-blue-600' : 'bg-[#1E3A5F] border-blue-900'}`}
           >
+                  {contractor.kind === 'group' ? (
+                    <View className="w-14 h-14 rounded-full bg-[#C6F432] items-center justify-center">
+                      <Text style={{ color: '#0A1628', fontFamily: 'Poppins_700Bold', fontSize: 18 }}>G</Text>
+                    </View>
+                  ) : (
                   <Image 
                     source={{ uri: getBackendAssetUrl(contractor.imageUrl) || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&q=80' }} 
                     className="w-14 h-14 rounded-full" 
                     resizeMode="cover" 
                   />
+                  )}
                   <View className="flex-1 ml-3">
                     <View className="flex-row items-center justify-between">
                       <Text className="text-white flex-1" style={{ fontFamily: unreadCount > 0 ? 'Poppins_700Bold' : 'Poppins_600SemiBold' }}>
                         {contractor.fullName}
                       </Text>
+                      {contractor.kind === 'group' ? (
+                        <View className="bg-[#C6F432] rounded-full px-2 py-0.5 ml-2">
+                          <Text style={{ color: '#0A1628', fontFamily: 'Poppins_700Bold', fontSize: 10 }}>Group</Text>
+                        </View>
+                      ) : null}
                       {unreadCount > 0 && (
                         <View className="bg-red-500 rounded-full min-w-[18px] h-[18px] px-1 items-center justify-center ml-2">
                           <Text className="text-white text-[10px]" style={{ fontFamily: 'Poppins_700Bold' }}>
@@ -888,7 +910,9 @@ function ContractorChatInbox() {
                       )}
                     </View>
                     <Text className="text-gray-400 text-xs" style={{ fontFamily: 'Poppins_400Regular' }}>
-                      {contractor.role === 'homeowner' || String(contractor.requestId || '').startsWith('homeowner-') ? 'Homeowner' : contractor.specialty || contractor.type || 'Contractor'}
+                      {contractor.kind === 'group'
+                        ? `With ${(contractor.memberNames || []).join(' and ') || 'the group'}`
+                        : contractor.role === 'homeowner' || String(contractor.requestId || '').startsWith('homeowner-') ? 'Homeowner' : contractor.specialty || contractor.type || 'Contractor'}
                     </Text>
                     {contractor.projectName ? (
                       <Text className="text-gray-300 text-xs mt-1" style={{ fontFamily: 'Poppins_500Medium' }} numberOfLines={1}>

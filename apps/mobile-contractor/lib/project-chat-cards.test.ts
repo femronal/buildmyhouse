@@ -47,6 +47,22 @@ describe('contractor project chat cards', () => {
     expect(inbox).toContain('/contractor/chat?projectId=${contractor.projectId}');
   });
 
+  it('shows group rows in Messages and opens that group', () => {
+    const inbox = read('app/contractor/chat.tsx');
+    const chat = read('components/project-chat/ContractorProjectChat.tsx');
+    const group = read('components/project-chat/ContractorGroupChat.tsx');
+    const notes = read('app/contractor/gc-notifications.tsx');
+    expect(inbox).toContain("contractor.kind === 'group'");
+    expect(inbox).toContain('groupId=${contractor.id}');
+    expect(inbox).toContain('Group');
+    expect(chat).toContain('ContractorSwitcher');
+    expect(chat).toContain('groupId');
+    expect(group).toContain('Material, team and file cards stay in your private chat with the homeowner.');
+    expect(group).toContain("THEME = 'dark'");
+    expect(notes).toContain('group_message');
+    expect(notes).toContain('groupId=');
+  });
+
   it('keeps banned waiting copy off the stage screens', () => {
     expect(read('app/contractor/stage-detail.tsx')).toContain('Sent for homeowner approval');
     expect(read('app/contractor/stage-detail.tsx')).not.toContain('Waiting for approval');

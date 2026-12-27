@@ -61,6 +61,20 @@ export function ChatScreen({ children, theme }: { children: ReactNode; theme?: C
   return <View style={{ flex: 1, backgroundColor: palette(theme).bg, position: 'relative' }}>{children}</View>;
 }
 
+export function GroupAvatar({ theme, size = 40 }: { theme?: ChatTheme; size?: number }) {
+  const dark = theme === 'dark';
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: dark ? '#C6F432' : '#111', alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size * 0.55} height={size * 0.55} viewBox="0 0 24 24">
+        <Circle cx={9} cy={8} r={3} fill="none" stroke={dark ? '#0A1628' : '#C6F432'} strokeWidth={1.8} />
+        <Circle cx={16} cy={9} r={2.4} fill="none" stroke={dark ? '#0A1628' : '#C6F432'} strokeWidth={1.8} />
+        <Path d="M4.5 18c.6-3 2.6-4.5 4.5-4.5S13 15 13.5 18" fill="none" stroke={dark ? '#0A1628' : '#C6F432'} strokeWidth={1.8} strokeLinecap="round" />
+        <Path d="M14 17.5c.4-2 1.7-3 3-3s2.4.9 2.8 2.6" fill="none" stroke={dark ? '#0A1628' : '#C6F432'} strokeWidth={1.8} strokeLinecap="round" />
+      </Svg>
+    </View>
+  );
+}
+
 export function ChatHeader({
   paddingTop,
   name,
@@ -69,6 +83,7 @@ export function ChatHeader({
   onBack,
   right,
   theme,
+  group,
 }: {
   paddingTop: number;
   name: string;
@@ -77,6 +92,7 @@ export function ChatHeader({
   onBack: () => void;
   right?: ReactNode;
   theme?: ChatTheme;
+  group?: boolean;
 }) {
   const colors = palette(theme);
   return (
@@ -84,7 +100,9 @@ export function ChatHeader({
       <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ fontSize: 28, lineHeight: 30, color: colors.text, fontFamily: FONT }}>‹</Text>
       </Pressable>
-      {pictureUrl ? (
+      {group ? (
+        <GroupAvatar theme={theme} />
+      ) : pictureUrl ? (
         <Image source={{ uri: pictureUrl }} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.card }} />
       ) : (
         <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }}>
@@ -152,7 +170,7 @@ export function ContractorSwitcher({
   onSelect,
   theme,
 }: {
-  chats: Array<{ id: string; name?: string; role?: string; unreadCount?: number; pictureUrl?: string | null }>;
+  chats: Array<{ id: string; name?: string; role?: string; unreadCount?: number; pictureUrl?: string | null; kind?: string }>;
   selectedId?: string;
   desktop?: boolean;
   onSelect: (id: string) => void;
@@ -186,7 +204,9 @@ export function ContractorSwitcher({
               gap: 8,
             }}
           >
-            {chat.pictureUrl ? (
+            {chat.kind === 'group' ? (
+              <GroupAvatar theme={active && theme !== 'dark' ? 'dark' : theme} size={28} />
+            ) : chat.pictureUrl ? (
               <Image source={{ uri: chat.pictureUrl }} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#ddd' }} />
             ) : (
               <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: active ? '#333' : '#e5e7eb', alignItems: 'center', justifyContent: 'center' }}>
@@ -326,6 +346,56 @@ export function ContactBlock({ message, onEdit }: { message: string; onEdit: () 
       <Text style={{ color: '#111', fontFamily: FONT, lineHeight: 20 }}>{message}</Text>
       <Pressable onPress={onEdit}><Text style={{ color: '#16A34A', fontFamily: FONT_BOLD, paddingVertical: 6 }}>Edit message</Text></Pressable>
     </View>
+  );
+}
+
+export function GroupContactBanner({ theme }: { theme?: ChatTheme }) {
+  const dark = theme === 'dark';
+  return (
+    <View style={{ marginHorizontal: 16, marginTop: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: '#C6F432', backgroundColor: dark ? '#13263F' : '#F7FBE8' }}>
+      <Text style={{ color: dark ? '#E8F9A8' : '#3F4A12', fontFamily: FONT, lineHeight: 20, textAlign: 'center' }}>
+        Phone numbers, emails and social handles stay blocked here until every contractor in this group has their own scope funded.
+      </Text>
+    </View>
+  );
+}
+
+export function GroupMemberChips({
+  members,
+  theme,
+}: {
+  members: Array<{ id: string; name?: string; role?: string; pictureUrl?: string | null }>;
+  theme?: ChatTheme;
+}) {
+  const colors = palette(theme);
+  if (!members.length) return null;
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 8, gap: 8 }} style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+      {members.map((member) => (
+        <View key={member.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, height: 40, borderRadius: 20, backgroundColor: colors.card }}>
+          {member.pictureUrl ? (
+            <Image source={{ uri: member.pictureUrl }} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: '#ddd' }} />
+          ) : (
+            <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: theme === 'dark' ? '#0A1628' : '#e5e7eb', alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ fontFamily: FONT_BOLD, fontSize: 11, color: colors.text }}>{(member.name || '?').slice(0, 1)}</Text>
+            </View>
+          )}
+          <View>
+            <Text style={{ fontFamily: FONT_MED, fontSize: 12, color: colors.text }}>{member.name}</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 10, color: colors.muted }}>{member.role}</Text>
+          </View>
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+export function SenderLabel({ name, role, theme }: { name?: string; role?: string; theme?: ChatTheme }) {
+  if (!name) return null;
+  return (
+    <Text style={{ fontFamily: FONT_MED, fontSize: 12, color: palette(theme).muted, marginBottom: 4 }}>
+      {role ? `${name} · ${role}` : name}
+    </Text>
   );
 }
 
@@ -515,10 +585,10 @@ export function AttachSheet({
       <AttachRow title="Photo" hint="Camera or gallery" onPress={onPhoto} theme={theme} icon="photo" />
       <AttachRow title="Video" hint="A short clip" onPress={onVideo} theme={theme} icon="video" />
       {onLocation ? <AttachRow title="Location" hint="Share a place or a map pin" onPress={onLocation} theme={theme} icon="location" /> : null}
+      {onFile ? <AttachRow title={onLocation ? 'File' : 'Document'} hint={onLocation ? 'A PDF, photo or document for this chat' : 'A PDF or a quote'} onPress={onFile} theme={theme} icon="file" /> : null}
       {onMaterial ? <AttachRow title="Material" hint="Add to Stage in progress" onPress={onMaterial} theme={theme} icon="material" /> : null}
       {onTeam ? <AttachRow title="Team member" hint="Add to Stage in progress" onPress={onTeam} theme={theme} icon="team" /> : null}
       {onProjectFile ? <AttachRow title="File" hint="Project photos or videos for the stage in progress" onPress={onProjectFile} theme={theme} icon="file" /> : null}
-      {!projectSheet && onFile ? <AttachRow title="Document" hint="A PDF or a quote" onPress={onFile} theme={theme} icon="file" /> : null}
       {lockedNote ? <Text style={{ color: palette(theme).muted, fontFamily: FONT, lineHeight: 20 }}>{lockedNote}</Text> : null}
     </ChatSheet>
   );

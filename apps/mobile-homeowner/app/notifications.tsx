@@ -18,7 +18,7 @@ import {
   useMarkAllNotificationsRead,
   type NotificationItem,
 } from "@/hooks/useNotifications";
-import { projectChatHref } from "@/lib/project-open";
+import { projectChatHref, projectGroupChatHref } from "@/lib/project-open";
 import { cardShadowStyle } from "@/lib/card-styles";
 
 function getNotificationIcon(item: NotificationItem) {
@@ -42,9 +42,14 @@ function getNotificationLink(item: NotificationItem): string | null {
   const outcomeStatus = data.outcomeStatus as string | undefined;
   const messageId = data.messageId as string | undefined;
   const contractorId = data.contractorId as string | undefined;
+  const groupId = (data.groupId || data.conversationId) as string | undefined;
 
   // Project-related: dashboard, stage detail, or billing
   if (projectId) {
+    if (item.type === "group_message" || item.type === "group_created" || data.groupId) {
+      const chat = projectGroupChatHref(projectId, String(data.groupId || groupId || ""));
+      return messageId ? `${chat}&messageId=${encodeURIComponent(messageId)}` : chat;
+    }
     if (
       item.type?.includes("stage_material") ||
       item.type?.includes("stage_team") ||

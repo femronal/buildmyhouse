@@ -14,6 +14,40 @@ export class ProjectChatAdminController {
     return this.chats.listAdminThreads();
   }
 
+  @Get(':projectId/group-options')
+  groupOptions(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('projectId') projectId: string,
+  ) {
+    return this.chats.groupOptions(req.user.sub, req.user.role, projectId);
+  }
+
+  @Get(':projectId/groups')
+  groups(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('projectId') projectId: string,
+  ) {
+    return this.chats.listProjectGroups(req.user.sub, req.user.role, projectId);
+  }
+
+  @Post(':projectId/groups')
+  createGroup(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('projectId') projectId: string,
+    @Body() body: { name: string; contractorIds: string[] },
+  ) {
+    return this.chats.createGroup(req.user.sub, req.user.role, projectId, body);
+  }
+
+  @Get(':projectId/groups/:groupId')
+  openGroup(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('projectId') projectId: string,
+    @Param('groupId') groupId: string,
+  ) {
+    return this.chats.openGroup(req.user.sub, req.user.role, projectId, groupId);
+  }
+
   @Get(':projectId/:personId')
   open(
     @Req() req: { user: { sub: string; role: string } },

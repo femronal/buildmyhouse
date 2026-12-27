@@ -2,6 +2,8 @@
 export { default as ImageCarousel } from './components/ImageCarousel';
 export { default as JobChatRoom } from './job-chat/JobChatRoom';
 export type { JobChatClient } from './job-chat/JobChatRoom';
+export { GroupChatRoom } from './job-chat/group-chat-room';
+export type { GroupChatMessage, GroupMember, GroupSwitcherChat } from './job-chat/group-chat-room';
 export {
   AttachSheet,
   ChatBubble,
@@ -29,5 +31,9 @@ export {
   ItemDetailSheet,
   cardFromChatMessage,
   StagePicker,
+  GroupAvatar,
+  GroupContactBanner,
+  GroupMemberChips,
+  SenderLabel,
 } from './job-chat/chat-chrome';
 

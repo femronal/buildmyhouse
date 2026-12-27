@@ -14,6 +14,7 @@ import {
   ChatSheet,
   ChatSystem,
   ContactBlock,
+  ContractorSwitcher,
   DashboardIconButton,
   ItemCard,
   cardFromChatMessage,
@@ -35,6 +36,7 @@ import { getBackendAssetUrl } from '@/lib/image';
 import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 import { StageItemModal } from '@/components/stage-forms/StageItemModal';
+import ContractorGroupChat from '@/components/project-chat/ContractorGroupChat';
 
 const THEME = 'dark' as const;
 const EMPTY_STAGE = { name: 'Stage 1', amount: '', duration: 'As agreed', doneWhen: 'The agreed work is finished.' };
@@ -43,6 +45,7 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
   const router = useRouter();
   const params = useLocalSearchParams();
   const messageId = typeof params.messageId === 'string' ? params.messageId : '';
+  const groupId = typeof params.groupId === 'string' ? params.groupId : '';
   const insets = useSafeAreaInsets();
   const { data: currentUser } = useCurrentUser();
   const queryClient = useQueryClient();
@@ -70,10 +73,11 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
     refetchInterval: 5000,
   });
   const ownChat = (listed?.chats || [])[0];
+  const groups = listed?.groups || [];
   const { data: opened, isLoading: conversationLoading, refetch } = useQuery({
     queryKey: ['contractor-chat', projectId, ownChat?.id],
     queryFn: () => projectChatService.open(projectId, ownChat.id),
-    enabled: !!ownChat?.id,
+    enabled: !!ownChat?.id && !groupId,
     refetchInterval: 3000,
   });
 
@@ -88,11 +92,12 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
   const inProgress = ownStages.find((stage) => stage.status === 'in_progress');
 
   useEffect(() => {
+    if (groupId) return;
     if (conversationId && messages.length) {
       chatService.markConversationAsRead(conversationId).catch(() => undefined);
       queryClient.invalidateQueries({ queryKey: ['user-conversations'] });
     }
-  }, [conversationId, messages.length, queryClient]);
+  }, [conversationId, messages.length, queryClient, groupId]);
 
   useEffect(() => {
     if (!messages.length) return;
@@ -263,6 +268,27 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
     return rows;
   }, [messages]);
 
+  const switcherChats = [
+    ...(ownChat ? [{
+      id: ownChat.id,
+      name: homeownerName,
+      role: 'Homeowner',
+      unreadCount: ownChat.unreadCount,
+      pictureUrl: picture,
+    }] : []),
+    ...groups.map((group: any) => ({
+      id: `group:${group.id}`,
+      name: group.name,
+      role: 'Group',
+      unreadCount: group.unreadCount,
+      kind: 'group',
+    })),
+  ];
+
+  if (groupId) {
+    return <ContractorGroupChat projectId={projectId} groupId={groupId} messageId={messageId} />;
+  }
+
   if (projectLoading || chatsLoading || (ownChat?.id && conversationLoading)) {
     return (
       <View style={{ flex: 1, backgroundColor: '#0A1628', alignItems: 'center', justifyContent: 'center' }}>
@@ -294,6 +320,14 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
               ) : null}
             </View>
           )}
+        />
+        <ContractorSwitcher
+          theme={THEME}
+          chats={switcherChats}
+          selectedId={ownChat?.id}
+          onSelect={(id) => {
+            if (id.startsWith('group:')) router.replace(`/contractor/chat?projectId=${projectId}&groupId=${id.slice(6)}` as any);
+          }}
         />
         <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
           {messages.length === 0 ? <ChatSystem theme={THEME} text="No messages yet. Start the conversation." /> : null}

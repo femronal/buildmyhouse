@@ -392,6 +392,8 @@ model User {
   partnershipStageChanges         PartnershipStageChange[]  @relation("PartnershipStageChanger")
   projectContractors              ProjectContractor[]       @relation("ProjectContractorUser")
   projectAdminThreads             ProjectAdminThread[]
+  groupMemberships                ConversationGroupMember[]
+  createdGroupChats               Conversation[]            @relation("GroupCreatedBy")
 
   @@index([signupSource])
   @@map("users")
@@ -709,8 +711,10 @@ model Payment {
 model Conversation {
   id        String   @id @default(uuid())
   projectId String?
-  /// direct keeps the existing owner-contractor chat. job is a Silo Chat. admin is Talk to BuildMyHouse.
+  /// direct keeps the existing owner-contractor chat. job is a Silo Chat. admin is Talk to BuildMyHouse. group is an admin-created project group.
   kind      String   @default("direct")
+  title     String?
+  createdByAdminId String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -720,9 +724,28 @@ model Conversation {
   jobChat           JobChat?
   projectContractor ProjectContractor?
   adminThread       ProjectAdminThread?
+  createdByAdmin    User?               @relation("GroupCreatedBy", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  groupMembers      ConversationGroupMember[]
 
   @@index([kind])
+  @@index([createdByAdminId])
   @@map("conversations")
+}
+
+model ConversationGroupMember {
+  id             String    @id @default(uuid())
+  conversationId String
+  userId         String
+  joinedAt       DateTime  @default(now())
+  removedAt      DateTime?
+  lastReadAt     DateTime?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_group_members")
 }
 
 model Message {

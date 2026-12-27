@@ -6,6 +6,11 @@ export function projectChatHref(projectId: string, contractorId?: string, messag
   return messageId ? `${chat}&messageId=${encodeURIComponent(messageId)}` : chat;
 }
 
+export function projectGroupChatHref(projectId: string, groupId: string, messageId?: string) {
+  const chat = `/chat?projectId=${encodeURIComponent(projectId)}&groupId=${encodeURIComponent(groupId)}`;
+  return messageId ? `${chat}&messageId=${encodeURIComponent(messageId)}` : chat;
+}
+
 export function projectDashboardHref(projectId: string, contractorId?: string) {
   const id = encodeURIComponent(projectId);
   if (contractorId) return `/dashboard?projectId=${id}&contractorId=${encodeURIComponent(contractorId)}`;

@@ -82,7 +82,7 @@ export default function DisputesPage() {
     <div className="p-8 space-y-6">
       <div>
         <h1 className="text-3xl font-bold font-poppins">Talk to BuildMyHouse</h1>
-        <p className="text-gray-500 mt-1">Questions, help, mediation, and adding a contractor. Stage disputes stay on their own tab.</p>
+        <p className="text-gray-500 mt-1">Questions, help, mediation, adding a contractor, and creating a group. Stage disputes stay on their own tab.</p>
       </div>
 
       <div className="flex gap-2">

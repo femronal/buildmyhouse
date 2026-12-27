@@ -12,6 +12,8 @@ import { Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtAuthService, JWTPayload } from '../auth/jwt-auth.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { canUseConversation } from '../chat/conversation-access';
+import { groupContactsOpen, isActiveGroupMember } from '../chat/group-chat';
+import { blocksSplitNumbers, contactAction, detectContact } from '../job-chat/job-chat.policy';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const websocketAllowedOrigins = (process.env.ALLOWED_ORIGINS || '')
@@ -176,8 +178,39 @@ export class WebSocketGateway
     if (!userId) {
       return { event: 'error', message: 'Not authenticated' };
     }
-    const allowed = await canUseConversation(this.prisma, data.conversationId, userId, (client as any).userPayload?.role);
+    const role = (client as any).userPayload?.role as string | undefined;
+    const allowed = await canUseConversation(this.prisma, data.conversationId, userId, role);
     if (!allowed) return { event: 'error', message: 'You are not in this chat.' };
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: data.conversationId },
+      select: { kind: true, projectId: true },
+    });
+    if (conversation?.kind === 'group') {
+      if (!(await isActiveGroupMember(this.prisma, data.conversationId, userId))) {
+        return { event: 'error', message: 'You are not in this chat.' };
+      }
+      if (data.message?.type === 'card') {
+        return { event: 'error', message: 'Groups accept text, photos, videos, files and locations.' };
+      }
+      const content = String(data.message?.content || data.message?.text || '');
+      if (content && !(await groupContactsOpen(this.prisma, { id: data.conversationId, projectId: conversation.projectId }))) {
+        const recentRows = await this.prisma.message.findMany({
+          where: {
+            conversationId: data.conversationId,
+            senderId: userId,
+            type: 'text',
+            createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+          },
+          orderBy: { createdAt: 'asc' },
+          select: { content: true },
+        });
+        const recent = recentRows.map((item) => item.content).join('\n');
+        const split = blocksSplitNumbers(content, recentRows.map((item) => item.content));
+        const contact = detectContact(content, recent);
+        const action = split ? 'block' : contact ? contactAction(content, recent) : 'allow';
+        if (action === 'block') return { event: 'error', message: 'Phone numbers, emails and social handles stay blocked here until every contractor in this group has their own scope funded.' };
+      }
+    }
 
     const room = `conversation:${data.conversationId}`;
     const messageWithSender = {

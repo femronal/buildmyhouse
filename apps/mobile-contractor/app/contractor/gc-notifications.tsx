@@ -41,6 +41,12 @@ function getNotificationLink(item: NotificationItem): string | null {
   const disputeId = data.disputeId as string | undefined;
   const requestId = data.requestId as string | undefined;
   const messageId = data.messageId as string | undefined;
+  const groupId = (data.groupId || "") as string;
+
+  if (projectId && (item.type === "group_message" || item.type === "group_created" || groupId)) {
+    const chat = `/contractor/chat?projectId=${projectId}&groupId=${encodeURIComponent(groupId || String(data.conversationId || ""))}`;
+    return messageId ? `${chat}&messageId=${encodeURIComponent(messageId)}` : chat;
+  }
 
   // Chat, card, and message notifications open the project chat at the card
   if (

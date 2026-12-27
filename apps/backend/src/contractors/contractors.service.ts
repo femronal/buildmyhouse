@@ -2186,7 +2186,56 @@ export class ContractorsService {
       requestId: `homeowner-${project.homeowner.id}-${project.id}`, // Create unique ID for homeowners
     }));
 
-    return [...contractors, ...homeowners];
+    const groups = this.prisma.conversation?.findMany
+      ? await this.prisma.conversation.findMany({
+          where: { kind: 'group', groupMembers: { some: { userId: gcId, removedAt: null } } },
+          include: {
+            groupMembers: {
+              where: { removedAt: null },
+              include: { user: { select: { id: true, fullName: true } } },
+            },
+            messages: { where: { visibility: 'all' }, orderBy: { createdAt: 'desc' }, take: 1 },
+          },
+          orderBy: { updatedAt: 'desc' },
+        })
+      : [];
+    const groupProjectIds = [...new Set(groups.map((group) => group.projectId).filter(Boolean))] as string[];
+    const groupProjects = groupProjectIds.length && this.prisma.project?.findMany
+      ? await this.prisma.project.findMany({
+          where: { id: { in: groupProjectIds } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const groupRows = [];
+    for (const group of groups) {
+      const member = await this.prisma.conversationGroupMember.findUnique({
+        where: { conversationId_userId: { conversationId: group.id, userId: gcId } },
+      });
+      const unreadCount = await this.prisma.message.count({
+        where: {
+          conversationId: group.id,
+          senderId: { not: gcId },
+          visibility: 'all',
+          ...(member?.lastReadAt ? { createdAt: { gt: member.lastReadAt } } : {}),
+        },
+      });
+      const others = group.groupMembers.filter((row) => row.userId !== gcId).map((row) => row.user.fullName);
+      groupRows.push({
+        id: group.id,
+        fullName: group.title || 'Group',
+        role: 'group',
+        kind: 'group',
+        projectId: group.projectId,
+        projectName: groupProjects.find((project) => project.id === group.projectId)?.name || '',
+        requestId: `group-${group.id}`,
+        memberNames: others,
+        unreadCount,
+        lastMessage: group.messages[0] || null,
+        lastActivityAt: group.messages[0]?.createdAt || group.updatedAt,
+      });
+    }
+
+    return [...contractors, ...homeowners, ...groupRows];
   }
 
   /**

@@ -27,6 +27,16 @@ export class ProjectChatController {
     return this.chats.listContractorChats(req.user.sub, req.user.role, projectId);
   }
 
+  @Get('projects/:projectId/groups/:groupId')
+  @UseGuards(JwtAuthGuard)
+  openGroup(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('projectId') projectId: string,
+    @Param('groupId') groupId: string,
+  ) {
+    return this.chats.openGroup(req.user.sub, req.user.role, projectId, groupId);
+  }
+
   @Get('projects/:projectId/contractor-chats/open')
   @UseGuards(JwtAuthGuard)
   open(

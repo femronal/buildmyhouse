@@ -94,6 +94,20 @@ describe('project chat as the first screen', () => {
     expect(notes).toContain('stage_material');
   });
 
+  it('shows group chips after contractor chips and opens a group from groupId', () => {
+    const chat = read('app/chat.tsx');
+    const group = read('components/project-chat/HomeownerGroupChat.tsx');
+    const notes = read('app/notifications.tsx');
+    expect(chat).toContain('groupId');
+    expect(chat).toContain('listed?.groups');
+    expect(chat).toContain('kind: \'group\'');
+    expect(chat).toContain('projectGroupChatHref');
+    expect(group).toContain('GroupChatRoom');
+    expect(group).toContain('openGroup');
+    expect(notes).toContain('group_message');
+    expect(notes).toContain('projectGroupChatHref');
+  });
+
   it('hides the floating WhatsApp bubble on Talk to BuildMyHouse', () => {
     expect(read('components/WhatsAppFloatingChat.tsx')).toContain('/talk-to-buildmyhouse');
     const contractor = fs.readFileSync(path.join(root, '../mobile-contractor/components/WhatsAppFloatingChat.tsx'), 'utf8');

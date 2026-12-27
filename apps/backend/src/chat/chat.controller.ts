@@ -28,6 +28,9 @@ export class ChatController {
     if (userIds.length < 2) {
       throw new BadRequestException('Conversation must include at least 2 participants');
     }
+    if (userIds.length > 2) {
+      throw new BadRequestException('Only BuildMyHouse can create a group chat.');
+    }
     return this.chatService.getOrCreateConversation(userIds, body.projectId);
   }
 

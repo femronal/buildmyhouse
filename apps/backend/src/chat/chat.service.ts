@@ -10,6 +10,14 @@ import {
 } from '../job-chat/job-chat.policy';
 import { scopeFirstStageFunded, stagesForScope } from '../project-chat/scope-funding';
 import { hydrateConversationCards } from './card-messages';
+import {
+  GROUP_CONTACT_LINE,
+  groupContactsOpen,
+  groupUnreadCount,
+  isActiveGroupMember,
+  markGroupRead,
+  stripGroupSender,
+} from './group-chat';
 
 @Injectable()
 export class ChatService {
@@ -29,6 +37,18 @@ export class ChatService {
     payload?: Record<string, unknown>,
   ) {
     await this.assertDirectParticipant(conversationId, senderId, role);
+    const conversationKind = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { kind: true, projectId: true },
+    });
+    if (conversationKind?.kind === 'group') {
+      if (role === 'admin' && !(await isActiveGroupMember(this.prisma, conversationId, senderId))) {
+        throw new ForbiddenException('Admin can read this group. Members send the messages.');
+      }
+      if (type === 'card' || !['text', 'image', 'file', 'location'].includes(type)) {
+        throw new ForbiddenException('Groups accept text, photos, videos, files and locations.');
+      }
+    }
     if (type === 'card') {
       throw new ForbiddenException('Cards are posted when an item is added.');
     }
@@ -86,47 +106,49 @@ export class ChatService {
       }
     }
 
+    const hideEmail = conversationKind?.kind === 'group'
+      ? !(await groupContactsOpen(this.prisma, { id: conversationId, projectId: conversationKind.projectId }))
+      : false;
+    const outgoing = stripGroupSender(message, hideEmail);
+
     // Emit real-time message to all clients in the conversation
     this.wsService.emitNewMessage(conversationId, {
-      id: message.id,
-      senderId: message.senderId,
-      sender: {
-        id: message.sender.id,
-        fullName: message.sender.fullName,
-        email: message.sender.email,
-      },
-      content: message.content,
-      type: message.type,
-      payload: message.payload,
-      read: message.read,
-      createdAt: message.createdAt,
+      id: outgoing.id,
+      senderId: outgoing.senderId,
+      sender: outgoing.sender,
+      content: outgoing.content,
+      type: outgoing.type,
+      payload: outgoing.payload,
+      read: outgoing.read,
+      createdAt: outgoing.createdAt,
     });
 
     // Send notification to other participants
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
-      include: { participants: true },
+      include: { participants: true, groupMembers: { where: { removedAt: null } } },
     });
 
     if (conversation) {
-      const otherParticipants = conversation.participants.filter(
-        (p) => p.id !== senderId,
-      );
-      otherParticipants.forEach((participant) => {
-        this.wsService.sendNotification(participant.id, {
-          type: 'new_message',
-          title: 'New Message',
+      const otherIds = conversation.kind === 'group'
+        ? (conversation.groupMembers || []).map((member) => member.userId).filter((id) => id !== senderId)
+        : conversation.participants.filter((p) => p.id !== senderId).map((p) => p.id);
+      otherIds.forEach((participantId) => {
+        this.wsService.sendNotification(participantId, {
+          type: conversation.kind === 'group' ? 'group_message' : 'new_message',
+          title: conversation.kind === 'group' ? (conversation.title || 'Group message') : 'New Message',
           message: `${message.sender.fullName}: ${content.substring(0, 50)}...`,
           data: {
             conversationId,
             messageId: message.id,
             projectId: conversation.projectId,
+            groupId: conversation.kind === 'group' ? conversation.id : undefined,
           },
         });
       });
     }
 
-    return message;
+    return outgoing;
   }
 
   /**
@@ -160,6 +182,12 @@ export class ChatService {
     if (!conversation) {
       throw new Error('Conversation not found');
     }
+    if (conversation.kind === 'group') {
+      if (role === 'admin' && !(await isActiveGroupMember(this.prisma, conversationId, userId))) {
+        return { success: true, message: 'Messages marked as read' };
+      }
+      return markGroupRead(this.prisma, conversationId, userId);
+    }
 
     const isParticipant = conversation.participants.some(p => p.id === userId);
     if (!isParticipant) {
@@ -184,8 +212,12 @@ export class ChatService {
    */
   async getConversationMessages(conversationId: string, userId: string, role?: string) {
     await this.assertDirectParticipant(conversationId, userId, role);
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { kind: true, projectId: true },
+    });
     const messages = await this.prisma.message.findMany({
-      where: { conversationId },
+      where: { conversationId, ...(conversation?.kind === 'group' ? { visibility: 'all' } : {}) },
       include: {
         sender: {
           select: {
@@ -197,13 +229,19 @@ export class ChatService {
       },
       orderBy: { createdAt: 'asc' },
     });
-    return hydrateConversationCards(this.prisma, messages, { userId, role });
+    const hydrated = await hydrateConversationCards(this.prisma, messages, { userId, role });
+    if (conversation?.kind !== 'group') return hydrated;
+    const hideEmail = role !== 'admin' && !(await groupContactsOpen(this.prisma, { id: conversationId, projectId: conversation.projectId }));
+    return hydrated.map((message) => stripGroupSender(message, hideEmail));
   }
 
   /**
    * Get or create conversation between users
    */
   async getOrCreateConversation(userIds: string[], projectId?: string) {
+    if (userIds.length > 2) {
+      throw new ForbiddenException('Only BuildMyHouse can create a group chat.');
+    }
     // Try to find existing conversation
     const existing = await this.prisma.conversation.findFirst({
       where: {
@@ -254,6 +292,9 @@ export class ChatService {
     }
     if ((conversation as { kind?: string }).kind === 'job') {
       throw new ForbiddenException('A job chat is closed by an admin. It is not deleted.');
+    }
+    if ((conversation as { kind?: string }).kind === 'group') {
+      throw new ForbiddenException('A group chat stays on the project. It is not deleted.');
     }
 
     const isParticipant = conversation.participants.some(p => p.id === userId);
@@ -349,6 +390,28 @@ export class ChatService {
       where: { id: conversationId },
       include: { participants: { select: { id: true } } },
     });
+    if (conversation?.kind === 'group') {
+      if (await groupContactsOpen(this.prisma, conversation)) return null;
+      const recentRows = await this.prisma.message.findMany({
+        where: {
+          conversationId,
+          senderId,
+          type: 'text',
+          createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+        },
+        orderBy: { createdAt: 'asc' },
+        select: { content: true },
+      });
+      const recent = recentRows.map((item) => item.content).join('\n');
+      const split = blocksSplitNumbers(content, recentRows.map((item) => item.content));
+      const contact = detectContact(content, recent);
+      const action = split ? 'block' : contact ? contactAction(content, recent) : 'allow';
+      const kind = split ? 'phone' : contact;
+      if (action === 'block' && kind) {
+        return { ok: false, code: 'contact_blocked', kind, message: GROUP_CONTACT_LINE };
+      }
+      return null;
+    }
     if (!conversation?.projectId || conversation.kind !== 'direct') return null;
     const project = await this.prisma.project.findUnique({
       where: { id: conversation.projectId },
@@ -407,6 +470,13 @@ export class ChatService {
    */
   async getConversationUnreadCount(conversationId: string, userId: string, role?: string) {
     await this.assertDirectParticipant(conversationId, userId, role);
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { kind: true },
+    });
+    if (conversation?.kind === 'group') {
+      return groupUnreadCount(this.prisma, conversationId, userId);
+    }
     return this.prisma.message.count({
       where: {
         conversationId,

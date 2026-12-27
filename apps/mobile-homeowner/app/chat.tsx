@@ -33,7 +33,8 @@ import { useProject } from '@/hooks/useProject';
 import { getBackendAssetUrl } from '@/lib/image';
 import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
-import { projectChatHref, projectDashboardHref, talkToBuildMyHouseHref } from '@/lib/project-open';
+import { projectChatHref, projectDashboardHref, projectGroupChatHref, talkToBuildMyHouseHref } from '@/lib/project-open';
+import HomeownerGroupChat from '@/components/project-chat/HomeownerGroupChat';
 
 export default function ChatScreenPage() {
   const router = useRouter();
@@ -41,6 +42,7 @@ export default function ChatScreenPage() {
   const insets = useSafeAreaInsets();
   const projectId = params.projectId as string | undefined;
   const contractorId = params.contractorId as string | undefined;
+  const groupId = typeof params.groupId === 'string' ? params.groupId : '';
   const messageId = typeof params.messageId === 'string' ? params.messageId : '';
   const { data: currentUser } = useCurrentUser();
   const queryClient = useQueryClient();
@@ -64,17 +66,19 @@ export default function ChatScreenPage() {
     refetchInterval: 5000,
   });
   const chats = useMemo(() => listed?.chats || [], [listed?.chats]);
+  const groups = useMemo(() => listed?.groups || [], [listed?.groups]);
   const selected = chats.find((chat: any) => chat.id === contractorId || chat.contractorUserId === contractorId) || chats[0];
 
   useEffect(() => {
+    if (groupId) return;
     if (!projectId || !selected?.id || contractorId === selected.id) return;
     router.replace(projectChatHref(projectId, selected.id) as any);
-  }, [projectId, selected?.id, contractorId, router]);
+  }, [projectId, selected?.id, contractorId, groupId, router]);
 
   const { data: opened, isLoading: conversationLoading, refetch: refetchOpened } = useQuery({
     queryKey: ['contractor-chat', projectId, selected?.id],
     queryFn: () => projectChatService.open(projectId!, selected.id),
-    enabled: !!projectId && !!selected?.id,
+    enabled: !!projectId && !!selected?.id && !groupId,
     refetchInterval: 3000,
   });
 
@@ -86,12 +90,13 @@ export default function ChatScreenPage() {
   const written = scopeHasContent(scope);
 
   useEffect(() => {
+    if (groupId) return;
     if (conversationId && messages.length > 0) {
       chatService.markConversationAsRead(conversationId).then(() => {
         queryClient.invalidateQueries({ queryKey: ['contractor-chats', projectId] });
       }).catch(() => undefined);
     }
-  }, [conversationId, messages.length, queryClient, projectId]);
+  }, [conversationId, messages.length, queryClient, projectId, groupId]);
 
   useEffect(() => {
     if (!messages.length) return;
@@ -171,14 +176,38 @@ export default function ChatScreenPage() {
     setViewCard(card);
   };
 
+  const switcherChats = useMemo(() => ([
+    ...chats.map((chat: any) => ({
+      id: chat.id,
+      name: chat.name,
+      role: chat.role,
+      unreadCount: chat.unreadCount,
+      pictureUrl: getBackendAssetUrl(chat.pictureUrl),
+    })),
+    ...groups.map((group: any) => ({
+      id: `group:${group.id}`,
+      name: group.name,
+      role: 'Group',
+      unreadCount: group.unreadCount,
+      kind: 'group',
+    })),
+  ]), [chats, groups]);
   const switcher = useMemo(() => (
     <ContractorSwitcher
-      chats={chats}
+      chats={switcherChats}
       selectedId={selected?.id}
       desktop={desktop}
-      onSelect={(id) => projectId && router.replace(projectChatHref(projectId, id) as any)}
+      onSelect={(id) => {
+        if (!projectId) return;
+        if (id.startsWith('group:')) router.replace(projectGroupChatHref(projectId, id.slice(6)) as any);
+        else router.replace(projectChatHref(projectId, id) as any);
+      }}
     />
-  ), [chats, selected?.id, desktop, projectId, router]);
+  ), [switcherChats, selected?.id, desktop, projectId, router]);
+
+  if (projectId && groupId) {
+    return <HomeownerGroupChat projectId={projectId} groupId={groupId} messageId={messageId} />;
+  }
 
   if (projectLoading || chatsLoading || (selected?.id && conversationLoading)) {
     return (
