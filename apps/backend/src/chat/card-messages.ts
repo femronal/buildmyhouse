@@ -18,6 +18,12 @@ function editedFlag(createdAt?: Date | string | null, updatedAt?: Date | string 
   return { edited: true, editedAt: new Date(updatedAt).toISOString() };
 }
 
+function removedName(content?: string | null) {
+  const text = String(content || '').trim();
+  const split = text.indexOf(': ');
+  return split >= 0 ? text.slice(split + 2) : text || undefined;
+}
+
 export async function hydrateCardMessage(prisma: any, message: any, viewer: { userId: string; role?: string }) {
   if (message?.type !== 'card') return message;
   const payload = (message.payload || {}) as CardPayload;
@@ -46,10 +52,11 @@ export async function hydrateCardMessage(prisma: any, message: any, viewer: { us
       include: { stage: { include: { project: { include: { stages: { orderBy: { order: 'asc' } }, payments: { where: { status: { in: ['completed', 'refunded'] } } } } } } } },
     });
     if (!material) {
-      return { ...message, card: { kind: 'material', removed: true, stageId: payload.stageId, itemId: payload.itemId } };
+      return { ...message, card: { kind: 'material', removed: true, stageId: payload.stageId, itemId: payload.itemId, name: removedName(message.content) } };
     }
-    const funded = homeowner ? await scopeFundedForStage(prisma, material.stage) : true;
-    const live = funded ? material : stripMaterialContacts(material);
+    const funded = await scopeFundedForStage(prisma, material.stage);
+    const hideContacts = homeowner && !funded;
+    const live = hideContacts ? stripMaterialContacts(material) : material;
     const edit = editedFlag(material.createdAt, material.updatedAt);
     return {
       ...message,
@@ -66,8 +73,9 @@ export async function hydrateCardMessage(prisma: any, message: any, viewer: { us
         unitPrice: live.unitPrice,
         totalPrice: live.totalPrice,
         supplier: live.supplier,
-        supplierContact: funded ? live.supplierContact : undefined,
+        supplierContact: hideContacts ? undefined : live.supplierContact,
         notes: live.notes,
+        contactsOpen: funded,
         ...edit,
       },
     };
@@ -79,10 +87,11 @@ export async function hydrateCardMessage(prisma: any, message: any, viewer: { us
       include: { stage: { include: { project: { include: { stages: { orderBy: { order: 'asc' } }, payments: { where: { status: { in: ['completed', 'refunded'] } } } } } } } },
     });
     if (!member) {
-      return { ...message, card: { kind: 'team', removed: true, stageId: payload.stageId, itemId: payload.itemId } };
+      return { ...message, card: { kind: 'team', removed: true, stageId: payload.stageId, itemId: payload.itemId, name: removedName(message.content) } };
     }
-    const funded = homeowner ? await scopeFundedForStage(prisma, member.stage) : true;
-    const live = funded ? member : stripTeamContacts(member);
+    const funded = await scopeFundedForStage(prisma, member.stage);
+    const hideContacts = homeowner && !funded;
+    const live = hideContacts ? stripTeamContacts(member) : member;
     const edit = editedFlag(member.createdAt, member.updatedAt);
     return {
       ...message,
@@ -97,9 +106,10 @@ export async function hydrateCardMessage(prisma: any, message: any, viewer: { us
         photoUrl: live.photoUrl,
         dailyRate: live.dailyRate,
         rateType: live.rateType,
-        phone: funded ? live.phone : undefined,
-        email: funded ? live.email : undefined,
+        phone: hideContacts ? undefined : live.phone,
+        email: hideContacts ? undefined : live.email,
         notes: live.notes,
+        contactsOpen: funded,
         ...edit,
       },
     };
@@ -112,7 +122,7 @@ export async function hydrateCardMessage(prisma: any, message: any, viewer: { us
         include: { stage: { select: { id: true, name: true } } },
       });
       if (!doc) {
-        return { ...message, card: { kind: 'file', removed: true, stageId: payload.stageId, itemId: payload.itemId, itemType: 'document' } };
+        return { ...message, card: { kind: 'file', removed: true, stageId: payload.stageId, itemId: payload.itemId, itemType: 'document', name: removedName(message.content) } };
       }
       const edit = editedFlag(doc.createdAt, doc.updatedAt);
       return {
@@ -136,7 +146,7 @@ export async function hydrateCardMessage(prisma: any, message: any, viewer: { us
       include: { stage: { select: { id: true, name: true } } },
     });
     if (!media) {
-      return { ...message, card: { kind: 'file', removed: true, stageId: payload.stageId, itemId: payload.itemId, itemType: 'media' } };
+      return { ...message, card: { kind: 'file', removed: true, stageId: payload.stageId, itemId: payload.itemId, itemType: 'media', name: removedName(message.content) } };
     }
     const edit = editedFlag(media.createdAt, media.updatedAt || media.createdAt);
     return {

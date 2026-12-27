@@ -173,7 +173,7 @@ export default function GCProjectDetailScreen() {
     try {
       const result = await projectService.requestStageStart(id as string, stageId);
       if (result?.outcome !== 'started') {
-        setStartNotice(result?.message || 'Waiting on homeowner to fund the stage.');
+        setStartNotice(result?.message || 'Homeowner funds this stage before it starts.');
       }
       await refetch();
     } catch (error: any) {
@@ -378,9 +378,9 @@ export default function GCProjectDetailScreen() {
   );
   const blockedUntilFunding = waitingOnFunding || waitingOnFullPayment;
   const startMessage = waitingOnFunding
-    ? 'Waiting on homeowner to fund the stage.'
+    ? 'Homeowner funds this stage before it starts.'
     : waitingOnFullPayment
-      ? 'Waiting on the full payment to be confirmed.'
+      ? 'Homeowner funds the project before this stage starts.'
       : startNotice;
   const allDone = stages.length > 0 && stages.every((stage: any) => stage.status === 'completed');
   const doneStages = stages.filter((stage: any) => stage.status === 'completed');
@@ -501,13 +501,13 @@ export default function GCProjectDetailScreen() {
             </Text>
             <Text className="mt-2 mb-4" style={{ fontFamily: 'Poppins_400Regular', fontSize: 16, lineHeight: 22, color: '#CBD5E1' }}>
               {currentStage.status === 'pending_homeowner_approval'
-                ? 'Waiting for the homeowner to check your work.'
+                ? 'The homeowner checks your work before this stage is complete.'
                 : currentStage.status === 'in_progress'
                   ? 'When you finish, take photos so the homeowner can see.'
                   : waitingOnFunding
-                    ? 'Waiting on homeowner to fund the stage.'
+                    ? 'Homeowner funds this stage before it starts.'
                     : waitingOnFullPayment
-                      ? 'Waiting on the full payment to be confirmed.'
+                      ? 'Homeowner funds the project before this stage starts.'
                       : 'Start this step when you are ready.'}
             </Text>
             {currentStage.status === 'not_started' && blockedUntilFunding ? (

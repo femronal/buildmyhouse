@@ -45,4 +45,11 @@ describe('contractor project chat cards', () => {
     expect(inbox).toContain("'Homeowner'");
     expect(inbox).toContain('/contractor/chat?projectId=${contractor.projectId}');
   });
+
+  it('keeps banned waiting copy off the stage screens', () => {
+    expect(read('app/contractor/stage-detail.tsx')).toContain('Sent for homeowner approval');
+    expect(read('app/contractor/stage-detail.tsx')).not.toContain('Waiting for approval');
+    expect(read('app/contractor/gc-project-detail.tsx')).toContain('Homeowner funds this stage before it starts');
+    expect(read('app/contractor/gc-project-detail.tsx')).not.toContain('Waiting on homeowner to fund the stage');
+  });
 });

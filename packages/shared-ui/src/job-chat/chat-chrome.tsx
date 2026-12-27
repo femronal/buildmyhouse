@@ -390,6 +390,57 @@ export function ChatSheet({ title, onClose, children, theme }: { title: string; 
   );
 }
 
+function AttachIcon({ name, color }: { name: 'photo' | 'video' | 'location' | 'material' | 'team' | 'file'; color: string }) {
+  if (name === 'photo') {
+    return (
+      <Svg width={18} height={18} viewBox="0 0 24 24">
+        <Path d="M4 8h3l1.5-2h7L17 8h3v11H4V8z" stroke={color} strokeWidth={1.8} fill="none" />
+        <Circle cx={12} cy={13.5} r={3.2} stroke={color} strokeWidth={1.8} fill="none" />
+      </Svg>
+    );
+  }
+  if (name === 'video') {
+    return (
+      <Svg width={18} height={18} viewBox="0 0 24 24">
+        <Path d="M4 7h11v10H4V7z" stroke={color} strokeWidth={1.8} fill="none" />
+        <Path d="M15 10l5-2.5v9L15 14" stroke={color} strokeWidth={1.8} fill="none" />
+      </Svg>
+    );
+  }
+  if (name === 'location') {
+    return (
+      <Svg width={18} height={18} viewBox="0 0 24 24">
+        <Path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10z" stroke={color} strokeWidth={1.8} fill="none" />
+        <Circle cx={12} cy={11} r={2} stroke={color} strokeWidth={1.8} fill="none" />
+      </Svg>
+    );
+  }
+  if (name === 'material') {
+    return (
+      <Svg width={18} height={18} viewBox="0 0 24 24">
+        <Path d="M4 8l8-4 8 4-8 4-8-4z" stroke={color} strokeWidth={1.8} fill="none" />
+        <Path d="M4 8v8l8 4 8-4V8" stroke={color} strokeWidth={1.8} fill="none" />
+      </Svg>
+    );
+  }
+  if (name === 'team') {
+    return (
+      <Svg width={18} height={18} viewBox="0 0 24 24">
+        <Circle cx={9} cy={9} r={3} stroke={color} strokeWidth={1.8} fill="none" />
+        <Path d="M4 19c.6-3 2.6-4.5 5-4.5S13.4 16 14 19" stroke={color} strokeWidth={1.8} fill="none" />
+        <Circle cx={16.5} cy={9.5} r={2.4} stroke={color} strokeWidth={1.8} fill="none" />
+        <Path d="M15.2 19c.4-2 1.6-3.2 3.3-3.2 1.2 0 2.2.6 2.8 1.8" stroke={color} strokeWidth={1.8} fill="none" />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24">
+      <Path d="M7 4h7l4 4v12H7V4z" stroke={color} strokeWidth={1.8} fill="none" />
+      <Path d="M14 4v4h4" stroke={color} strokeWidth={1.8} fill="none" />
+    </Svg>
+  );
+}
+
 function AttachRow({
   title,
   hint,
@@ -401,7 +452,7 @@ function AttachRow({
   hint: string;
   onPress: () => void;
   theme?: ChatTheme;
-  icon: string;
+  icon: 'photo' | 'video' | 'location' | 'material' | 'team' | 'file';
 }) {
   const colors = palette(theme);
   return (
@@ -421,8 +472,8 @@ function AttachRow({
         borderBottomColor: theme === 'dark' ? '#2A4A73' : '#f3f4f6',
       }}
     >
-      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: theme === 'dark' ? '#0A1628' : '#f3f4f6', alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ fontSize: 18 }}>{icon}</Text>
+      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: theme === 'dark' ? '#16375C' : '#E8EEF6', alignItems: 'center', justifyContent: 'center' }}>
+        <AttachIcon name={icon} color={theme === 'dark' ? '#fff' : '#111'} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={{ fontSize: 16, fontFamily: FONT_BOLD, color: colors.text }}>{title}</Text>
@@ -461,13 +512,13 @@ export function AttachSheet({
       <Text style={{ color: palette(theme).muted, fontFamily: FONT, marginBottom: 4 }}>
         {projectSheet ? 'Add to the chat, or to the stage in progress' : 'Add to the chat'}
       </Text>
-      <AttachRow title="Photo" hint="Camera or gallery" onPress={onPhoto} theme={theme} icon="📷" />
-      <AttachRow title="Video" hint="A short clip" onPress={onVideo} theme={theme} icon="🎥" />
-      {onLocation ? <AttachRow title="Location" hint="Share a place or a map pin" onPress={onLocation} theme={theme} icon="📍" /> : null}
-      {onMaterial ? <AttachRow title="Material" hint="Add to the stage in progress" onPress={onMaterial} theme={theme} icon="📦" /> : null}
-      {onTeam ? <AttachRow title="Team member" hint="Add to the stage in progress" onPress={onTeam} theme={theme} icon="👷" /> : null}
-      {onProjectFile ? <AttachRow title="File" hint="Project photos or videos for the stage in progress" onPress={onProjectFile} theme={theme} icon="📄" /> : null}
-      {!projectSheet && onFile ? <AttachRow title="Document" hint="A PDF or a quote" onPress={onFile} theme={theme} icon="📄" /> : null}
+      <AttachRow title="Photo" hint="Camera or gallery" onPress={onPhoto} theme={theme} icon="photo" />
+      <AttachRow title="Video" hint="A short clip" onPress={onVideo} theme={theme} icon="video" />
+      {onLocation ? <AttachRow title="Location" hint="Share a place or a map pin" onPress={onLocation} theme={theme} icon="location" /> : null}
+      {onMaterial ? <AttachRow title="Material" hint="Add to Stage in progress" onPress={onMaterial} theme={theme} icon="material" /> : null}
+      {onTeam ? <AttachRow title="Team member" hint="Add to Stage in progress" onPress={onTeam} theme={theme} icon="team" /> : null}
+      {onProjectFile ? <AttachRow title="File" hint="Project photos or videos for the stage in progress" onPress={onProjectFile} theme={theme} icon="file" /> : null}
+      {!projectSheet && onFile ? <AttachRow title="Document" hint="A PDF or a quote" onPress={onFile} theme={theme} icon="file" /> : null}
       {lockedNote ? <Text style={{ color: palette(theme).muted, fontFamily: FONT, lineHeight: 20 }}>{lockedNote}</Text> : null}
     </ChatSheet>
   );
@@ -699,6 +750,7 @@ export type StageCardData = {
   dailyRate?: number | null;
   phone?: string | null;
   email?: string | null;
+  contactsOpen?: boolean;
   url?: string | null;
   thumbnailUrl?: string | null;
   fileType?: string | null;
@@ -731,6 +783,7 @@ export function ItemCard({
         <Text style={{ color: '#C6F432', fontFamily: FONT_BOLD, fontSize: 12, letterSpacing: 0.4 }}>
           {card.kind === 'team' ? 'TEAM MEMBER' : card.kind === 'file' ? 'FILE' : 'MATERIAL'}
         </Text>
+        {card.name ? <Text style={{ color: colors.text, fontFamily: FONT_BOLD, fontSize: 16, marginTop: 6 }}>{card.name}</Text> : null}
         <Text style={{ color: colors.muted, fontFamily: FONT, marginTop: 6 }}>
           {viewer === 'homeowner' ? 'Removed by your contractor' : 'Removed by you'}
         </Text>
@@ -767,13 +820,18 @@ export function ItemCard({
               {card.role}{card.dailyRate ? ` · Daily rate ₦${Number(card.dailyRate).toLocaleString('en-NG')}` : ''}
             </Text>
           ) : null}
-          {card.kind === 'team' && viewer === 'contractor' && card.phone ? (
-            <Text style={{ color: colors.muted, fontFamily: FONT, marginTop: 2 }}>{card.phone} · hidden from the homeowner until this scope is funded</Text>
+          {card.kind === 'material' && viewer === 'homeowner' && card.contactsOpen === false ? (
+            <Text style={{ color: colors.muted, fontFamily: FONT, marginTop: 2 }}>Supplier contact shows once the first stage of this scope is funded.</Text>
           ) : null}
-          {card.kind === 'team' && viewer === 'homeowner' && !card.phone && !card.email ? (
+          {card.kind === 'team' && viewer === 'contractor' && card.phone ? (
+            <Text style={{ color: colors.muted, fontFamily: FONT, marginTop: 2 }}>
+              {card.contactsOpen === false ? `${card.phone} · hidden from the homeowner until this scope is funded` : card.phone}
+            </Text>
+          ) : null}
+          {card.kind === 'team' && viewer === 'homeowner' && card.contactsOpen === false ? (
             <Text style={{ color: colors.muted, fontFamily: FONT, marginTop: 2 }}>Phone and email show once the first stage of this scope is funded.</Text>
           ) : null}
-          {card.kind === 'team' && viewer === 'homeowner' && (card.phone || card.email) ? (
+          {card.kind === 'team' && viewer === 'homeowner' && card.contactsOpen !== false && (card.phone || card.email) ? (
             <Text style={{ color: colors.muted, fontFamily: FONT, marginTop: 2 }}>{[card.phone, card.email].filter(Boolean).join(' · ')}</Text>
           ) : null}
         </View>
@@ -798,7 +856,7 @@ export function ItemCard({
         ) : null}
       </View>
       {viewer === 'homeowner' ? (
-        <Text style={{ color: colors.faint, fontFamily: FONT, fontSize: 12 }}>Tap the card to see this in your dashboard.</Text>
+        <Text style={{ color: colors.faint, fontFamily: FONT, fontSize: 12 }}>View in dashboard</Text>
       ) : (
         <Text style={{ color: colors.faint, fontFamily: FONT, fontSize: 12 }}>Edit opens this item in your dashboard, with the form filled in.</Text>
       )}

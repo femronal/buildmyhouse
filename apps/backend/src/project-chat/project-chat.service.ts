@@ -57,10 +57,14 @@ export class ProjectChatService {
         where: { conversationId: row.conversationId, senderId: { not: userId }, read: false },
       });
       const funded = await this.scopeFunded(row);
+      const contractorUser = row.contractorUserId && this.prisma.user?.findUnique
+        ? await this.prisma.user.findUnique({ where: { id: row.contractorUserId }, select: { pictureUrl: true } })
+        : null;
       chats.push({
         id: row.id,
         role: row.role,
         name: row.name,
+        pictureUrl: contractorUser?.pictureUrl || null,
         email: project.homeownerId === userId || role === 'admin' ? row.email : undefined,
         contractorUserId: row.contractorUserId,
         conversationId: row.conversationId,

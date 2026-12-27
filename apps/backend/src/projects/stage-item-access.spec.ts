@@ -137,6 +137,7 @@ describe('stage cards', () => {
     }));
     const hydrated = await hydrateCardMessage(prisma, created[0], { userId: 'home', role: 'homeowner' });
     expect(hydrated.card.removed).toBe(true);
+    expect(hydrated.card.name).toBe('Cement');
   });
 
   it('marks an edited material card from the current record', async () => {

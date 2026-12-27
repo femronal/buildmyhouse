@@ -78,6 +78,7 @@ describe('project chat as the first screen', () => {
     const detail = read('app/stage-detail.tsx');
     expect(chat).toContain('/stage-detail?stageId=');
     expect(chat).toContain('itemId=');
+    expect(chat).toContain('selected?.pictureUrl');
     expect(detail).toContain("nextTab === 'materials' || nextTab === 'team' || nextTab === 'files'");
     expect(detail).toContain('highlightId');
     expect(detail).toContain('stage-item-');

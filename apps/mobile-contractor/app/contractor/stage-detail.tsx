@@ -2764,7 +2764,7 @@ export default function GCStageDetailScreen() {
                     setConfirmations({ stageComplete: false });
                     refetchProject();
                     Alert.alert(
-                      'Waiting for approval',
+                      'Sent for homeowner approval',
                       `Project will be completed once ${homeownerFirstName} approves the evidence you have submitted.`,
                     );
                   } catch (error: any) {

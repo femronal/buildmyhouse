@@ -78,7 +78,7 @@ export default function ChatScreenPage() {
   const conversationId = opened?.conversationId || selected?.conversationId;
   const messages: Message[] = opened?.messages || [];
   const name = selected?.name || (project as any)?.generalContractor?.fullName || 'Contractor';
-  const picture = getBackendAssetUrl((project as any)?.generalContractor?.pictureUrl);
+  const picture = getBackendAssetUrl(selected?.pictureUrl || (selected?.isPrimary ? (project as any)?.generalContractor?.pictureUrl : undefined));
   const scope = opened?.scope;
   const written = scopeHasContent(scope);
 
@@ -278,7 +278,16 @@ export default function ChatScreenPage() {
                   );
                 })();
                 return (
-                  <View key={msg.id} onLayout={(event) => { cardY.current[msg.id] = event.nativeEvent.layout.y; }} style={{ gap: 10 }}>
+                  <View
+                    key={msg.id}
+                    onLayout={(event) => {
+                      cardY.current[msg.id] = event.nativeEvent.layout.y;
+                      if (messageId && msg.id === messageId) {
+                        scrollRef.current?.scrollTo({ y: Math.max(0, event.nativeEvent.layout.y - 24), animated: true });
+                      }
+                    }}
+                    style={{ gap: 10 }}
+                  >
                     {showDay ? <ChatSystem text={day} /> : null}
                     {body}
                   </View>

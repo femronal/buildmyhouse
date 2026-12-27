@@ -2059,15 +2059,39 @@ export class ContractorsService {
       },
     });
 
+    const extraRows = this.prisma.projectContractor?.findMany
+      ? await this.prisma.projectContractor.findMany({
+          where: { contractorUserId: gcId },
+          include: {
+            project: {
+              select: {
+                id: true,
+                name: true,
+                homeowner: {
+                  select: {
+                    id: true,
+                    fullName: true,
+                    email: true,
+                    phone: true,
+                    role: true,
+                    pictureUrl: true,
+                  },
+                },
+              },
+            },
+          },
+        })
+      : [];
+
     const projectIds = projects.map(p => p.id);
 
     // If no projects, return empty array
-    if (projectIds.length === 0) {
+    if (projectIds.length === 0 && extraRows.length === 0) {
       return [];
     }
 
     // Get all accepted requests for these projects
-    const acceptedRequests = await this.prisma.projectRequest.findMany({
+    const acceptedRequests = projectIds.length === 0 ? [] : await this.prisma.projectRequest.findMany({
       where: {
         projectId: { in: projectIds },
         status: 'accepted',
@@ -2124,6 +2148,16 @@ export class ContractorsService {
         },
       },
     });
+    const seenProjects = new Set(projectsWithHomeowners.map((project) => project.id));
+    for (const row of extraRows) {
+      if (!row.project?.homeowner || seenProjects.has(row.project.id)) continue;
+      seenProjects.add(row.project.id);
+      projectsWithHomeowners.push({
+        id: row.project.id,
+        name: row.project.name,
+        homeowner: row.project.homeowner,
+      } as any);
+    }
 
     // Combine accepted contractors and homeowners
     const contractors = acceptedRequests.map(req => ({

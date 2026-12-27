@@ -301,7 +301,15 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
             const msg = row.node;
             const mine = msg.senderId === currentUser?.id;
             const wrap = (node: any) => (
-              <View key={msg.id} onLayout={(event) => { cardY.current[msg.id] = event.nativeEvent.layout.y; }}>
+              <View
+                key={msg.id}
+                onLayout={(event) => {
+                  cardY.current[msg.id] = event.nativeEvent.layout.y;
+                  if (messageId && msg.id === messageId) {
+                    scrollRef.current?.scrollTo({ y: Math.max(0, event.nativeEvent.layout.y - 24), animated: true });
+                  }
+                }}
+              >
                 {node}
               </View>
             );

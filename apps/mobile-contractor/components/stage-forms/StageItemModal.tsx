@@ -312,8 +312,14 @@ export function StageItemModal({
                   {material.photoUri ? <Text style={{ color: '#C6F432', marginTop: 8, fontFamily: FONT_MED }}>Added · compressed</Text> : null}
                 </Pressable>
                 <Field label="Material Name *" value={material.name} onChange={(name) => setMaterial((prev) => ({ ...prev, name }))} placeholder="Cement, Dangote 42.5R" />
-                <Field label="Brand" value={material.brand} onChange={(brand) => setMaterial((prev) => ({ ...prev, brand }))} placeholder="Dangote" />
-                <Field label="Quantity *" value={material.quantity} onChange={(quantity) => setMaterial((prev) => ({ ...prev, quantity }))} placeholder="40" keyboardType="decimal-pad" />
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Brand" value={material.brand} onChange={(brand) => setMaterial((prev) => ({ ...prev, brand }))} placeholder="Dangote" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Quantity *" value={material.quantity} onChange={(quantity) => setMaterial((prev) => ({ ...prev, quantity }))} placeholder="40" keyboardType="decimal-pad" />
+                  </View>
+                </View>
                 <Text style={{ color: '#94A3B8', marginBottom: 6, fontFamily: FONT_MED }}>Unit</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
                   {MATERIAL_UNITS.map((unit) => (
@@ -322,8 +328,14 @@ export function StageItemModal({
                     </Pressable>
                   ))}
                 </View>
-                <Field label="Unit Price *" value={material.unitPrice} onChange={(unitPrice) => setMaterial((prev) => ({ ...prev, unitPrice }))} placeholder="9500" keyboardType="decimal-pad" />
-                <Field label="Supplier" value={material.supplier} onChange={(supplier) => setMaterial((prev) => ({ ...prev, supplier }))} placeholder="Example Building Supplies" />
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Unit Price *" value={material.unitPrice} onChange={(unitPrice) => setMaterial((prev) => ({ ...prev, unitPrice }))} placeholder="9500" keyboardType="decimal-pad" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Supplier" value={material.supplier} onChange={(supplier) => setMaterial((prev) => ({ ...prev, supplier }))} placeholder="Example Building Supplies" />
+                  </View>
+                </View>
                 <Field label="Supplier Contact" value={material.supplierContact} onChange={(supplierContact) => setMaterial((prev) => ({ ...prev, supplierContact }))} placeholder="Enter supplier contact" />
                 <Pressable
                   onPress={async () => {
