@@ -16,6 +16,8 @@ import {
   ContractorSwitcher,
   DashboardIconButton,
   ItemCard,
+  ItemDetailSheet,
+  cardFromChatMessage,
   LocationCard,
   LocationShareSheet,
   ScopeCard,
@@ -50,6 +52,7 @@ export default function ChatScreenPage() {
   const [blocked, setBlocked] = useState('');
   const [sheet, setSheet] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
+  const [viewCard, setViewCard] = useState<any>(null);
   const [notice, setNotice] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -164,10 +167,8 @@ export default function ChatScreenPage() {
   };
 
   const openCard = (card: any) => {
-    if (!card?.stageId || card.removed) return;
-    const tab = card.kind === 'team' ? 'team' : card.kind === 'file' ? 'files' : 'materials';
-    const item = card.itemId ? `&itemId=${encodeURIComponent(card.itemId)}` : '';
-    router.push(`/stage-detail?stageId=${encodeURIComponent(card.stageId)}&projectId=${encodeURIComponent(projectId || '')}&tab=${tab}${item}` as any);
+    if (!card || card.removed) return;
+    setViewCard(card);
   };
 
   const switcher = useMemo(() => (
@@ -234,8 +235,8 @@ export default function ChatScreenPage() {
                   if (msg.type === 'system') return <ChatSystem text={msg.content} />;
                   if (msg.type === 'image') return <ChatPhoto uri={getBackendAssetUrl(msg.content)} mine={mine} />;
                   if (msg.type === 'location') return <LocationCard payload={msg.payload} content={msg.content} mine={mine} />;
-                  if (msg.type === 'card') {
-                    const card = msg.card || {};
+                  const card = cardFromChatMessage(msg);
+                  if (card) {
                     if (card.kind === 'scope') {
                       return (
                         <ScopeCard
@@ -255,7 +256,7 @@ export default function ChatScreenPage() {
                         viewer="homeowner"
                         card={card}
                         resolveUrl={(url) => getBackendAssetUrl(url || '') || url || ''}
-                        onPress={() => openCard(card)}
+                        onView={() => openCard(card)}
                       />
                     );
                   }
@@ -316,6 +317,14 @@ export default function ChatScreenPage() {
         ) : null}
         {locationOpen ? (
           <LocationShareSheet onClose={() => setLocationOpen(false)} onSend={(content, payload) => { void sendLocation(content, payload); }} />
+        ) : null}
+        {viewCard ? (
+          <ItemDetailSheet
+            card={viewCard}
+            resolveUrl={(url) => getBackendAssetUrl(url || '') || url || ''}
+            onClose={() => setViewCard(null)}
+            onOpenFile={(url) => { void Linking.openURL(url); }}
+          />
         ) : null}
       </ChatScreen>
     </KeyboardAvoidingView>

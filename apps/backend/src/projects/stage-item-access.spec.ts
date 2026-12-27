@@ -156,6 +156,9 @@ describe('stage cards', () => {
           totalPrice: 380000,
           supplier: 'Example Building Supplies',
           supplierContact: '08030000000',
+          brand: 'Dangote',
+          receiptUrl: '/receipts/cement.pdf',
+          photoUrl: '/materials/cement.jpg',
           createdAt,
           updatedAt,
           stage: {
@@ -179,5 +182,15 @@ describe('stage cards', () => {
     expect(hydrated.card.edited).toBe(true);
     expect(hydrated.card.name).toBe('Cement, Dangote 42.5R');
     expect(hydrated.card.supplierContact).toBe('08030000000');
+    expect(hydrated.card.receiptUrl).toBe('/receipts/cement.pdf');
+    expect(hydrated.card.photoUrl).toBe('/materials/cement.jpg');
+    const fromPayload = await hydrateCardMessage(prisma, {
+      type: 'text',
+      content: 'Material added: Cement, Dangote 42.5R',
+      payload: JSON.stringify({ kind: 'material', itemId: 'm1', stageId: 's1' }),
+    }, { userId: 'home', role: 'homeowner' });
+    expect(fromPayload.type).toBe('card');
+    expect(fromPayload.card.photoUrl).toBe('/materials/cement.jpg');
+    expect(fromPayload.card.quantity).toBe(40);
   });
 });

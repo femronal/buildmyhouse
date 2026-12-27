@@ -739,13 +739,16 @@ export type StageCardData = {
   itemId?: string;
   itemType?: 'media' | 'document';
   name?: string;
+  brand?: string | null;
   photoUrl?: string | null;
+  receiptUrl?: string | null;
   quantity?: number;
   unit?: string;
   unitPrice?: number;
   totalPrice?: number;
   supplier?: string | null;
   supplierContact?: string | null;
+  notes?: string | null;
   role?: string;
   dailyRate?: number | null;
   phone?: string | null;
@@ -760,12 +763,62 @@ export type StageCardData = {
   status?: string | null;
 };
 
+function unitPriceLabel(card: StageCardData) {
+  const raw = String(card.unit || 'unit').trim() || 'unit';
+  const unit = /s$/i.test(raw) && !/ss$/i.test(raw) && raw.length > 3 ? raw.replace(/s$/i, '') : raw;
+  return `₦${Number(card.unitPrice || 0).toLocaleString('en-NG')} per ${unit}`;
+}
+
+function readMessagePayload(msg: any) {
+  const raw = msg?.payload;
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  return raw;
+}
+
+export function cardFromChatMessage(msg: any): StageCardData | null {
+  if (msg?.card?.kind) return msg.card;
+  const payload = readMessagePayload(msg);
+  const content = String(msg?.content || '');
+  const added = content.match(/^(Material added|Team member added|File added):\s*(.*)$/i);
+  const kind = payload.kind || (added
+    ? added[1].toLowerCase().startsWith('team')
+      ? 'team'
+      : added[1].toLowerCase().startsWith('file')
+        ? 'file'
+        : 'material'
+    : null);
+  if (!kind && msg?.type !== 'card') return null;
+  return {
+    ...payload,
+    kind: kind || payload.kind,
+    stageId: payload.stageId,
+    itemId: payload.itemId,
+    itemType: payload.itemType,
+    name: payload.name || added?.[2] || content,
+  };
+}
+
+function cardPhoto(card: StageCardData) {
+  if (card.kind !== 'file') return card.photoUrl;
+  if (card.thumbnailUrl) return card.thumbnailUrl;
+  if (card.fileType === 'photo' || card.fileType === 'image') return card.url;
+  return null;
+}
+
 export function ItemCard({
   card,
   viewer,
   theme,
   onPress,
   onEdit,
+  onView,
   resolveUrl,
 }: {
   card: StageCardData;
@@ -773,51 +826,60 @@ export function ItemCard({
   theme?: ChatTheme;
   onPress?: () => void;
   onEdit?: () => void;
+  onView?: () => void;
   resolveUrl?: (url?: string | null) => string;
 }) {
   const colors = palette(theme);
   const src = (url?: string | null) => (resolveUrl ? resolveUrl(url) : url || '');
+  const open = onView || onPress;
+  const surface = theme === 'dark' ? colors.card : '#F8FAFC';
+  const kicker = theme === 'dark' ? '#C6F432' : '#3F6212';
   if (card.removed) {
     return (
-      <Pressable onPress={onPress} style={{ borderRadius: 16, padding: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: theme === 'dark' ? '#2A4A73' : '#e5e7eb' }}>
-        <Text style={{ color: '#C6F432', fontFamily: FONT_BOLD, fontSize: 12, letterSpacing: 0.4 }}>
+      <View style={{ borderRadius: 16, padding: 14, backgroundColor: surface, borderWidth: 1, borderColor: theme === 'dark' ? '#2A4A73' : '#e5e7eb' }}>
+        <Text style={{ color: kicker, fontFamily: FONT_BOLD, fontSize: 12, letterSpacing: 0.4 }}>
           {card.kind === 'team' ? 'TEAM MEMBER' : card.kind === 'file' ? 'FILE' : 'MATERIAL'}
         </Text>
         {card.name ? <Text style={{ color: colors.text, fontFamily: FONT_BOLD, fontSize: 16, marginTop: 6 }}>{card.name}</Text> : null}
         <Text style={{ color: colors.muted, fontFamily: FONT, marginTop: 6 }}>
           {viewer === 'homeowner' ? 'Removed by your contractor' : 'Removed by you'}
         </Text>
-      </Pressable>
+      </View>
     );
   }
-  const photo = card.kind === 'file' ? card.thumbnailUrl || (card.fileType === 'photo' || card.fileType === 'image' ? card.url : null) : card.photoUrl;
-  return (
-    <Pressable onPress={onPress} style={{ borderRadius: 16, padding: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: theme === 'dark' ? '#2A4A73' : '#e5e7eb', gap: 8 }}>
+  const photo = cardPhoto(card);
+  const body = (
+    <View style={{ borderRadius: 16, padding: 14, backgroundColor: surface, borderWidth: 1, borderColor: theme === 'dark' ? '#2A4A73' : '#e5e7eb', gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#C6F432' }} />
-        <Text style={{ color: colors.muted, fontFamily: FONT_BOLD, fontSize: 12, letterSpacing: 0.4 }}>
+        <Text style={{ color: kicker, fontFamily: FONT_BOLD, fontSize: 12, letterSpacing: 0.4 }}>
           {card.kind === 'team' ? 'TEAM MEMBER ADDED' : card.kind === 'file' ? 'FILE ADDED' : 'MATERIAL ADDED'}
         </Text>
       </View>
       <View style={{ flexDirection: 'row', gap: 12 }}>
         {photo ? (
-          <Image source={{ uri: src(photo) }} style={{ width: 56, height: 56, borderRadius: 12, backgroundColor: '#ddd' }} />
+          <Image source={{ uri: src(photo) }} style={{ width: 72, height: 72, borderRadius: 12, backgroundColor: '#ddd' }} resizeMode="cover" />
         ) : (
-          <View style={{ width: 56, height: 56, borderRadius: 12, backgroundColor: theme === 'dark' ? '#0A1628' : '#e5e7eb', alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontSize: 20 }}>{card.kind === 'team' ? '👷' : card.kind === 'file' ? '📄' : '📦'}</Text>
+          <View style={{ width: 72, height: 72, borderRadius: 12, backgroundColor: theme === 'dark' ? '#0A1628' : '#f3f4f6', alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontSize: 22 }}>{card.kind === 'team' ? '👷' : card.kind === 'file' ? '📄' : '📦'}</Text>
           </View>
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ color: colors.text, fontFamily: FONT_BOLD, fontSize: 16 }}>{card.name}</Text>
-          {card.kind === 'material' ? (
+          {card.kind === 'material' && card.quantity != null ? (
             <Text style={{ color: colors.muted, fontFamily: FONT, marginTop: 2 }}>
-              {card.quantity} {card.unit} · ₦{Number(card.unitPrice || 0).toLocaleString('en-NG')} per {card.unit || 'unit'}
+              {card.quantity} {card.unit} · {unitPriceLabel(card)}
               {card.supplier ? ` · Supplier: ${card.supplier}` : ''}
             </Text>
           ) : null}
           {card.kind === 'team' ? (
             <Text style={{ color: colors.muted, fontFamily: FONT, marginTop: 2 }}>
               {card.role}{card.dailyRate ? ` · Daily rate ₦${Number(card.dailyRate).toLocaleString('en-NG')}` : ''}
+            </Text>
+          ) : null}
+          {card.kind === 'file' ? (
+            <Text style={{ color: colors.muted, fontFamily: FONT, marginTop: 2 }}>
+              {card.fileType === 'video' ? 'Video' : card.fileType === 'document' ? 'Document' : 'Photo'}
             </Text>
           ) : null}
           {card.kind === 'material' && viewer === 'homeowner' && card.contactsOpen === false ? (
@@ -836,7 +898,7 @@ export function ItemCard({
           ) : null}
         </View>
       </View>
-      {card.kind === 'material' ? (
+      {card.kind === 'material' && card.totalPrice != null ? (
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={{ color: colors.muted, fontFamily: FONT }}>Total</Text>
           <Text style={{ color: colors.text, fontFamily: FONT_BOLD, fontSize: 18 }}>₦{Number(card.totalPrice || 0).toLocaleString('en-NG')}</Text>
@@ -845,7 +907,7 @@ export function ItemCard({
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         <Text style={{ color: colors.muted, fontFamily: FONT, flex: 1 }}>{card.stageName || 'Stage'}</Text>
         {card.edited ? (
-          <Text style={{ color: '#C6F432', backgroundColor: theme === 'dark' ? '#0A1628' : '#111', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, fontFamily: FONT_MED, fontSize: 12 }}>
+          <Text style={{ color: theme === 'dark' ? '#C6F432' : '#3F6212', backgroundColor: theme === 'dark' ? '#0A1628' : '#ECFCCB', overflow: 'hidden', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, fontFamily: FONT_MED, fontSize: 12 }}>
             Edited {clockLabel(card.editedAt || undefined)}
           </Text>
         ) : null}
@@ -854,13 +916,83 @@ export function ItemCard({
             <Text style={{ color: colors.text, fontFamily: FONT_MED }}>Edit</Text>
           </Pressable>
         ) : null}
+        {viewer === 'homeowner' && open ? (
+          <Pressable onPress={open} style={{ borderWidth: 1, borderColor: '#111', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+            <Text style={{ color: '#111', fontFamily: FONT_MED }}>View</Text>
+          </Pressable>
+        ) : null}
       </View>
-      {viewer === 'homeowner' ? (
-        <Text style={{ color: colors.faint, fontFamily: FONT, fontSize: 12 }}>View in dashboard</Text>
-      ) : (
-        <Text style={{ color: colors.faint, fontFamily: FONT, fontSize: 12 }}>Edit opens this item in your dashboard, with the form filled in.</Text>
-      )}
-    </Pressable>
+    </View>
+  );
+  if (viewer === 'homeowner' && open) {
+    return <Pressable onPress={open}>{body}</Pressable>;
+  }
+  return body;
+}
+
+export function ItemDetailSheet({
+  card,
+  theme,
+  resolveUrl,
+  onClose,
+  onOpenFile,
+}: {
+  card: StageCardData;
+  theme?: ChatTheme;
+  resolveUrl?: (url?: string | null) => string;
+  onClose: () => void;
+  onOpenFile?: (url: string) => void;
+}) {
+  const colors = palette(theme);
+  const src = (url?: string | null) => (resolveUrl ? resolveUrl(url) : url || '');
+  const photo = cardPhoto(card);
+  const title = card.kind === 'team' ? 'Team member' : card.kind === 'file' ? 'File' : 'Material';
+  return (
+    <ChatSheet title={title} onClose={onClose} theme={theme}>
+      {photo ? <Image source={{ uri: src(photo) }} style={{ width: '100%', height: 220, borderRadius: 16, backgroundColor: '#e5e7eb' }} resizeMode="cover" /> : null}
+      <Text style={{ color: colors.text, fontFamily: FONT_BOLD, fontSize: 22 }}>{card.name}</Text>
+      {card.stageName ? <Text style={{ color: colors.muted, fontFamily: FONT }}>{card.stageName}</Text> : null}
+      {card.kind === 'material' ? (
+        <View style={{ gap: 8 }}>
+          {card.brand ? <Text style={{ color: colors.text, fontFamily: FONT }}>Brand: {card.brand}</Text> : null}
+          {card.quantity != null ? <Text style={{ color: colors.text, fontFamily: FONT }}>{card.quantity} {card.unit}</Text> : null}
+          {card.unitPrice != null ? <Text style={{ color: colors.text, fontFamily: FONT }}>{unitPriceLabel(card)}</Text> : null}
+          {card.totalPrice != null ? <Text style={{ color: colors.text, fontFamily: FONT_BOLD, fontSize: 20 }}>Total ₦{Number(card.totalPrice || 0).toLocaleString('en-NG')}</Text> : null}
+          {card.supplier ? <Text style={{ color: colors.text, fontFamily: FONT }}>Supplier: {card.supplier}</Text> : null}
+          {card.contactsOpen === false ? (
+            <Text style={{ color: colors.muted, fontFamily: FONT }}>Supplier contact shows once the first stage of this scope is funded.</Text>
+          ) : card.supplierContact ? (
+            <Text style={{ color: colors.text, fontFamily: FONT }}>Supplier contact: {card.supplierContact}</Text>
+          ) : null}
+          {card.notes ? <Text style={{ color: colors.muted, fontFamily: FONT }}>{card.notes}</Text> : null}
+          {card.receiptUrl ? (
+            <Pressable onPress={() => onOpenFile?.(src(card.receiptUrl))} style={{ borderWidth: 1, borderColor: theme === 'dark' ? '#94A3B8' : '#111', borderRadius: 999, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: colors.text, fontFamily: FONT_MED }}>Open receipt</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {card.kind === 'team' ? (
+        <View style={{ gap: 8 }}>
+          {card.role ? <Text style={{ color: colors.text, fontFamily: FONT }}>{card.role}</Text> : null}
+          {card.dailyRate ? <Text style={{ color: colors.text, fontFamily: FONT }}>Daily rate ₦{Number(card.dailyRate).toLocaleString('en-NG')}</Text> : null}
+          {card.contactsOpen === false ? (
+            <Text style={{ color: colors.muted, fontFamily: FONT }}>Phone and email show once the first stage of this scope is funded.</Text>
+          ) : (
+            <>
+              {card.phone ? <Text style={{ color: colors.text, fontFamily: FONT }}>{card.phone}</Text> : null}
+              {card.email ? <Text style={{ color: colors.text, fontFamily: FONT }}>{card.email}</Text> : null}
+            </>
+          )}
+          {card.notes ? <Text style={{ color: colors.muted, fontFamily: FONT }}>{card.notes}</Text> : null}
+        </View>
+      ) : null}
+      {card.kind === 'file' && card.url ? (
+        <Pressable onPress={() => onOpenFile?.(src(card.url))} style={{ backgroundColor: theme === 'dark' ? '#C6F432' : '#111', borderRadius: 999, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: theme === 'dark' ? '#0A1628' : '#fff', fontFamily: FONT_BOLD }}>Open file</Text>
+        </Pressable>
+      ) : null}
+    </ChatSheet>
   );
 }
 

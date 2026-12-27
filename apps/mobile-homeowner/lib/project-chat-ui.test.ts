@@ -73,15 +73,18 @@ describe('project chat as the first screen', () => {
     expect(chat).not.toContain('onProjectFile=');
   });
 
-  it('opens a homeowner card on the matching stage tab and item', () => {
+  it('shows homeowner item cards and opens View on the full item', () => {
     const chat = read('app/chat.tsx');
-    const detail = read('app/stage-detail.tsx');
-    expect(chat).toContain('/stage-detail?stageId=');
-    expect(chat).toContain('itemId=');
-    expect(chat).toContain('selected?.pictureUrl');
-    expect(detail).toContain("nextTab === 'materials' || nextTab === 'team' || nextTab === 'files'");
-    expect(detail).toContain('highlightId');
-    expect(detail).toContain('stage-item-');
+    const chrome = fs.readFileSync(path.join(root, '../../packages/shared-ui/src/job-chat/chat-chrome.tsx'), 'utf8');
+    expect(chat).toContain('cardFromChatMessage');
+    expect(chat).toContain('ItemCard');
+    expect(chat).toContain('ItemDetailSheet');
+    expect(chat).toContain('onView=');
+    expect(chat).toContain('setViewCard(card)');
+    expect(chat).not.toContain('/stage-detail?stageId=');
+    expect(chrome).toContain('>View</Text>');
+    expect(chrome).toContain('Open receipt');
+    expect(chrome).toContain('Material added|Team member added|File added');
   });
 
   it('opens card notifications in the project chat at the card', () => {

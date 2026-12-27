@@ -26,6 +26,8 @@ export {
   LocationCard,
   LocationShareSheet,
   ItemCard,
+  ItemDetailSheet,
+  cardFromChatMessage,
   StagePicker,
 } from './job-chat/chat-chrome';
 

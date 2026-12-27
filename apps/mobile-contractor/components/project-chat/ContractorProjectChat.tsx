@@ -16,6 +16,7 @@ import {
   ContactBlock,
   DashboardIconButton,
   ItemCard,
+  cardFromChatMessage,
   LocationCard,
   LocationShareSheet,
   NextStepCard,
@@ -316,8 +317,8 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
             if (msg.type === 'system') return wrap(<ChatSystem theme={THEME} text={msg.content} />);
             if (msg.type === 'image') return wrap(<ChatPhoto uri={getBackendAssetUrl(msg.content)} mine={mine} />);
             if (msg.type === 'location') return wrap(<LocationCard theme={THEME} payload={msg.payload} content={msg.content} mine={mine} directions />);
-            if (msg.type === 'card') {
-              const card = msg.card || {};
+            const card = cardFromChatMessage(msg);
+            if (card) {
               if (card.kind === 'scope') {
                 return wrap(
                   <ScopeCard

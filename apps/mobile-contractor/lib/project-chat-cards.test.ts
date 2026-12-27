@@ -16,6 +16,7 @@ describe('contractor project chat cards', () => {
     expect(chat).toContain('onMaterial=');
     expect(chat).toContain('onTeam=');
     expect(chat).toContain('onProjectFile=');
+    expect(chat).toContain('cardFromChatMessage');
     expect(chat).toContain('You can add materials, team and files once the scope is approved.');
     expect(chat).toContain('Add a stage');
     expect(chat).not.toContain("backgroundColor: '#fff'");
