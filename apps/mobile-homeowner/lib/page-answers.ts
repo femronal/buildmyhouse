@@ -2,11 +2,17 @@ import answers from '@/lib/page-answers.json';
 
 export type PageAnswerPlacement = 'under-h1' | 'before-trust' | 'before-field-notes';
 
+export type PageAnswerLink = {
+  href: string;
+  label: string;
+};
+
 export type PageAnswerSection = {
   heading: string;
   lead: string;
   bullets?: string[];
   after?: string[];
+  links?: PageAnswerLink[];
 };
 
 export type PageAnswerBlock = {

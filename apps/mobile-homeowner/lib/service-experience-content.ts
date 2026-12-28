@@ -1,6 +1,13 @@
 import { LAGOS_REPAIR_SERVICES, type LagosRepairSlug } from '@/lib/lagos-repair-services';
 import { SERVICE_SEO_PAGES, type ServiceSeoSlug } from '@/lib/home-landing-content';
 import { applyListedNotVerifiedCopy } from '@/lib/listed-not-verified';
+import {
+  applyPaymentFundingCopy,
+  PAYMENT_FUNDING_FAQ_ANSWER,
+  PAYMENT_FUNDING_FAQ_QUESTION,
+  PAYMENT_FUNDING_STEP_BODY,
+  PAYMENT_FUNDING_STEP_TITLE,
+} from '@/lib/payment-funding-copy';
 import { applyServiceSeoCopy } from '@/lib/seo-copy-overrides';
 
 export type ServiceExperienceReview = {
@@ -395,7 +402,7 @@ const SERVICE_KIND_COPY: Record<
   'window-repair': {
     headline: 'Windows',
     heroLead:
-      'Repair aluminium windows, glass panels, and sliding fittings in Lagos with specialists and staged approvals.',
+      "Window stuck, leaking or won't lock? Repair aluminium and sliding windows near you.",
     heroMeta: 'Inspect before replace — hinges, locks, glass, sealing, and frame alignment scoped before work begins.',
     pillars: [
       { title: 'Inspect first', body: 'Diagnosis decides whether sealing, securing, or full replacement is actually needed.' },
@@ -618,7 +625,7 @@ function buildContent(kind: ServiceKind, region: 'lagos' | 'nigeria', canonicalP
       { label: 'Read', title: 'Define the repair', body: 'Describe the fault, share photos, and set urgency before matching begins.' },
       { label: 'Match', title: 'Assign verified workers', body: 'Choose from verified plans and workers suited to your scope.' },
       { label: 'Track', title: 'Follow staged updates', body: 'Receive photos and progress at each milestone — local or from abroad.' },
-      { label: 'Approve', title: 'Pay after evidence', body: 'Release payment only after verified stage completion.' },
+      { label: 'Approve', title: PAYMENT_FUNDING_STEP_TITLE, body: PAYMENT_FUNDING_STEP_BODY },
     ],
     fieldNotes: copy.fieldNotes,
     reviews: buildReviews(copy.reviewDetail),
@@ -632,8 +639,8 @@ function buildContent(kind: ServiceKind, region: 'lagos' | 'nigeria', canonicalP
         answer: 'Yes. BuildMyHouse sends stage updates and photo evidence so you approve payments after verified progress — not on verbal updates alone.',
       },
       {
-        question: 'Do I pay everything upfront?',
-        answer: 'No. Payment follows approved stages with evidence at each checkpoint.',
+        question: PAYMENT_FUNDING_FAQ_QUESTION,
+        answer: PAYMENT_FUNDING_FAQ_ANSWER,
       },
     ],
     articleLinks:
@@ -682,7 +689,7 @@ for (const slug of Object.keys(LAGOS_REPAIR_SERVICES) as LagosRepairSlug[]) {
 
 export function getServiceExperienceContent(canonicalPath: string): ServiceExperienceContent | null {
   const content = REGISTRY.get(canonicalPath) ?? null;
-  return content ? applyListedNotVerifiedCopy(applyServiceSeoCopy(content)) : null;
+  return content ? applyPaymentFundingCopy(applyListedNotVerifiedCopy(applyServiceSeoCopy(content))) : null;
 }
 
 export function getAllServiceExperiencePaths(): string[] {

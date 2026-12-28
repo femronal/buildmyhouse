@@ -147,7 +147,11 @@ export function buildServicePageTemplate(
       { label: 'Read', title: 'Define the repair', body: 'Describe the fault, share photos, and set urgency before matching begins.' },
       { label: 'Match', title: 'Assign verified workers', body: 'Choose from verified plans and workers suited to your scope.' },
       { label: 'Track', title: 'Follow staged updates', body: 'Receive photos and progress at each milestone — local or from abroad.' },
-      { label: 'Approve', title: 'Pay after evidence', body: 'Release payment only after verified stage completion.' },
+      {
+        label: 'Approve',
+        title: 'Choose how to fund',
+        body: 'Fund the whole project at once, or pay each stage before that stage starts.',
+      },
     ],
     fieldNotes: [
       { number: '01', title: 'Photograph the issue early.', body: 'Clear photos help workers scope faster and quote accurately.' },
@@ -177,7 +181,8 @@ export function buildServicePageTemplate(
       },
       {
         question: 'Do I pay everything upfront?',
-        answer: 'No. Payment follows approved stages with evidence at each checkpoint.',
+        answer:
+          "You choose. Fund the whole project at once, or pay stage by stage, with each stage paid before it starts. Either way you see the scope and price first and approve each stage when it's done.",
       },
     ],
     articleLinks: [

@@ -109,7 +109,7 @@ const SEO_PAGES = {
   '/services/window-repair-nigeria': {
     title: 'Window Repair Near You in Nigeria: Aluminium & Sliding',
     description:
-      "Sliding window stuck, leaking or won't lock? Get aluminium window repair, see the scope and price first, and approve the work when it's done.",
+      "Window stuck, leaking or won't lock? Get aluminium window repair near you in Nigeria, see the scope and price first, and approve the work when it's done.",
   },
   '/services/pumping-machine-repair-nigeria': {
     title: 'Water Pump Repair in Lagos, Nigeria | Verified Technicians | BuildMyHouse',
