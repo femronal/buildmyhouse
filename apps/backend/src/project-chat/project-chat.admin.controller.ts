@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles, RolesGuard } from '../auth/rbac.guard';
 import { ProjectChatService } from './project-chat.service';
@@ -12,6 +12,14 @@ export class ProjectChatAdminController {
   @Get()
   list() {
     return this.chats.listAdminThreads();
+  }
+
+  @Get('contractors')
+  searchContractors(
+    @Req() req: { user: { sub: string; role: string } },
+    @Query('q') q?: string,
+  ) {
+    return this.chats.searchContractors(req.user.role, q || '');
   }
 
   @Get(':projectId/group-options')
@@ -48,6 +56,15 @@ export class ProjectChatAdminController {
     return this.chats.openGroup(req.user.sub, req.user.role, projectId, groupId);
   }
 
+  @Post(':projectId/contractors')
+  add(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('projectId') projectId: string,
+    @Body() body: { role: string; name: string; email: string },
+  ) {
+    return this.chats.addContractor(req.user.sub, req.user.role, projectId, body);
+  }
+
   @Get(':projectId/:personId')
   open(
     @Req() req: { user: { sub: string; role: string } },
@@ -65,14 +82,5 @@ export class ProjectChatAdminController {
     @Body() body: { content: string },
   ) {
     return this.chats.sendAdminThreadMessage(req.user.sub, req.user.role, projectId, body.content, personId);
-  }
-
-  @Post(':projectId/contractors')
-  add(
-    @Req() req: { user: { sub: string; role: string } },
-    @Param('projectId') projectId: string,
-    @Body() body: { role: string; name: string; email: string },
-  ) {
-    return this.chats.addContractor(req.user.sub, req.user.role, projectId, body);
   }
 }

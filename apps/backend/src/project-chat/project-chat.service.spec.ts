@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ProjectChatService } from './project-chat.service';
 import { CONTACT_BLOCKED_LINE } from '../job-chat/job-chat.policy';
 import * as fs from 'fs';
@@ -134,7 +134,7 @@ describe('project contractor chats', () => {
     const prisma: any = {
       project: { findUnique: async () => project },
       projectContractor: {
-        findFirst: async () => ({ id: 'primary', projectId: 'p1', isPrimary: true, conversationId: 'c1' }),
+        findFirst: async ({ where }: any) => (where.isPrimary ? { id: 'primary', projectId: 'p1', isPrimary: true, conversationId: 'c1' } : null),
         findMany: async () => [],
         create: async ({ data }: any) => {
           created.push(data);
@@ -159,6 +159,48 @@ describe('project contractor chats', () => {
     const added = await chats.addContractor('admin1', 'admin', 'p1', { role: 'Lawyer', name: 'Ngozi', email: 'ngozi@example.com' });
     expect(added.conversationId).toBe('c2');
     expect(created[0].email).toBe('ngozi@example.com');
+  });
+
+  it('refuses adding a contractor who is already on the project', async () => {
+    const prisma: any = {
+      project: { findUnique: async () => project },
+      projectContractor: {
+        findFirst: async ({ where }: any) => (where.isPrimary ? { id: 'primary', projectId: 'p1', isPrimary: true, conversationId: 'c1' } : { id: 'lawyer', email: 'ngozi@example.com' }),
+      },
+      user: { findUnique: async () => null },
+      stage: { updateMany: async () => ({ count: 0 }), count: async () => 1 },
+    };
+    const chats = serviceWith(prisma);
+    await expect(chats.addContractor('admin1', 'admin', 'p1', { role: 'Lawyer', name: 'Ngozi', email: 'ngozi@example.com' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('finds an existing contractor by email for the admin form', async () => {
+    const prisma: any = {
+      contractor: {
+        findMany: async () => ([{
+          userId: 'gc2',
+          name: 'Marcus Okunola',
+          specialty: 'Electrician',
+          location: 'Lagos',
+          lgaLabel: 'Ikeja',
+          stateLabel: 'Lagos',
+          verified: true,
+          user: { id: 'gc2', fullName: 'Marcus Okunola', email: 'marcus@example.com' },
+        }]),
+      },
+      artisanListing: { findMany: async () => [] },
+    };
+    const chats = serviceWith(prisma);
+    const rows = await chats.searchContractors('admin', 'marcus@example.com');
+    expect(rows).toEqual([expect.objectContaining({ name: 'Marcus Okunola', email: 'marcus@example.com', trade: 'Electrician' })]);
+    await expect(chats.searchContractors('homeowner', 'marcus')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('registers the add-contractor route before the person reply route', () => {
+    const source = fs.readFileSync(path.join(__dirname, 'project-chat.admin.controller.ts'), 'utf8');
+    expect(source.indexOf("@Post(':projectId/contractors')")).toBeGreaterThan(-1);
+    expect(source.indexOf("@Post(':projectId/contractors')")).toBeLessThan(source.indexOf("@Post(':projectId/:personId')"));
+    expect(source.indexOf("@Get('contractors')")).toBeLessThan(source.indexOf("@Get(':projectId/:personId')"));
   });
 
   it('keeps admin threads private', async () => {

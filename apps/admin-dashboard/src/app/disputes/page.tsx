@@ -24,11 +24,26 @@ export default function DisputesPage() {
   const [mobileCase, setMobileCase] = useState(false);
   const [resolutionNotes, setResolutionNotes] = useState('');
   const [view, setView] = useState<'talk' | 'disputes'>('talk');
+  const [caseQuery, setCaseQuery] = useState('');
   const { disputes: allDisputes, isLoading, updateDisputeStatus, isUpdatingStatus } = useDisputes('all');
-  const disputes = useMemo(
-    () => (statusFilter === 'all' ? allDisputes : allDisputes.filter((dispute) => dispute.status === statusFilter)),
-    [allDisputes, statusFilter],
-  );
+  const disputes = useMemo(() => {
+    const byStatus = statusFilter === 'all' ? allDisputes : allDisputes.filter((dispute) => dispute.status === statusFilter);
+    const needle = caseQuery.trim().toLowerCase();
+    if (!needle) return byStatus;
+    return byStatus.filter((dispute) => [
+      dispute.project.name,
+      dispute.project.id,
+      dispute.stage.name,
+      dispute.homeowner.fullName,
+      dispute.homeowner.email,
+      dispute.generalContractor?.fullName,
+      dispute.generalContractor?.email,
+      dispute.id,
+      dispute.status,
+      ...(dispute.reasons || []),
+      dispute.otherReason,
+    ].some((value) => String(value || '').toLowerCase().includes(needle)));
+  }, [allDisputes, statusFilter, caseQuery]);
   const counts = useMemo(
     () => ({
       open: allDisputes.filter((dispute) => dispute.status === 'open').length,
@@ -106,7 +121,23 @@ export default function DisputesPage() {
       {view === 'disputes' ? (
       <>
 
-      <div className={`flex gap-2 overflow-x-auto ${mobileCase ? 'hidden xl:flex' : ''}`}>
+      <div className={`space-y-3 ${mobileCase ? 'hidden xl:block' : ''}`}>
+        <input
+          value={caseQuery}
+          onChange={(event) => setCaseQuery(event.target.value)}
+          placeholder="Search project, project ID, stage, homeowner or contractor"
+          className="w-full max-w-xl border rounded-lg px-3 py-2 text-sm bg-white"
+        />
+        <div className="flex gap-2 overflow-x-auto">
+        <button
+          type="button"
+          onClick={() => setStatusFilter('all')}
+          className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-medium ${
+            statusFilter === 'all' ? 'bg-gray-950 text-white' : 'bg-white text-gray-700 border border-gray-200'
+          }`}
+        >
+          All {allDisputes.length}
+        </button>
         {statusOptions.map((status) => (
           <button
             key={status}
@@ -119,6 +150,7 @@ export default function DisputesPage() {
             {STATUS_LABEL[status]} {counts[status]}
           </button>
         ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
@@ -130,7 +162,7 @@ export default function DisputesPage() {
           {isLoading ? (
             <div className="p-8 text-center text-gray-500">Loading disputes...</div>
           ) : disputes.length === 0 ? (
-            <div className="p-8 text-center text-gray-500">No disputes reported yet.</div>
+            <div className="p-8 text-center text-gray-500">{caseQuery.trim() ? 'No disputes match that search.' : 'No disputes reported yet.'}</div>
           ) : (
             <div className="divide-y">
               {disputes.map((dispute) => (
@@ -151,6 +183,7 @@ export default function DisputesPage() {
                         Stage: {dispute.stage.name} • {dispute.homeowner.fullName} vs{' '}
                         {dispute.generalContractor?.fullName || 'Unassigned GC'}
                       </p>
+                      <p className="text-xs text-gray-400 mt-1">Project ID: {dispute.project.id}</p>
                       <p className={`text-xs mt-1 ${dispute.status !== 'resolved' && Date.now() - new Date(dispute.createdAt).getTime() > 48 * 60 * 60 * 1000 ? 'text-red-600' : 'text-gray-400'}`}>
                         Waiting {formatDistanceToNow(new Date(dispute.createdAt))}
                       </p>
@@ -180,6 +213,7 @@ export default function DisputesPage() {
               </div>
               <h3 className="text-xl font-semibold">{selected.project.name}</h3>
               <p className="text-sm text-gray-500">Stage: {selected.stage.name}</p>
+              <p className="text-xs text-gray-400">Project ID: {selected.project.id}</p>
 
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>

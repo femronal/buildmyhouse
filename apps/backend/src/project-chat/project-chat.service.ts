@@ -453,6 +453,16 @@ export class ProjectChatService {
     if (existingUser && !accountRoleFits('provider', existingUser.role)) {
       throw new BadRequestException('This email already belongs to a different kind of BuildMyHouse account. It was not changed.');
     }
+    const already = await this.prisma.projectContractor.findFirst({
+      where: {
+        projectId,
+        OR: [
+          { email },
+          ...(existingUser ? [{ contractorUserId: existingUser.id }] : []),
+        ],
+      },
+    });
+    if (already) throw new BadRequestException('This contractor is already on the project.');
     const conversation = await this.prisma.conversation.create({
       data: {
         kind: 'direct',
@@ -619,7 +629,7 @@ export class ProjectChatService {
   async listAdminThreads() {
     const threads = await this.prisma.projectAdminThread.findMany({
       include: {
-        project: { select: { id: true, name: true, city: true } },
+        project: { select: { id: true, name: true, city: true, status: true, address: true } },
         user: { select: { id: true, fullName: true, role: true, email: true } },
         conversation: {
           include: { messages: { orderBy: { createdAt: 'desc' }, take: 1 } },
@@ -632,10 +642,65 @@ export class ProjectChatService {
       projectId: thread.projectId,
       projectName: thread.project.name,
       city: thread.project.city,
+      projectStatus: thread.project.status,
+      address: thread.project.address,
       person: thread.user,
       lastMessage: thread.conversation.messages[0]?.content || '',
       updatedAt: thread.updatedAt,
     }));
+  }
+
+  async searchContractors(role: string, query: string) {
+    if (role !== 'admin') throw new ForbiddenException('Only admin can search contractors.');
+    const term = query.trim();
+    if (term.length < 2) return [];
+    const [accounts, listings] = await Promise.all([
+      this.prisma.contractor.findMany({
+        where: {
+          OR: [
+            { name: { contains: term, mode: 'insensitive' } },
+            { specialty: { contains: term, mode: 'insensitive' } },
+            { location: { contains: term, mode: 'insensitive' } },
+            { user: { fullName: { contains: term, mode: 'insensitive' } } },
+            { user: { email: { contains: term, mode: 'insensitive' } } },
+          ],
+        },
+        include: { user: { select: { id: true, fullName: true, email: true } } },
+        take: 8,
+      }),
+      this.prisma.artisanListing?.findMany
+        ? this.prisma.artisanListing.findMany({
+            where: {
+              OR: [
+                { displayName: { contains: term, mode: 'insensitive' } },
+                { email: { contains: term, mode: 'insensitive' } },
+                { city: { contains: term, mode: 'insensitive' } },
+              ],
+            },
+            take: 8,
+          })
+        : Promise.resolve([]),
+    ]);
+    const fromAccounts = accounts.map((row) => ({
+      userId: row.userId,
+      name: row.name || row.user.fullName,
+      trade: row.specialty,
+      area: [row.lgaLabel, row.stateLabel].filter(Boolean).join(', ') || row.location || '',
+      verified: row.verified,
+      email: row.user.email,
+    }));
+    const seen = new Set(fromAccounts.map((row) => (row.email || '').toLowerCase()).filter(Boolean));
+    const fromListings = listings
+      .filter((row) => row.email && !seen.has(row.email.toLowerCase()))
+      .map((row) => ({
+        userId: null as string | null,
+        name: row.displayName,
+        trade: '',
+        area: [row.city, row.state].filter(Boolean).join(', '),
+        verified: false,
+        email: row.email,
+      }));
+    return [...fromAccounts, ...fromListings].slice(0, 8);
   }
 
   async listStageDisputesForPerson(userId: string, role: string, projectId: string) {

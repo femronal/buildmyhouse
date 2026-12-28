@@ -8,9 +8,26 @@ type Thread = {
   projectId: string;
   projectName: string;
   city?: string | null;
+  projectStatus?: string | null;
+  address?: string | null;
   person: { id: string; fullName: string; role: string; email: string };
   lastMessage: string;
 };
+
+type ContractorHit = {
+  userId: string | null;
+  name: string;
+  trade: string;
+  area: string;
+  verified: boolean;
+  email: string | null;
+};
+
+function matchesQuery(values: Array<string | null | undefined>, query: string) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  return values.some((value) => String(value || '').toLowerCase().includes(needle));
+}
 
 type OpenThread = {
   projectId: string;
@@ -56,11 +73,31 @@ export default function TalkThreads() {
   const [openGroup, setOpenGroup] = useState<OpenGroup | null>(null);
   const [groupNotice, setGroupNotice] = useState('');
   const [creating, setCreating] = useState(false);
+  const [threadQuery, setThreadQuery] = useState('');
+  const [hits, setHits] = useState<ContractorHit[]>([]);
+  const [lookingUp, setLookingUp] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [filledFrom, setFilledFrom] = useState('');
 
   const load = async () => {
     const rows = await api.get<Thread[]>('/admin/talk');
     setThreads(rows);
   };
+
+  const visibleThreads = useMemo(
+    () => threads.filter((thread) => matchesQuery([
+      thread.person.fullName,
+      thread.person.email,
+      thread.person.role,
+      thread.projectName,
+      thread.projectId,
+      thread.city,
+      thread.projectStatus,
+      thread.address,
+      thread.lastMessage,
+    ], threadQuery)),
+    [threads, threadQuery],
+  );
 
   const loadGroups = async (projectId: string) => {
     const [nextOptions, nextGroups] = await Promise.all([
@@ -100,13 +137,48 @@ export default function TalkThreads() {
     await load();
   };
 
+  useEffect(() => {
+    const term = (email.trim() || name.trim());
+    if (term.length < 2 || (filledFrom && (email.trim() === filledFrom || name.trim() === filledFrom))) {
+      setHits([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setLookingUp(true);
+      void api.get<ContractorHit[]>(`/admin/talk/contractors?q=${encodeURIComponent(term)}`)
+        .then(setHits)
+        .catch(() => setHits([]))
+        .finally(() => setLookingUp(false));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [email, name, filledFrom]);
+
+  const pickContractor = (hit: ContractorHit) => {
+    setName(hit.name);
+    if (hit.email) setEmail(hit.email);
+    if (hit.trade) setRole(hit.trade);
+    setFilledFrom(hit.email || hit.name);
+    setHits([]);
+    setNotice('Details filled from the contractor record. Check them, then send the invite.');
+  };
+
   const addContractor = async () => {
     if (!selected) return;
-    await api.post(`/admin/talk/${selected.projectId}/contractors`, { role, name, email });
-    setNotice('Invite sent. A private chat with the homeowner is open.');
-    setName('');
-    setEmail('');
-    await loadGroups(selected.projectId);
+    setAdding(true);
+    setNotice('');
+    try {
+      await api.post(`/admin/talk/${selected.projectId}/contractors`, { role, name, email });
+      setNotice('Invite sent. A private chat with the homeowner is open.');
+      setName('');
+      setEmail('');
+      setFilledFrom('');
+      setHits([]);
+      await loadGroups(selected.projectId);
+    } catch (error: any) {
+      setNotice(error?.message || 'The invite was not sent.');
+    } finally {
+      setAdding(false);
+    }
   };
 
   const joined = useMemo(() => (options?.contractors || []).filter((row) => row.joined), [options]);
@@ -147,14 +219,24 @@ export default function TalkThreads() {
   return (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
       <div className="bg-white rounded-xl shadow">
-        <div className="p-4 border-b flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Private threads</h2>
-          <span className="text-xs text-gray-400">{threads.length} open</span>
+        <div className="p-4 border-b space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Private threads</h2>
+            <span className="text-xs text-gray-400">{visibleThreads.length} open</span>
+          </div>
+          <input
+            value={threadQuery}
+            onChange={(event) => setThreadQuery(event.target.value)}
+            placeholder="Search name, project, project ID, city or email"
+            className="w-full border rounded-lg px-3 py-2 text-sm"
+          />
         </div>
         <div className="divide-y">
           {threads.length === 0 ? (
             <p className="p-6 text-sm text-gray-500">No Talk to BuildMyHouse threads yet.</p>
-          ) : threads.map((thread) => (
+          ) : visibleThreads.length === 0 ? (
+            <p className="p-6 text-sm text-gray-500">No chats match that search.</p>
+          ) : visibleThreads.map((thread) => (
             <button
               key={thread.id}
               type="button"
@@ -163,6 +245,7 @@ export default function TalkThreads() {
             >
               <p className="font-semibold">{thread.person.fullName} · {thread.person.role === 'homeowner' ? 'Homeowner' : 'Contractor'}</p>
               <p className="text-sm text-gray-500">{thread.projectName}{thread.city ? `, ${thread.city}` : ''}</p>
+              <p className="text-xs text-gray-400 mt-1">Project ID: {thread.projectId}</p>
               <p className="text-sm text-gray-700 mt-1 truncate">{thread.lastMessage || 'No messages yet'}</p>
             </button>
           ))}
@@ -241,13 +324,31 @@ export default function TalkThreads() {
           <input value={name} onChange={(event) => setName(event.target.value)} className="w-full border rounded-lg px-3 py-2 mt-1" />
           <label className="block text-sm mt-3">Email</label>
           <input value={email} onChange={(event) => setEmail(event.target.value)} className="w-full border rounded-lg px-3 py-2 mt-1" />
+          {lookingUp ? <p className="text-xs text-gray-500 mt-2">Looking up contractors...</p> : null}
+          {hits.length ? (
+            <div className="mt-2 space-y-2">
+              <p className="text-xs text-gray-500">Existing contractors. Click one to fill the form.</p>
+              {hits.map((hit) => (
+                <button
+                  key={`${hit.userId || hit.email}-${hit.name}`}
+                  type="button"
+                  onClick={() => pickContractor(hit)}
+                  className="w-full text-left rounded-xl border px-3 py-2 hover:bg-gray-50"
+                >
+                  <p className="text-sm font-medium">{hit.name}</p>
+                  <p className="text-xs text-gray-500">{[hit.trade, hit.area, hit.email].filter(Boolean).join(' · ')}</p>
+                  <p className="text-xs mt-1">{hit.verified ? 'Verified' : 'Not verified yet'}</p>
+                </button>
+              ))}
+            </div>
+          ) : null}
           <button
             type="button"
-            disabled={!selected}
+            disabled={!selected || adding}
             onClick={() => void addContractor()}
             className="mt-4 w-full rounded-full bg-[#C6F432] py-3 font-semibold disabled:opacity-50"
           >
-            Send invite and open chat
+            {adding ? 'Sending invite...' : 'Send invite and open chat'}
           </button>
           {notice ? <p className="text-sm text-gray-600 mt-3">{notice}</p> : null}
         </div>
