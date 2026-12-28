@@ -8,11 +8,12 @@ import type { ServiceExperienceContent } from '@/lib/service-experience-content'
 import { getSnapshotServicePageByPath } from '@/lib/cms-snapshot';
 import { fetchPublishedServicePageByPath, mapCmsServicePageToExperience } from '@/lib/cms-service-pages';
 import { applyListedNotVerifiedCopy } from '@/lib/listed-not-verified';
+import { applyPaymentFundingCopy } from '@/lib/payment-funding-copy';
 import { applyServiceSeoCopy } from '@/lib/seo-copy-overrides';
 import { getServiceExperienceContent } from '@/lib/service-experience-content';
 
 function presentServiceContent(content: ServiceExperienceContent): ServiceExperienceContent {
-  return applyListedNotVerifiedCopy(applyServiceSeoCopy(content));
+  return applyPaymentFundingCopy(applyListedNotVerifiedCopy(applyServiceSeoCopy(content)));
 }
 
 type DynamicServiceExperiencePageProps = {

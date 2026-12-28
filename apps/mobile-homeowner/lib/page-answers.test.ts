@@ -31,8 +31,15 @@ describe('answer-first sections', () => {
   it('places the fan and window answers where the audit asked', () => {
     expect(pageAnswersFor('/services/fan-repair-nigeria')?.placement).toBe('before-trust');
     expect(pageAnswersFor('/services/fan-repair-nigeria')?.sections[0].lead).toContain('can usually be repaired');
-    expect(pageAnswersFor('/services/window-repair-nigeria')?.placement).toBe('before-field-notes');
+    expect(pageAnswersFor('/services/window-repair-nigeria')?.placement).toBe('before-trust');
     expect(pageAnswersFor('/services/window-repair-nigeria')?.sections[0].lead).toContain('can be repaired');
+    expect(pageAnswersFor('/services/window-repair-nigeria')?.sections[0].links).toEqual([
+      { href: '/start/repair', label: 'Start a Tracked Repair' },
+      {
+        href: '/articles/aluminium-window-repair-egbeda-lagos-buildmyhouse-case-study',
+        label: 'How BuildMyHouse Repaired a Leaking Aluminium Window in Lagos Without Replacing It',
+      },
+    ]);
     expect(pageAnswersFor('/articles/fuel-dispenser-installation-commissioning-nigeria')).toBeUndefined();
   });
 });

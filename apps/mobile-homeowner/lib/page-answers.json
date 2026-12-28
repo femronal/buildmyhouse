@@ -68,7 +68,7 @@
     ]
   },
   "/services/window-repair-nigeria": {
-    "placement": "before-field-notes",
+    "placement": "before-trust",
     "sections": [
       {
         "heading": "Can my aluminium window be repaired, or does it need replacing?",
@@ -81,6 +81,16 @@
         ],
         "after": [
           "The expensive mistake is replacing a whole window when a roller or a seal was the fault. Nobody can tell the two apart from one photo, so the first step is an inspection. What moves the price: the glass size and type, whether the frame can be saved, how high up the window is, and the parts."
+        ],
+        "links": [
+          {
+            "href": "/start/repair",
+            "label": "Start a Tracked Repair"
+          },
+          {
+            "href": "/articles/aluminium-window-repair-egbeda-lagos-buildmyhouse-case-study",
+            "label": "How BuildMyHouse Repaired a Leaking Aluminium Window in Lagos Without Replacing It"
+          }
         ]
       }
     ]
