@@ -59,6 +59,8 @@ type Detail = {
   providerVerified?: boolean;
   homeownerName?: string | null;
   providerName?: string | null;
+  providerOpenedNotAccepted?: boolean;
+  providerAcceptLabel?: string | null;
   homeownerPhone?: string | null;
   providerPhone?: string | null;
   providerJoinedAt?: string | null;
@@ -415,7 +417,7 @@ export default function JobChatDetailPage() {
                   name={detail.providerName}
                   role="Artisan"
                   phone={detail.providerPhone}
-                  badge={detail.providerVerified ? 'Verified' : 'Not verified yet'}
+                  badge={detail.providerOpenedNotAccepted ? 'Opened, not accepted' : detail.providerVerified ? 'Verified' : 'Not verified yet'}
                   badgeTone={detail.providerVerified ? 'green' : 'amber'}
                   busy={busy}
                   onCopy={() => void copyPhone(detail.providerPhone)}
@@ -745,6 +747,7 @@ function ballLabel(detail: Detail, index: number) {
 function stageCard(detail: Detail, version?: number) {
   if (detail.status === 'closed') return null;
   if (!detail.providerName) return { kind: 'invite' as const, title: 'Invite an artisan', body: 'The homeowner is waiting. Pick someone on the app, or invite a new artisan by email.' };
+  if (detail.providerAcceptLabel) return { kind: 'find' as const, title: detail.providerAcceptLabel, body: 'They can accept from the chat. The job stays as it is until they tap Accept.' };
   if (detail.status === 'finding_replacement') return { kind: 'find' as const, title: 'Choose a new artisan', body: 'Pick someone and we send the invite.' };
   if (detail.fundingDeclaredAt && !detail.fundingConfirmedAt && detail.providerVerified) {
     return { kind: 'confirm' as const, title: 'Confirm the first payment', body: `Artisan is verified and version ${version || 1} is approved.` };
@@ -772,7 +775,9 @@ function needItems(detail: Detail, flags: Flag[], actions: {
       actions: [{ label: 'Invite an artisan', tone: 'black', run: actions.openFinder }],
     });
   }
-  if (detail.status === 'finding_replacement') {
+  if (detail.providerAcceptLabel) {
+    items.push({ title: detail.providerAcceptLabel, body: 'They opened the chat. The job stays as it is until they tap Accept.', actions: [] });
+  } else if (detail.status === 'finding_replacement') {
     items.push({ title: 'Finding another artisan', body: 'Previous artisan declined. Homeowner was told.', actions: [{ label: 'Invite an artisan', tone: 'black', run: actions.openFinder }] });
   }
   if (detail.fundingDeclaredAt && !detail.fundingConfirmedAt) {

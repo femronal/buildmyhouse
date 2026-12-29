@@ -18,6 +18,8 @@ type Row = {
   openFlags: number;
   homeownerName: string;
   providerName: string | null;
+  providerOpenedNotAccepted?: boolean;
+  providerAcceptLabel?: string | null;
   projectId: string | null;
   lastMessage?: string;
   lastMessageAt?: string;
@@ -207,7 +209,7 @@ export default function JobChatsPage() {
                 </td>
                 <td className="px-4 py-3">{row.homeownerName}</td>
                 <td className={`px-4 py-3 ${(row.silentMinutes || 0) >= 15 && !row.providerName ? 'text-red-600' : ''}`}>{row.providerName || 'No reply'}</td>
-                <td className="px-4 py-3">{STATUS[row.status] || row.status}</td>
+                <td className="px-4 py-3">{row.providerAcceptLabel || STATUS[row.status] || row.status}</td>
                 <td className="px-4 py-3">
                   <div>{row.lastMessage || 'No messages yet'}</div>
                   <div className="text-xs text-gray-500">{row.lastMessageAt ? new Date(row.lastMessageAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</div>
