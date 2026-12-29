@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { canSeeMessage, Viewer } from '../job-chat/job-chat.policy';
+import { canSeeMessage, formatArea, Viewer } from '../job-chat/job-chat.policy';
 import { MONITORING_LINE } from '../job-chat/job-chat.policy';
 import { filterGroupMessagesForMember } from '../chat/group-chat';
 import { previewLine, stripContacts } from './inbox.preview';
@@ -51,7 +51,7 @@ export class InboxService {
         id: job.id,
         type: 'job',
         title: stripContacts(job.title) || 'Job chat',
-        subtitle: stripContacts([job.city, job.state].filter(Boolean).join(', ')) || 'Job chat',
+        subtitle: stripContacts(formatArea(job.city, job.state)) || 'Job chat',
         status: job.status,
         preview: last
           ? previewLine({

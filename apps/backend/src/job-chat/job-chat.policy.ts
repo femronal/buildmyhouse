@@ -372,7 +372,17 @@ export function canReassign(input: { fundingDeclaredAt: Date | null; projectId: 
 }
 
 export function formatArea(city?: string | null, state?: string | null): string {
-  return [city, state].map((part) => String(part || '').trim()).filter(Boolean).join(', ');
+  const seen = new Set<string>();
+  return [city, state]
+    .map((part) => String(part || '').trim())
+    .filter((part) => {
+      if (!part) return false;
+      const key = part.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .join(', ');
 }
 
 export function duplicateSystemKind(existingKinds: string[], kind: string): boolean {

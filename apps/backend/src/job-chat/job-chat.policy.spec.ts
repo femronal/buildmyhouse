@@ -162,6 +162,7 @@ describe('job chat policy', () => {
     expect(formatArea('Igando', 'Lagos')).toBe('Igando, Lagos');
     expect(formatArea('Igando', '')).toBe('Igando');
     expect(formatArea(null, 'Lagos')).toBe('Lagos');
+    expect(formatArea('Abuja FCT', 'Abuja FCT')).toBe('Abuja FCT');
   });
 
   it('treats a system kind as already posted', () => {
