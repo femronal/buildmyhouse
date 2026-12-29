@@ -15,6 +15,7 @@ describe('conversation access', () => {
       participants: [{ id: 'home' }, { id: 'gc1' }],
       jobChat: null,
       adminThread: null,
+      generalAdminThread: null,
     });
     expect(await canUseConversation(prisma, 'c1', 'gc2', 'general_contractor')).toBe(false);
     expect(await canUseConversation(prisma, 'c1', 'home', 'homeowner')).toBe(true);
@@ -27,10 +28,24 @@ describe('conversation access', () => {
       participants: [{ id: 'home' }],
       jobChat: null,
       adminThread: { userId: 'home' },
+      generalAdminThread: null,
     });
     expect(await canUseConversation(prisma, 'a1', 'home', 'homeowner')).toBe(true);
     expect(await canUseConversation(prisma, 'a1', 'admin1', 'admin')).toBe(true);
     expect(await canUseConversation(prisma, 'a1', 'gc1', 'general_contractor')).toBe(false);
+  });
+
+  it('lets only that homeowner and admin into a general Talk thread', async () => {
+    const prisma = prismaWith({
+      kind: 'admin',
+      participants: [{ id: 'home' }],
+      jobChat: null,
+      adminThread: null,
+      generalAdminThread: { userId: 'home' },
+    });
+    expect(await canUseConversation(prisma, 'g-talk', 'home', 'homeowner')).toBe(true);
+    expect(await canUseConversation(prisma, 'g-talk', 'admin1', 'admin')).toBe(true);
+    expect(await canUseConversation(prisma, 'g-talk', 'home2', 'homeowner')).toBe(false);
   });
 
   it('lets only current group members and admin into a group', async () => {
@@ -39,6 +54,7 @@ describe('conversation access', () => {
       participants: [{ id: 'home' }, { id: 'gc1' }, { id: 'gc2' }],
       jobChat: null,
       adminThread: null,
+      generalAdminThread: null,
       groupMembers: [
         { userId: 'home', removedAt: null },
         { userId: 'gc1', removedAt: null },

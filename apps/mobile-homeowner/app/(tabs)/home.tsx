@@ -1,10 +1,14 @@
-import { View, Text, ScrollView, TouchableOpacity, Image, Modal, useWindowDimensions, ActivityIndicator } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, Image, Modal, useWindowDimensions, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { User, MapPin, Lock, X, ArrowUpRight } from "phosphor-react-native";
 import AnimatedCtaButton from '@/components/AnimatedCtaButton';
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from "react-native-svg";
-import { useEffect, useMemo, useState } from "react";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import HomeJobStart from '@/components/home/HomeJobStart';
+import HomeBrowseCards from '@/components/home/HomeBrowseCards';
+import { jobChatStatusLabel, withChatFrom } from '@/lib/home-chips';
 import ListingWelcomeModal from '@/components/listings/ListingWelcomeModal';
 import { listingWelcomeHandled, markListingWelcomeHandled, type ListingWelcomeKind } from '@/lib/listing-welcome';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -108,6 +112,21 @@ export default function HomeScreen() {
   const [showPausedModal, setShowPausedModal] = useState(false);
   const [selectedPausedProject, setSelectedPausedProject] = useState<any>(null);
   const [headerImageFailed, setHeaderImageFailed] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const inbox = useQuery({
+    queryKey: ['inbox'],
+    queryFn: () => api.get('/inbox') as Promise<{ items: Array<{ id: string; type: string; title: string; status: string | null; preview: string; href: string }>; unread: number }>,
+    enabled: Boolean(currentUser),
+    refetchOnWindowFocus: true,
+  });
+  useFocusEffect(
+    useCallback(() => {
+      if (currentUser) void inbox.refetch();
+    }, [currentUser, inbox.refetch]),
+  );
+  const requests = (inbox.data?.items || []).filter((item) => item.type === 'job' && item.status !== 'closed' && item.status !== 'project_active');
+  const requestsFailed = Boolean(currentUser) && inbox.isError;
+  const hasRequests = requests.length > 0;
 
   const userPicture = currentUser?.pictureUrl;
 
@@ -356,17 +375,19 @@ export default function HomeScreen() {
   const isLoadingProjects = loadingActive || loadingPending || loadingPaused;
   const hasProjects = dashboardProjects.length > 0;
   const isLoggedOut = !currentUser && !userLoading;
+  const returningHomeowner = hasProjects || hasRequests || requestsFailed;
 
   const launchButton = (
     <AnimatedCtaButton
-      label={isLoggedOut ? 'Sign up / Log in' : 'Start Building'}
+      label="Sign up / Log in"
       compact={hasProjects}
-      onPress={() => (isLoggedOut ? router.push('/login') : router.push('/location?mode=explore'))}
+      onPress={() => router.push('/login')}
     />
   );
+  const firstName = (currentUser?.fullName || '').trim().split(/\s+/)[0];
 
   return (
-    <View className="flex-1 bmh-dark-page" style={{ backgroundColor: '#050505' }}>
+    <KeyboardAvoidingView className="flex-1 bmh-dark-page" style={{ backgroundColor: '#050505' }} behavior={Platform.OS === 'ios' || Platform.OS === 'web' ? 'padding' : undefined}>
       {/* Header */}
       <View
         className="pb-2 flex-row items-center gap-2"
@@ -403,31 +424,89 @@ export default function HomeScreen() {
 
       <ScrollView
         className="flex-1"
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           flexGrow: 1,
           paddingBottom: tabContentBottomPadding,
           paddingHorizontal: horizontalPadding,
         }}
       >
-        {isLoadingProjects && !hasProjects ? (
-          /* Loading — keep the screen calm and centered */
-          <View className="flex-1 items-center justify-center py-24">
-            <ActivityIndicator size="small" color="#fff" />
-            <Text className="text-white/50 mt-3" style={{ fontFamily: 'Poppins_400Regular' }}>
-              Loading projects...
-            </Text>
-          </View>
-        ) : !hasProjects ? (
-          /* No projects — the launch button is the only object, centered */
+        {isLoggedOut ? (
           <View className="flex-1 items-center justify-center py-24">
             {launchButton}
           </View>
+        ) : (isLoadingProjects || userLoading || (currentUser && inbox.isLoading && !inbox.data)) && !hasProjects && !hasRequests ? (
+          <View className="flex-1 items-center justify-center py-24">
+            <ActivityIndicator size="small" color="#fff" />
+            <Text className="text-white/50 mt-3" style={{ fontFamily: 'Poppins_400Regular' }}>
+              Loading...
+            </Text>
+          </View>
+        ) : !returningHomeowner ? (
+          <View className="pt-4">
+            <HomeJobStart
+              firstName={firstName}
+              returning={false}
+              expanded
+              onExpanded={() => undefined}
+              onStarted={(jobId) => router.push(withChatFrom(`/job-chats/${jobId}`, 'home') as never)}
+            />
+            <HomeBrowseCards />
+          </View>
         ) : (
           <>
-            {/* Launch button moves up to make room for project cards */}
-            <View className="mt-4 mb-8">{launchButton}</View>
+            <View className="mt-4">
+              <HomeJobStart
+                firstName={firstName}
+                returning
+                expanded={composerOpen}
+                onExpanded={setComposerOpen}
+                onStarted={(jobId) => {
+                  setComposerOpen(false);
+                  router.push(withChatFrom(`/job-chats/${jobId}`, 'home') as never);
+                }}
+              />
+            </View>
 
-            {/* Current Projects */}
+            {requestsFailed ? (
+              <View className="mb-6 w-full max-w-2xl self-center">
+                <Text className="text-white/60 mb-2" style={{ fontFamily: 'Poppins_400Regular' }}>
+                  Your requests could not load.
+                </Text>
+                <Text onPress={() => { void inbox.refetch(); }} className="text-[#C6F432]" style={{ fontFamily: 'Poppins_600SemiBold' }}>
+                  Try again
+                </Text>
+              </View>
+            ) : null}
+
+            {hasRequests ? (
+              <View className="mb-8 w-full max-w-2xl self-center">
+                <Text className="text-2xl text-white mb-4" style={{ fontFamily: 'Poppins_600SemiBold' }}>
+                  Your requests
+                </Text>
+                {requests.map((item) => (
+                  <TouchableOpacity
+                    key={item.id}
+                    onPress={() => router.push(withChatFrom(item.href, 'home') as never)}
+                    className="mb-3 rounded-3xl p-4"
+                    style={{ backgroundColor: CARD_BG, borderWidth: 1, borderColor: 'rgba(198,244,50,0.45)' }}
+                  >
+                    <Text className="text-[#C6F432] text-xs mb-2" style={{ fontFamily: 'Poppins_700Bold' }}>
+                      {jobChatStatusLabel(item.status).toUpperCase()}
+                    </Text>
+                    <Text className="text-white text-lg mb-1" style={{ fontFamily: 'Poppins_700Bold' }}>{item.title}</Text>
+                    <Text className="text-white/60 mb-3" style={{ fontFamily: 'Poppins_400Regular' }}>{item.preview}</Text>
+                    <View className="items-end">
+                      <View className="bg-white rounded-full px-4 py-2">
+                        <Text className="text-black" style={{ fontFamily: 'Poppins_700Bold' }}>Open chat</Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
+
+            {hasProjects ? (
             <View className="mb-8 w-full max-w-2xl self-center">
               <Text
                 className="text-2xl text-white mb-4"
@@ -660,6 +739,8 @@ export default function HomeScreen() {
                 );
               })}
             </View>
+            ) : null}
+            <HomeBrowseCards compact />
           </>
         )}
 
@@ -760,6 +841,6 @@ export default function HomeScreen() {
         clientSecret={paymentClientSecret || undefined}
         externalError={paymentError || undefined}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }

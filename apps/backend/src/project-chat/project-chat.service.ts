@@ -770,7 +770,7 @@ export class ProjectChatService {
     }
     const thread = await this.ensureAdminThread(projectId, targetId);
     const messages = await this.prisma.message.findMany({
-      where: { conversationId: thread.conversationId },
+      where: { conversationId: thread.conversationId, ...(role === 'admin' ? {} : { visibility: 'all' }) },
       include: { sender: { select: { id: true, fullName: true, email: true, role: true } } },
       orderBy: { createdAt: 'asc' },
     });
@@ -797,7 +797,66 @@ export class ProjectChatService {
     await this.prisma.conversation.update({ where: { id: opened.conversationId }, data: { updatedAt: new Date() } });
     await this.prisma.projectAdminThread.update({ where: { id: opened.id }, data: { updatedAt: new Date() } });
     this.ws.emitNewMessage(opened.conversationId, message);
+    if (role !== 'admin') await this.notifyTalkAdmins(userId, opened.projectName, text);
     return message;
+  }
+
+  async openGeneralTalk(userId: string, role: string, personId?: string) {
+    const targetId = role === 'admin' ? String(personId || '') : userId;
+    if (!targetId) throw new BadRequestException('Choose a homeowner.');
+    if (role !== 'admin' && role !== 'homeowner') throw new ForbiddenException('Only the homeowner can open this Talk thread.');
+    if (role !== 'admin' && targetId !== userId) throw new ForbiddenException('You can only open your own Talk to BuildMyHouse thread.');
+    const person = await this.prisma.user.findUnique({ where: { id: targetId }, select: { id: true, fullName: true, role: true } });
+    if (!person || person.role !== 'homeowner') throw new NotFoundException('This Talk thread is not available.');
+    const thread = await this.ensureGeneralThread(targetId);
+    const messages = await this.prisma.message.findMany({
+      where: { conversationId: thread.conversationId, ...(role === 'admin' ? {} : { visibility: 'all' }) },
+      include: { sender: { select: { id: true, fullName: true, email: true, role: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    return {
+      id: thread.id,
+      projectId: null,
+      projectName: 'General',
+      conversationId: thread.conversationId,
+      person,
+      emptyState: TALK_EMPTY_STATE,
+      messages,
+      general: true,
+    };
+  }
+
+  async sendGeneralTalk(userId: string, role: string, content: string, personId?: string, type: 'text' | 'image' | 'file' | 'video' = 'text') {
+    const opened = await this.openGeneralTalk(userId, role, personId);
+    const text = String(content || '').trim();
+    if (!text) throw new BadRequestException('Write a message.');
+    const message = await this.prisma.message.create({
+      data: { conversationId: opened.conversationId, senderId: userId, content: text, type, visibility: 'all' },
+      include: { sender: { select: { id: true, fullName: true, email: true } } },
+    });
+    await this.prisma.conversation.update({ where: { id: opened.conversationId }, data: { updatedAt: new Date() } });
+    await this.prisma.generalAdminThread.update({ where: { id: opened.id }, data: { updatedAt: new Date() } });
+    this.ws.emitNewMessage(opened.conversationId, message);
+    if (role !== 'admin') await this.notifyTalkAdmins(userId, 'General', text);
+    return message;
+  }
+
+  async markTalkRead(userId: string, conversationId: string) {
+    await this.prisma.message.updateMany({
+      where: { conversationId, senderId: { not: userId }, read: false, visibility: 'all' },
+      data: { read: true },
+    });
+    return { success: true };
+  }
+
+  async markGeneralTalkRead(userId: string, role: string, personId?: string) {
+    const opened = await this.openGeneralTalk(userId, role, personId);
+    return this.markTalkRead(userId, opened.conversationId);
+  }
+
+  async markProjectTalkRead(userId: string, role: string, projectId: string, personId?: string) {
+    const opened = await this.openAdminThread(userId, role, projectId, personId);
+    return this.markTalkRead(userId, opened.conversationId);
   }
 
   async requestAddContractor(userId: string, projectId: string, note?: string) {
@@ -813,12 +872,23 @@ export class ProjectChatService {
         project: { select: { id: true, name: true, city: true, status: true, address: true } },
         user: { select: { id: true, fullName: true, role: true, email: true } },
         conversation: {
-          include: { messages: { orderBy: { createdAt: 'desc' }, take: 1 } },
+          include: { messages: { where: { visibility: 'all' }, orderBy: { createdAt: 'desc' }, take: 1 } },
         },
       },
       orderBy: { updatedAt: 'desc' },
     });
-    return threads.map((thread) => ({
+    const general = this.prisma.generalAdminThread?.findMany
+      ? await this.prisma.generalAdminThread.findMany({
+          include: {
+            user: { select: { id: true, fullName: true, role: true, email: true } },
+            conversation: {
+              include: { messages: { where: { visibility: 'all' }, orderBy: { createdAt: 'desc' }, take: 1 } },
+            },
+          },
+          orderBy: { updatedAt: 'desc' },
+        })
+      : [];
+    const projectRows = threads.map((thread) => ({
       id: thread.id,
       projectId: thread.projectId,
       projectName: thread.project.name,
@@ -828,7 +898,21 @@ export class ProjectChatService {
       person: thread.user,
       lastMessage: thread.conversation.messages[0]?.content || '',
       updatedAt: thread.updatedAt,
+      general: false,
     }));
+    const generalRows = general.map((thread) => ({
+      id: thread.id,
+      projectId: '',
+      projectName: 'General',
+      city: null,
+      projectStatus: null,
+      address: null,
+      person: thread.user,
+      lastMessage: thread.conversation.messages[0]?.content || '',
+      updatedAt: thread.updatedAt,
+      general: true,
+    }));
+    return [...generalRows, ...projectRows].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
   }
 
   async searchContractors(role: string, query: string) {
@@ -1141,6 +1225,43 @@ export class ProjectChatService {
     return this.prisma.projectAdminThread.create({
       data: { projectId, userId, conversationId: conversation.id },
     });
+  }
+
+  private async ensureGeneralThread(userId: string) {
+    const existing = await this.prisma.generalAdminThread.findUnique({ where: { userId } });
+    if (existing) return existing;
+    const conversation = await this.prisma.conversation.create({
+      data: {
+        kind: 'admin',
+        title: 'Talk to BuildMyHouse',
+        participants: { connect: [{ id: userId }] },
+      },
+    });
+    try {
+      return await this.prisma.generalAdminThread.create({
+        data: { userId, conversationId: conversation.id },
+      });
+    } catch (error) {
+      const again = await this.prisma.generalAdminThread.findUnique({ where: { userId } });
+      if (again) return again;
+      throw error;
+    }
+  }
+
+  private async notifyTalkAdmins(userId: string, place: string, text: string) {
+    const person = await this.prisma.user.findUnique({ where: { id: userId }, select: { fullName: true } });
+    const admins = await this.prisma.user.findMany({ where: { role: 'admin' }, select: { id: true } }).catch(() => []);
+    if (!admins.length || !this.prisma.notification?.createMany) return;
+    const preview = text.length > 80 ? `${text.slice(0, 77)}...` : text;
+    await this.prisma.notification.createMany({
+      data: admins.map((row) => ({
+        userId: row.id,
+        type: 'talk_message',
+        title: 'New Talk to BuildMyHouse message',
+        message: `${person?.fullName || 'A homeowner'} wrote in ${place}: ${preview}`,
+        data: { homeownerId: userId, general: place === 'General' },
+      })),
+    }).catch(() => undefined);
   }
 
   private async loadProject(projectId: string) {

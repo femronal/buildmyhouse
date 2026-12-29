@@ -395,6 +395,10 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
 
   const otherName = thread.viewerRole === 'provider' ? firstName(thread.homeownerName) : firstName(thread.providerName);
   const roleLabel = thread.viewerRole === 'provider' ? 'Homeowner' : 'Artisan';
+  const artisanJoined = Boolean(thread.providerJoinedAt);
+  const headerTitle = thread.viewerRole === 'homeowner' && !artisanJoined
+    ? 'BuildMyHouse · Job chat'
+    : `${otherName} · ${roleLabel}${thread.area ? ` · ${thread.area}` : ''}`;
   const agreement = thread.agreement;
   const feeTotal = (agreement?.money?.monitoringFee || 0) + (agreement?.money?.coordinationFee || 0);
   const showNoReply = noReplyYet(thread) && !holdReply;
@@ -531,7 +535,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
             <Text style={styles.backText}>‹</Text>
           </Pressable>
         ) : null}
-        <Text style={styles.headerTitle} numberOfLines={1}>{otherName} · {roleLabel}{thread.area ? ` · ${thread.area}` : ''}</Text>
+        <Text style={styles.headerTitle} numberOfLines={1}>{headerTitle}</Text>
       </View>
       <Pressable style={styles.job} onPress={() => setJobOpen((open) => !open)}>
         <View style={{ flex: 1 }}>

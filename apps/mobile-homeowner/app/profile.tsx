@@ -1,6 +1,6 @@
 import { View, Text, ScrollView, TouchableOpacity, Image, ActivityIndicator, Alert, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
-import { ArrowLeft, User, Settings, CreditCard, HelpCircle, LogOut, ChevronRight, Bell, Shield, FileText, Briefcase, Clock, Smartphone, CheckCircle2, XCircle, MessageSquare } from "lucide-react-native";
+import { ArrowLeft, User, Settings, CreditCard, HelpCircle, LogOut, ChevronRight, Bell, Shield, FileText, Briefcase, Clock, Smartphone, CheckCircle2, XCircle, MessageSquare, House } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 import { useUploadProfilePicture } from '@/hooks/useUploadProfilePicture';
@@ -47,7 +47,8 @@ function normalizeImageAssetMeta(asset: any, fallbackBase: string) {
 }
 
 const menuItems: MenuItem[] = [
-  { icon: MessageSquare, label: "Job chats", route: "/job-chats" },
+  { icon: MessageSquare, label: "Job chats", route: "/(tabs)/chats" },
+  { icon: House, label: "Explore property", route: "/(tabs)/build-opportunities-nigeria" },
   { icon: Briefcase, label: "Manage My Listings", route: "manage-listings" },
   { icon: User, label: "Personal Information", route: "/personal-information" },
   { icon: Bell, label: "Notification Settings", route: "/notification-settings" },

@@ -15,6 +15,10 @@ export const projectChatService = {
   requestScopeChanges: (contractorId: string) => api.post(`/project-contractors/${contractorId}/scope/changes`, {}),
   talk: (projectId: string) => api.get(`/projects/${projectId}/talk`),
   sendTalk: (projectId: string, content: string, type: 'text' | 'image' | 'file' = 'text') => api.post(`/projects/${projectId}/talk`, { content, type }),
+  markTalkRead: (projectId: string) => api.post(`/projects/${projectId}/talk/read`, {}),
+  generalTalk: () => api.get('/talk/general'),
+  sendGeneralTalk: (content: string, type: 'text' | 'image' | 'file' | 'video' = 'text') => api.post('/talk/general', { content, type }),
+  markGeneralTalkRead: () => api.post('/talk/general/read', {}),
   askAddContractor: (projectId: string, note?: string) => api.post(`/projects/${projectId}/talk/add-contractor`, { note }),
   stageDisputes: (projectId: string) => api.get(`/projects/${projectId}/stage-disputes`),
 };

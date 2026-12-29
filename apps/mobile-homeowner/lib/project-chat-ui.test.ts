@@ -116,7 +116,8 @@ describe('project chat as the first screen', () => {
     expect(talk).toContain('leaveScreen');
     expect(talk).not.toContain('router.push(projectChatHref');
     expect(chat).toContain('leaveScreen');
-    expect(job).toContain("leaveScreen(router, '/job-chats')");
+    expect(job).toContain("chatBackHref");
+    expect(job).toContain("/(tabs)/chats");
     expect(list).toContain("leaveScreen(router, '/(tabs)/home')");
   });
 
@@ -130,5 +131,44 @@ describe('project chat as the first screen', () => {
     expect(read('components/WhatsAppFloatingChat.tsx')).toContain('/talk-to-buildmyhouse');
     const contractor = fs.readFileSync(path.join(root, '../mobile-contractor/components/WhatsAppFloatingChat.tsx'), 'utf8');
     expect(contractor).toContain('talk-to-buildmyhouse');
+  });
+
+  it('starts a job from Home and keeps public start unchanged', () => {
+    const home = read('app/(tabs)/home.tsx');
+    const start = read('components/home/HomeJobStart.tsx');
+    expect(home).toContain('HomeJobStart');
+    expect(home).toContain('Your requests');
+    expect(home).toContain('HomeBrowseCards');
+    expect(home).not.toContain('/location?mode=explore');
+    expect(start).toContain('/job-chats/home');
+    expect(start).toContain('prepareImageForUpload');
+    expect(start).toContain('OR PICK ONE');
+    expect(read('components/start/StartProjectPage.tsx')).toContain('/job-chats/');
+  });
+
+  it('shows three tabs, a Chats inbox, and general Talk without a project', () => {
+    const tabs = read('app/(tabs)/_layout.tsx');
+    const chats = read('app/(tabs)/chats.tsx');
+    const talk = read('app/talk-to-buildmyhouse.tsx');
+    const profile = read('app/profile.tsx');
+    const whatsapp = read('components/WhatsAppFloatingChat.tsx');
+    expect(tabs).toContain('title: "Home"');
+    expect(tabs).toContain('title: "Chats"');
+    expect(tabs).toContain('title: "Finance"');
+    expect(tabs).toContain('href: null');
+    expect(tabs).toContain('#C6F432');
+    expect(tabs).toContain('99+');
+    expect(chats).toContain('/inbox');
+    expect(chats).toContain('Help and questions');
+    expect(talk).toContain('generalTalk');
+    expect(talk).toContain('markGeneralTalkRead');
+    expect(talk).toContain('General');
+    expect(profile).toContain('Explore property');
+    expect(profile).toContain('/(tabs)/chats');
+    expect(whatsapp).toContain('useCurrentUser');
+    expect(whatsapp).toContain('userLoading');
+    const room = fs.readFileSync(path.join(root, '../../packages/shared-ui/src/job-chat/JobChatRoom.tsx'), 'utf8');
+    expect(room).toContain('Boolean(thread.providerJoinedAt)');
+    expect(room).toContain('BuildMyHouse · Job chat');
   });
 });

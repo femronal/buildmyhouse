@@ -1,10 +1,12 @@
 import { Tabs } from "expo-router";
-import { House, Compass, Hammer, Wallet } from "phosphor-react-native";
+import { House, ChatCircle, Wallet } from "phosphor-react-native";
 import { View, Platform, useWindowDimensions } from "react-native";
-import { BlurView } from "expo-blur";
 import { useMemo } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQuery } from "@tanstack/react-query";
 import { getFloatingTabBarMetrics } from "@/lib/responsive-layout";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { api } from "@/lib/api";
 
 export default function TabsLayout() {
   const { width } = useWindowDimensions();
@@ -15,12 +17,21 @@ export default function TabsLayout() {
   );
   const isCompact = width <= 390;
   const isDesktopTab = width >= 768;
+  const { data: currentUser } = useCurrentUser();
+  const inbox = useQuery({
+    queryKey: ['inbox'],
+    queryFn: () => api.get('/inbox') as Promise<{ unread: number }>,
+    enabled: Boolean(currentUser),
+    refetchInterval: currentUser ? 20000 : false,
+  });
+  const unread = inbox.data?.unread || 0;
+  const badge = unread > 99 ? '99+' : unread > 0 ? String(unread) : undefined;
 
   const renderIcon = (Icon: any) =>
     function TabIcon({ color, focused }: { color: string; focused: boolean }) {
       return (
         <View
-          className={`rounded-xl items-center justify-center ${focused ? 'bg-black' : 'bg-transparent'}`}
+          className="items-center justify-center"
           style={{
             width: isDesktopTab ? 32 : undefined,
             height: isDesktopTab ? 32 : undefined,
@@ -30,7 +41,7 @@ export default function TabsLayout() {
         >
           <Icon
             size={isCompact ? 22 : 24}
-            color={focused ? '#FFFFFF' : color}
+            color={focused ? '#C6F432' : color}
             weight={focused ? 'fill' : 'regular'}
           />
         </View>
@@ -48,7 +59,7 @@ export default function TabsLayout() {
           left: metrics.sideInset,
           right: metrics.sideInset,
           height: metrics.height,
-          backgroundColor: Platform.OS === 'ios' ? 'transparent' : 'rgba(255,255,255,0.78)',
+          backgroundColor: '#111111',
           borderRadius: metrics.borderRadius,
           borderTopWidth: 0,
           shadowColor: '#000',
@@ -66,35 +77,13 @@ export default function TabsLayout() {
             : null),
           ...(Platform.OS === 'web'
             ? ({
-                backdropFilter: 'blur(18px) saturate(160%)',
-                WebkitBackdropFilter: 'blur(18px) saturate(160%)',
                 borderWidth: 1,
-                borderColor: 'rgba(255,255,255,0.65)',
-                boxShadow:
-                  '0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.8)',
+                borderColor: 'rgba(255,255,255,0.08)',
               } as any)
             : null),
         },
-        tabBarBackground: () => (
-          Platform.OS === 'ios' ? (
-            <BlurView
-              intensity={80}
-              tint="light"
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                borderRadius: metrics.borderRadius,
-                overflow: 'hidden',
-              }}
-            />
-          ) : null
-        ),
-        tabBarActiveTintColor: '#000000',
-        tabBarInactiveTintColor: '#737373',
-        /** Space between icon row and label — desktop uses beside-icon so no gap needed */
+        tabBarActiveTintColor: '#C6F432',
+        tabBarInactiveTintColor: '#9CA3AF',
         tabBarIconStyle: {
           marginBottom: isDesktopTab ? 0 : isCompact ? 6 : 8,
         },
@@ -115,12 +104,26 @@ export default function TabsLayout() {
           paddingBottom: isCompact ? 4 : 6,
           ...(isDesktopTab ? { gap: 6 } : null),
         },
+        tabBarBadgeStyle: {
+          backgroundColor: '#C6F432',
+          color: '#111111',
+          fontFamily: 'Poppins_700Bold',
+          fontSize: 11,
+        },
       }}
     >
       <Tabs.Screen name="home" options={{ title: "Home", tabBarIcon: renderIcon(House) }} />
-      <Tabs.Screen name="property-projects-nigeria" options={{ title: "Projects", tabBarIcon: renderIcon(Compass) }} />
-      <Tabs.Screen name="build-opportunities-nigeria" options={{ title: "Build", tabBarIcon: renderIcon(Hammer) }} />
+      <Tabs.Screen
+        name="chats"
+        options={{
+          title: "Chats",
+          tabBarIcon: renderIcon(ChatCircle),
+          tabBarBadge: badge,
+        }}
+      />
       <Tabs.Screen name="finance" options={{ title: "Finance", tabBarIcon: renderIcon(Wallet) }} />
+      <Tabs.Screen name="property-projects-nigeria" options={{ href: null }} />
+      <Tabs.Screen name="build-opportunities-nigeria" options={{ href: null }} />
     </Tabs>
   );
 }

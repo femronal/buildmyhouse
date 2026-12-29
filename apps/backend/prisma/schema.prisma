@@ -392,6 +392,7 @@ model User {
   partnershipStageChanges         PartnershipStageChange[]  @relation("PartnershipStageChanger")
   projectContractors              ProjectContractor[]       @relation("ProjectContractorUser")
   projectAdminThreads             ProjectAdminThread[]
+  generalAdminThread              GeneralAdminThread?
   groupMemberships                ConversationGroupMember[]
   groupAbsences                   ConversationGroupAbsence[]
   createdGroupChats               Conversation[]            @relation("GroupCreatedBy")
@@ -727,6 +728,7 @@ model Conversation {
   jobChat           JobChat?
   projectContractor ProjectContractor?
   adminThread       ProjectAdminThread?
+  generalAdminThread GeneralAdminThread?
   createdByAdmin    User?               @relation("GroupCreatedBy", fields: [createdByAdminId], references: [id], onDelete: SetNull)
   groupMembers      ConversationGroupMember[]
   groupAbsences     ConversationGroupAbsence[]
@@ -821,6 +823,10 @@ model JobChat {
   projectContractorId   String?   @unique
   closedAt              DateTime?
   createdByAdminId      String?
+  /// Set when a signed-in homeowner starts the chat from Home. Used to ignore double taps.
+  startRequestId        String?   @unique
+  /// Home-started chats ask for the property area in the first BuildMyHouse reply.
+  asksArea              Boolean   @default(false)
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
@@ -5947,4 +5953,18 @@ model ProjectAdminThread {
 
   @@unique([projectId, userId])
   @@map("project_admin_threads")
+}
+
+/// One general Talk to BuildMyHouse thread per homeowner. It does not need a project.
+model GeneralAdminThread {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  conversationId String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@map("general_admin_threads")
 }

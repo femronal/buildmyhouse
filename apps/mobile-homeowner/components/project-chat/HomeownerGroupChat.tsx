@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { chatBackHref } from '@/lib/home-chips';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWindowDimensions } from 'react-native';
@@ -23,6 +24,8 @@ export default function HomeownerGroupChat({
   messageId?: string;
 }) {
   const router = useRouter();
+  const params = useLocalSearchParams<{ from?: string }>();
+  const chatBack = chatBackHref(typeof params.from === 'string' ? params.from : '', '/(tabs)/home');
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const desktop = width >= 900;
@@ -135,7 +138,7 @@ export default function HomeownerGroupChat({
       blocked={blocked}
       onEditBlocked={() => setBlocked('')}
       notice={notice}
-      onBack={() => leaveScreen(router, '/(tabs)/home')}
+      onBack={() => leaveScreen(router, chatBack)}
       onTalk={() => router.push(talkToBuildMyHouseHref(projectId) as any)}
       switcherChats={switcherChats}
       selectedSwitcherId={`group:${groupId}`}

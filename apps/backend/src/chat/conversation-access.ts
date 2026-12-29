@@ -3,6 +3,7 @@ type ConversationRow = {
   participants: Array<{ id: string }>;
   jobChat?: { participants: Array<{ userId: string; leftAt: Date | null }> } | null;
   adminThread?: { userId: string } | null;
+  generalAdminThread?: { userId: string } | null;
   groupMembers?: Array<{ userId: string; removedAt: Date | null }>;
 };
 
@@ -14,6 +15,7 @@ type ConversationLookup = {
         participants: { select: { id: true } };
         jobChat: { include: { participants: true } };
         adminThread: { select: { userId: true } };
+        generalAdminThread: { select: { userId: true } };
         groupMembers: { select: { userId: true; removedAt: true } };
       };
     }) => Promise<ConversationRow | null>;
@@ -32,6 +34,7 @@ export async function canUseConversation(
       participants: { select: { id: true } },
       jobChat: { include: { participants: true } },
       adminThread: { select: { userId: true } },
+      generalAdminThread: { select: { userId: true } },
       groupMembers: { select: { userId: true, removedAt: true } },
     },
   });
@@ -43,6 +46,7 @@ export async function canUseConversation(
   if (conversation.kind === 'admin') {
     if (role === 'admin') return true;
     if (conversation.adminThread?.userId === userId) return true;
+    if (conversation.generalAdminThread?.userId === userId) return true;
     return conversation.participants.some((participant) => participant.id === userId);
   }
   if (conversation.kind === 'group') {

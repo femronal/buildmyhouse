@@ -95,6 +95,27 @@ export class ProjectChatController {
     return this.chats.requestScopeChanges(req.user.sub, contractorId);
   }
 
+  @Get('talk/general')
+  @UseGuards(JwtAuthGuard)
+  generalTalk(@Req() req: { user: { sub: string; role: string } }) {
+    return this.chats.openGeneralTalk(req.user.sub, req.user.role);
+  }
+
+  @Post('talk/general')
+  @UseGuards(JwtAuthGuard)
+  sendGeneralTalk(
+    @Req() req: { user: { sub: string; role: string } },
+    @Body() body: { content: string; type?: 'text' | 'image' | 'file' | 'video' },
+  ) {
+    return this.chats.sendGeneralTalk(req.user.sub, req.user.role, body.content, undefined, body.type || 'text');
+  }
+
+  @Post('talk/general/read')
+  @UseGuards(JwtAuthGuard)
+  readGeneralTalk(@Req() req: { user: { sub: string; role: string } }) {
+    return this.chats.markGeneralTalkRead(req.user.sub, req.user.role);
+  }
+
   @Get('projects/:projectId/talk')
   @UseGuards(JwtAuthGuard)
   talk(
@@ -113,6 +134,15 @@ export class ProjectChatController {
     @Body() body: { content: string; personId?: string; type?: 'text' | 'image' | 'file' },
   ) {
     return this.chats.sendAdminThreadMessage(req.user.sub, req.user.role, projectId, body.content, body.personId, body.type || 'text');
+  }
+
+  @Post('projects/:projectId/talk/read')
+  @UseGuards(JwtAuthGuard)
+  readTalk(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('projectId') projectId: string,
+  ) {
+    return this.chats.markProjectTalkRead(req.user.sub, req.user.role, projectId);
   }
 
   @Post('projects/:projectId/talk/add-contractor')

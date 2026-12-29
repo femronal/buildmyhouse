@@ -14,6 +14,23 @@ export class ProjectChatAdminController {
     return this.chats.listAdminThreads();
   }
 
+  @Get('general/:personId')
+  openGeneral(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('personId') personId: string,
+  ) {
+    return this.chats.openGeneralTalk(req.user.sub, req.user.role, personId);
+  }
+
+  @Post('general/:personId')
+  replyGeneral(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('personId') personId: string,
+    @Body() body: { content: string },
+  ) {
+    return this.chats.sendGeneralTalk(req.user.sub, req.user.role, body.content, personId);
+  }
+
   @Get('contractors')
   searchContractors(
     @Req() req: { user: { sub: string; role: string } },

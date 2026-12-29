@@ -50,6 +50,7 @@ describe('start intake', () => {
   it('writes the matching card with the homeowner first name', () => {
     expect(matchingCardCopy('James Okonkwo').title).toBe("Hi James, we're matching you with a nearby artisan.");
     expect(matchingCardCopy('James Okonkwo').body).toBe("We'll message you in this chat.");
+    expect(matchingCardCopy('James Okonkwo', true).body).toContain('Which area and state is the property in?');
   });
 
   it('nudges the homeowner to add photos and videos with the attach button', () => {

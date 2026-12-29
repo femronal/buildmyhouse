@@ -35,6 +35,7 @@ import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 import { projectChatHref, projectDashboardHref, projectGroupChatHref, talkToBuildMyHouseHref } from '@/lib/project-open';
 import { leaveScreen } from '@/lib/leave-screen';
+import { chatBackHref } from '@/lib/home-chips';
 import HomeownerGroupChat from '@/components/project-chat/HomeownerGroupChat';
 
 export default function ChatScreenPage() {
@@ -45,6 +46,8 @@ export default function ChatScreenPage() {
   const contractorId = params.contractorId as string | undefined;
   const groupId = typeof params.groupId === 'string' ? params.groupId : '';
   const messageId = typeof params.messageId === 'string' ? params.messageId : '';
+  const chatFrom = typeof params.from === 'string' ? params.from : '';
+  const chatBack = chatBackHref(chatFrom, '/(tabs)/home');
   const { data: currentUser } = useCurrentUser();
   const queryClient = useQueryClient();
   const scrollRef = useRef<ScrollView>(null);
@@ -73,7 +76,7 @@ export default function ChatScreenPage() {
   useEffect(() => {
     if (groupId) return;
     if (selected?.needsJobChat && selected?.jobChatId) {
-      router.replace(`/job-chats/${selected.jobChatId}` as any);
+      router.replace(`/job-chats/${selected.jobChatId}${chatFrom ? `?from=${encodeURIComponent(chatFrom)}` : ''}` as any);
       return;
     }
     if (!projectId || !selected?.id || contractorId === selected.id) return;
@@ -220,7 +223,7 @@ export default function ChatScreenPage() {
         <ChatHeader
           paddingTop={Math.max(insets.top, 12)}
           name="Chat"
-          onBack={() => leaveScreen(router, '/(tabs)/home')}
+          onBack={() => leaveScreen(router, chatBack)}
         />
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <ActivityIndicator size="large" color="#111" />
@@ -236,7 +239,7 @@ export default function ChatScreenPage() {
         <ChatHeader
           paddingTop={Math.max(insets.top, 12)}
           name="Chat"
-          onBack={() => leaveScreen(router, '/(tabs)/home')}
+          onBack={() => leaveScreen(router, chatBack)}
         />
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
           <Text style={{ color: '#525252', textAlign: 'center', fontFamily: 'Poppins_400Regular' }}>Open a project to see the chat.</Text>
@@ -255,7 +258,7 @@ export default function ChatScreenPage() {
           name={name}
           role={selected?.role || 'GC'}
           pictureUrl={picture}
-          onBack={() => leaveScreen(router, '/(tabs)/home')}
+          onBack={() => leaveScreen(router, chatBack)}
           right={(
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <TalkIconButton onPress={() => router.push(talkToBuildMyHouseHref(projectId || '', selected?.id) as any)} />

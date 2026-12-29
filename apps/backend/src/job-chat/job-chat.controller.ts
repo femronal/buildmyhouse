@@ -50,6 +50,20 @@ export class JobChatController {
     return this.jobs.mine(req.user.sub);
   }
 
+  @Post('home')
+  @UseGuards(JwtAuthGuard)
+  startFromHome(
+    @Req() req: { user: { sub: string; role?: string } },
+    @Body() body: { text?: string; category?: string; photoUrl?: string; clientRequestId?: string; userId?: string },
+  ) {
+    return this.jobs.createFromHome(req.user.sub, req.user.role, {
+      text: body.text,
+      category: body.category,
+      photoUrl: body.photoUrl,
+      clientRequestId: body.clientRequestId,
+    });
+  }
+
   @Get(':id')
   @UseGuards(JwtAuthGuard)
   open(@Req() req: { user: { sub: string } }, @Param('id') id: string) {

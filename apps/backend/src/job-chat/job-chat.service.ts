@@ -20,6 +20,7 @@ import {
   photoNudgeCopy,
   whatsappFallbackDue,
 } from '../start-requests/start-intake';
+import { parseAreaAnswer, titleFromHomeStart } from './home-area';
 import {
   AgreementInput,
   CONTACT_BLOCKED_LINE,
@@ -485,6 +486,96 @@ export class JobChatService {
       inviteToken: homeownerInvite.token,
       token,
     };
+  }
+
+  async createFromHome(
+    userId: string,
+    role: string | undefined,
+    input: { text?: string; category?: string; photoUrl?: string; clientRequestId?: string },
+  ) {
+    this.assertEnabled();
+    if (role && role !== 'homeowner') throw new ForbiddenException('Only a homeowner can start a job chat from Home.');
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || user.role !== 'homeowner') throw new ForbiddenException('Only a homeowner can start a job chat from Home.');
+
+    const text = String(input.text || '').trim();
+    const photoUrl = String(input.photoUrl || '').trim();
+    const requestId = String(input.clientRequestId || '').trim();
+    if (!text && !photoUrl) throw new BadRequestException('Write a message or add a photo.');
+
+    if (photoUrl && !/^https?:\/\//i.test(photoUrl)) throw new BadRequestException('Add the photo again.');
+
+    const title = titleFromHomeStart(text, Boolean(photoUrl));
+    if (text) {
+      const contact = detectContact(text) || detectContact(title);
+      const action = contact ? contactAction(text) : 'allow';
+      const splitNumbers = blocksSplitNumbers(text, []);
+      if ((action === 'block' && contact) || splitNumbers) {
+        throw new BadRequestException(CONTACT_BLOCKED_LINE);
+      }
+    }
+
+    if (requestId) {
+      const existing = await this.prisma.jobChat.findUnique({ where: { startRequestId: requestId } });
+      if (existing) {
+        if (existing.homeownerUserId !== userId) throw new ForbiddenException('This job chat is not yours.');
+        return { id: existing.id, reference: existing.reference };
+      }
+    }
+
+    const reference = await this.reference();
+    const category = String(input.category || '').trim() || 'General';
+    const parsedArea = text ? parseAreaAnswer(text) : null;
+    const city = parsedArea?.city || '';
+    const state = parsedArea?.state || '';
+    const asksArea = !(city && state);
+    let created;
+    try {
+      created = await this.prisma.conversation.create({
+        data: {
+          kind: 'job',
+          jobChat: {
+            create: {
+              reference,
+              title,
+              serviceCategory: category,
+              state,
+              city,
+              urgency: 'soon',
+              status: 'awaiting_participant',
+              homeownerUserId: user.id,
+              startRequestId: requestId || null,
+              asksArea,
+              events: { create: { type: 'conversation_created' } },
+            },
+          },
+        },
+        include: { jobChat: true },
+      });
+    } catch (error) {
+      if (requestId) {
+        const existing = await this.prisma.jobChat.findUnique({ where: { startRequestId: requestId } });
+        if (existing && existing.homeownerUserId === userId) return { id: existing.id, reference: existing.reference };
+      }
+      throw error;
+    }
+
+    const job = created.jobChat!;
+    await this.ensureParticipant(job.id, user.id, 'homeowner', false);
+    const card = matchingCardCopy(user.fullName, asksArea);
+    const nudge = photoNudgeCopy();
+    await this.seedStartMessages(job.conversationId, user.id, text, card, nudge, photoUrl || undefined);
+    if (text) {
+      const contact = detectContact(text);
+      if (contact && contactAction(text) === 'flag') {
+        await this.prisma.contactShareFlag.create({ data: { jobChatId: job.id, userId: user.id, kind: contact } }).catch(() => undefined);
+      }
+    }
+    await this.prisma.jobChatEvent.create({
+      data: { jobChatId: job.id, type: 'participant_joined', actorId: user.id, payload: { role: 'homeowner' } },
+    });
+    await this.notifyStartStaff({ ...job, city, state }, user.fullName);
+    return { id: job.id, reference: job.reference };
   }
 
   async notifyStartStaff(job: { id: string; title: string; city: string; state: string }, homeownerName: string) {
@@ -1063,6 +1154,9 @@ export class JobChatService {
       data: { conversationId: job.conversationId, senderId: userId, content, type: type || 'text', visibility: 'all', payload: payload ? (payload as Prisma.InputJsonValue) : undefined },
     });
     await this.prisma.conversation.update({ where: { id: job.conversationId }, data: { updatedAt: new Date() } });
+    if (job.asksArea && viewer.role === 'homeowner' && (!String(job.city || '').trim() || !String(job.state || '').trim())) {
+      await this.captureHomeArea(job, type || 'text', content, payload);
+    }
     this.ws.emitNewMessage(job.conversationId, { id: message.id, senderId: userId, content: message.content, type: message.type, createdAt: message.createdAt });
     await this.notifyOthers(job, userId);
     if (type === 'text' || type === 'image' || type === 'file') {
@@ -1846,22 +1940,64 @@ export class JobChatService {
       .join('\n');
   }
 
+  private async captureHomeArea(
+    job: { id: string; city: string; state: string },
+    type: string,
+    content: string,
+    payload?: Record<string, unknown>,
+  ) {
+    const data: { city?: string; state?: string; inspectionLatitude?: number; inspectionLongitude?: number; inspectionAddress?: string } = {};
+    if (type === 'location') {
+      const latitude = Number(payload?.latitude);
+      const longitude = Number(payload?.longitude);
+      if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+        data.inspectionLatitude = latitude;
+        data.inspectionLongitude = longitude;
+      }
+      const address = String(payload?.address || content || '').trim();
+      if (address) data.inspectionAddress = address;
+      const parsed = parseAreaAnswer(address);
+      if (parsed?.city && !String(job.city || '').trim()) data.city = parsed.city;
+      if (parsed?.state && !String(job.state || '').trim()) data.state = parsed.state;
+    } else if (type === 'text') {
+      const parsed = parseAreaAnswer(content);
+      if (parsed?.city && !String(job.city || '').trim()) data.city = parsed.city;
+      if (parsed?.state && !String(job.state || '').trim()) data.state = parsed.state;
+    }
+    if (!Object.keys(data).length) return;
+    await this.prisma.jobChat.update({ where: { id: job.id }, data });
+  }
+
   private async seedStartMessages(
     conversationId: string,
     senderId: string,
     firstMessage: string,
     card: { title: string; body: string; content: string },
     nudge: { title: string; action: string; content: string },
+    photoUrl?: string,
   ) {
-    await this.prisma.message.create({
-      data: {
-        conversationId,
-        senderId,
-        content: firstMessage,
-        type: 'text',
-        visibility: 'all',
-      },
-    });
+    if (firstMessage) {
+      await this.prisma.message.create({
+        data: {
+          conversationId,
+          senderId,
+          content: firstMessage,
+          type: 'text',
+          visibility: 'all',
+        },
+      });
+    }
+    if (photoUrl) {
+      await this.prisma.message.create({
+        data: {
+          conversationId,
+          senderId,
+          content: photoUrl,
+          type: 'image',
+          visibility: 'all',
+        },
+      });
+    }
     await this.prisma.message.create({
       data: {
         conversationId,

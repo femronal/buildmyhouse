@@ -212,6 +212,8 @@ describe('project contractor chats', () => {
     expect(source.indexOf("@Post(':projectId/contractors')")).toBeGreaterThan(-1);
     expect(source.indexOf("@Post(':projectId/contractors')")).toBeLessThan(source.indexOf("@Post(':projectId/:personId')"));
     expect(source.indexOf("@Get('contractors')")).toBeLessThan(source.indexOf("@Get(':projectId/:personId')"));
+    expect(source.indexOf("@Get('general/:personId')")).toBeLessThan(source.indexOf("@Get(':projectId/:personId')"));
+    expect(source.indexOf("@Post('general/:personId')")).toBeLessThan(source.indexOf("@Post(':projectId/:personId')"));
     expect(source.indexOf("@Post(':projectId/groups/:groupId/remove')")).toBeLessThan(source.indexOf("@Post(':projectId/:personId')"));
     expect(source.indexOf("@Post(':projectId/groups/:groupId/readmit')")).toBeLessThan(source.indexOf("@Post(':projectId/:personId')"));
     expect(source.indexOf("@Post(':projectId/groups/:groupId/close')")).toBeLessThan(source.indexOf("@Post(':projectId/:personId')"));

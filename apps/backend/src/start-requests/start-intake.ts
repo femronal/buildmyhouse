@@ -115,10 +115,12 @@ export function buildStartIntakeMessage(path: StartPathId, labels: StartAnswerLa
   return summary ? `${written}\n\n${summary}` : written;
 }
 
-export function matchingCardCopy(name: string): { title: string; body: string; content: string } {
+export function matchingCardCopy(name: string, askArea = false): { title: string; body: string; content: string } {
   const first = name.trim().split(/\s+/)[0] || 'there';
   const title = `Hi ${first}, we're matching you with a nearby artisan.`;
-  const body = "We'll message you in this chat.";
+  const body = askArea
+    ? "We'll message you in this chat.\nWhich area and state is the property in?"
+    : "We'll message you in this chat.";
   return { title, body, content: `${title}\n${body}` };
 }
 

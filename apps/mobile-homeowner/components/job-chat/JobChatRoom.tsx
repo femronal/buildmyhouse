@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { chatBackHref } from '@/lib/home-chips';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { api } from '@/lib/api';
@@ -53,6 +54,8 @@ const client: JobChatClient = api;
 
 export default function JobChatRoom({ jobId }: { jobId: string }) {
   const router = useRouter();
+  const params = useLocalSearchParams<{ from?: string }>();
+  const from = typeof params.from === 'string' ? params.from : '';
   return (
     <SharedRoom
       jobId={jobId}
@@ -61,7 +64,7 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
         ? `https://buildmyhouse.app/chat?projectId=${id}&contractorId=${encodeURIComponent(contractorId)}`
         : `https://buildmyhouse.app/chat?projectId=${id}`}
       onUpload={upload}
-      onBack={() => leaveScreen(router, '/job-chats')}
+      onBack={() => leaveScreen(router, chatBackHref(from, '/(tabs)/chats'))}
     />
   );
 }

@@ -13,6 +13,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFloatingTabBarMetrics } from '@/lib/responsive-layout';
 import { BUILDMYHOUSE_WHATSAPP_URL } from '@/lib/whatsapp-support';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 
 export default function WhatsAppFloatingChat() {
   const pathname = usePathname();
@@ -20,6 +21,7 @@ export default function WhatsAppFloatingChat() {
   const { width } = useWindowDimensions();
   const [isOpen, setIsOpen] = useState(false);
   const currentPath = pathname ?? '';
+  const { data: currentUser, isLoading: userLoading } = useCurrentUser();
 
   const shouldHide =
     /(^|\/)chat(\/|$)/.test(currentPath) ||
@@ -36,7 +38,7 @@ export default function WhatsAppFloatingChat() {
     (currentPath.startsWith('/tools/') && currentPath !== '/tools');
 
   const tabRoutes = useMemo(
-    () => new Set(['/home', '/property-projects-nigeria', '/build-opportunities-nigeria', '/finance']),
+    () => new Set(['/home', '/chats', '/property-projects-nigeria', '/build-opportunities-nigeria', '/finance']),
     [],
   );
   const isTabScreen = tabRoutes.has(pathname ?? '');
@@ -49,7 +51,7 @@ export default function WhatsAppFloatingChat() {
     : Math.max(insets.bottom + 20, 24);
   const modalWidth = Math.min(280, Math.max(232, width - 24));
 
-  if (shouldHide) {
+  if (shouldHide || userLoading || currentUser) {
     return null;
   }
 

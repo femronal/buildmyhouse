@@ -1,6 +1,6 @@
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -20,6 +20,8 @@ import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 import { projectChatHref } from '@/lib/project-open';
 import { leaveScreen } from '@/lib/leave-screen';
+import { chatBackHref } from '@/lib/home-chips';
+import { useAllProjects } from '@/hooks';
 
 export default function TalkToBuildMyHouseScreen() {
   const router = useRouter();
@@ -27,17 +29,25 @@ export default function TalkToBuildMyHouseScreen() {
   const params = useLocalSearchParams();
   const projectId = String(params.projectId || '');
   const contractorId = typeof params.contractorId === 'string' ? params.contractorId : '';
+  const from = typeof params.from === 'string' ? params.from : '';
+  const general = !projectId;
   const [tab, setTab] = useState<'talk' | 'disputes'>('talk');
   const [text, setText] = useState('');
   const [sheet, setSheet] = useState(false);
   const [notice, setNotice] = useState('');
   const queryClient = useQueryClient();
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['talk', projectId],
-    queryFn: () => projectChatService.talk(projectId),
-    enabled: !!projectId,
+  const { data: projects = [] } = useAllProjects();
+  const talkQuery = useQuery({
+    queryKey: ['talk', general ? 'general' : projectId],
+    queryFn: () => (general ? projectChatService.generalTalk() : projectChatService.talk(projectId)),
     refetchInterval: 4000,
+  });
+  const inboxUnread = useQuery({
+    queryKey: ['inbox'],
+    queryFn: async () => {
+      const { api } = await import('@/lib/api');
+      return api.get('/inbox') as Promise<{ items: Array<{ type: string; href: string; unread: number; subtitle: string }> }>;
+    },
   });
   const { data: disputes = [] } = useQuery({
     queryKey: ['stage-disputes', projectId],
@@ -45,11 +55,18 @@ export default function TalkToBuildMyHouseScreen() {
     enabled: !!projectId,
   });
 
+  const talkMessageCount = talkQuery.data?.messages?.length || 0;
+
+  useEffect(() => {
+    const mark = general ? projectChatService.markGeneralTalkRead() : projectChatService.markTalkRead(projectId);
+    void mark.then(() => queryClient.invalidateQueries({ queryKey: ['inbox'] })).catch(() => undefined);
+  }, [general, projectId, queryClient, talkMessageCount]);
+
   const send = useMutation({
-    mutationFn: (content: string) => projectChatService.sendTalk(projectId, content),
+    mutationFn: (content: string) => (general ? projectChatService.sendGeneralTalk(content) : projectChatService.sendTalk(projectId, content)),
     onSuccess: () => {
       setText('');
-      queryClient.invalidateQueries({ queryKey: ['talk', projectId] });
+      queryClient.invalidateQueries({ queryKey: ['talk', general ? 'general' : projectId] });
     },
   });
 
@@ -59,8 +76,9 @@ export default function TalkToBuildMyHouseScreen() {
     try {
       const uploaded = await pickProjectChatAttachment(kind);
       if (!uploaded) return;
-      await projectChatService.sendTalk(projectId, uploaded.url, uploaded.type);
-      queryClient.invalidateQueries({ queryKey: ['talk', projectId] });
+      if (general) await projectChatService.sendGeneralTalk(uploaded.url, uploaded.type);
+      else await projectChatService.sendTalk(projectId, uploaded.url, uploaded.type);
+      queryClient.invalidateQueries({ queryKey: ['talk', general ? 'general' : projectId] });
     } catch (error) {
       setNotice(friendlyUploadError(error));
     }
@@ -71,15 +89,24 @@ export default function TalkToBuildMyHouseScreen() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['talk', projectId] }),
   });
 
-  if (!projectId) {
-    return (
-      <View style={{ flex: 1, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ fontFamily: 'Poppins_400Regular' }}>Open this from a project chat.</Text>
-      </View>
-    );
-  }
-
+  const data = talkQuery.data;
   const messages = data?.messages || [];
+  const switcher = useMemo(() => {
+    const unreadFor = (href: string) => (inboxUnread.data?.items || []).find((item) => item.href === href)?.unread || 0;
+    return [
+      { id: 'general', label: 'General', href: '/talk-to-buildmyhouse', unread: unreadFor('/talk-to-buildmyhouse') },
+      ...(projects as any[]).map((project) => ({
+        id: project.id,
+        label: project.name || 'Project',
+        href: `/talk-to-buildmyhouse?projectId=${encodeURIComponent(project.id)}`,
+        unread: unreadFor(`/talk-to-buildmyhouse?projectId=${encodeURIComponent(project.id)}`),
+      })),
+    ];
+  }, [projects, inboxUnread.data]);
+
+  const backFallback = general
+    ? chatBackHref(from, '/(tabs)/chats')
+    : chatBackHref(from, projectChatHref(projectId, contractorId || undefined));
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#fff' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -88,17 +115,38 @@ export default function TalkToBuildMyHouseScreen() {
           paddingTop={Math.max(insets.top, 12)}
           name="Talk to BuildMyHouse"
           role="Only you and BuildMyHouse"
-          onBack={() => leaveScreen(router, projectChatHref(projectId, contractorId || undefined))}
+          onBack={() => leaveScreen(router, backFallback)}
         />
-        <View style={{ flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
-          <Pressable onPress={() => setTab('talk')} style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: tab === 'talk' ? '#111' : '#f3f4f6' }}>
-            <Text style={{ color: tab === 'talk' ? '#fff' : '#111', fontFamily: 'Poppins_600SemiBold' }}>Chat with BuildMyHouse</Text>
-          </Pressable>
-          <Pressable onPress={() => setTab('disputes')} style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: tab === 'disputes' ? '#111' : '#f3f4f6' }}>
-            <Text style={{ color: tab === 'disputes' ? '#fff' : '#111', fontFamily: 'Poppins_600SemiBold' }}>Stage disputes</Text>
-          </Pressable>
-        </View>
-        {tab === 'disputes' ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
+          {switcher.map((item) => {
+            const active = general ? item.id === 'general' : item.id === projectId;
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => router.replace((from ? `${item.href}${item.href.includes('?') ? '&' : '?'}from=${from}` : item.href) as never)}
+                style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: active ? '#111' : '#f3f4f6', flexDirection: 'row', gap: 6, alignItems: 'center' }}
+              >
+                <Text style={{ color: active ? '#fff' : '#111', fontFamily: 'Poppins_600SemiBold' }}>{item.label}</Text>
+                {item.unread > 0 ? (
+                  <View style={{ minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#C6F432', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+                    <Text style={{ color: '#111', fontSize: 11, fontFamily: 'Poppins_700Bold' }}>{item.unread > 99 ? '99+' : item.unread}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {!general ? (
+          <View style={{ flexDirection: 'row', paddingHorizontal: 12, paddingBottom: 10, gap: 8 }}>
+            <Pressable onPress={() => setTab('talk')} style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: tab === 'talk' ? '#111' : '#f3f4f6' }}>
+              <Text style={{ color: tab === 'talk' ? '#fff' : '#111', fontFamily: 'Poppins_600SemiBold' }}>Chat with BuildMyHouse</Text>
+            </Pressable>
+            <Pressable onPress={() => setTab('disputes')} style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: tab === 'disputes' ? '#111' : '#f3f4f6' }}>
+              <Text style={{ color: tab === 'disputes' ? '#fff' : '#111', fontFamily: 'Poppins_600SemiBold' }}>Stage disputes</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {!general && tab === 'disputes' ? (
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 10 }}>
             {(disputes as any[]).length === 0 ? (
               <ChatSystem text="No stage disputes on this project." />
@@ -112,7 +160,7 @@ export default function TalkToBuildMyHouseScreen() {
         ) : (
           <>
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 10 }}>
-              {isLoading ? <ActivityIndicator color="#111" /> : null}
+              {talkQuery.isLoading ? <ActivityIndicator color="#111" /> : null}
               <View style={{ borderWidth: 1, borderColor: '#eee', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
                   <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#C6F432' }} />
@@ -126,15 +174,17 @@ export default function TalkToBuildMyHouseScreen() {
                 const mine = msg.senderId === data?.person?.id;
                 if (msg.type === 'system') return <ChatSystem key={msg.id} text={msg.content} />;
                 if (msg.type === 'image') return <ChatPhoto key={msg.id} uri={getBackendAssetUrl(msg.content)} mine={mine} />;
-                if (msg.type === 'file') {
-                  return <ChatFile key={msg.id} mine={mine} label={msg.content.includes('video') || msg.content.endsWith('.mp4') ? 'Open video' : 'Open document'} onPress={() => Linking.openURL(getBackendAssetUrl(msg.content))} />;
+                if (msg.type === 'file' || msg.type === 'video') {
+                  return <ChatFile key={msg.id} mine={mine} label={msg.type === 'video' || msg.content.includes('video') || msg.content.endsWith('.mp4') ? 'Open video' : 'Open document'} onPress={() => Linking.openURL(getBackendAssetUrl(msg.content))} />;
                 }
                 return <ChatBubble key={msg.id} mine={mine} text={msg.content} time={clockLabel(msg.createdAt)} />;
               })}
-              <Pressable onPress={() => askAdd.mutate()} style={{ borderWidth: 1, borderColor: '#eee', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 }}>
-                <Text style={{ fontFamily: 'Poppins_700Bold', color: '#111' }}>Add a contractor</Text>
-                <Text style={{ fontFamily: 'Poppins_400Regular', color: '#525252', marginTop: 4 }}>Ask BuildMyHouse to add someone such as a lawyer, architect, or surveyor.</Text>
-              </Pressable>
+              {!general ? (
+                <Pressable onPress={() => askAdd.mutate()} style={{ borderWidth: 1, borderColor: '#eee', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 }}>
+                  <Text style={{ fontFamily: 'Poppins_700Bold', color: '#111' }}>Add a contractor</Text>
+                  <Text style={{ fontFamily: 'Poppins_400Regular', color: '#525252', marginTop: 4 }}>Ask BuildMyHouse to add someone such as a lawyer, architect, or surveyor.</Text>
+                </Pressable>
+              ) : null}
             </ScrollView>
             {notice ? <Text style={{ color: '#a32d2d', paddingHorizontal: 12, fontFamily: 'Poppins_400Regular' }}>{notice}</Text> : null}
             <ChatComposer

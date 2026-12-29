@@ -12,6 +12,7 @@ type Thread = {
   address?: string | null;
   person: { id: string; fullName: string; role: string; email: string };
   lastMessage: string;
+  general?: boolean;
 };
 
 type ContractorHit = {
@@ -136,8 +137,16 @@ export default function TalkThreads() {
       setOpenGroup(null);
       return;
     }
-    void api.get<OpenThread>(`/admin/talk/${selected.projectId}/${selected.person.id}`).then(setOpen);
-    void loadGroups(selected.projectId).catch((error: Error) => setGroupNotice(error.message));
+    const path = selected.general
+      ? `/admin/talk/general/${selected.person.id}`
+      : `/admin/talk/${selected.projectId}/${selected.person.id}`;
+    void api.get<OpenThread>(path).then(setOpen);
+    if (selected.general) {
+      setOptions(null);
+      setGroups([]);
+    } else {
+      void loadGroups(selected.projectId).catch((error: Error) => setGroupNotice(error.message));
+    }
     setPicked([]);
     setGroupName('');
     setOpenGroup(null);
@@ -146,9 +155,12 @@ export default function TalkThreads() {
 
   const send = async () => {
     if (!selected || !reply.trim()) return;
-    await api.post(`/admin/talk/${selected.projectId}/${selected.person.id}`, { content: reply.trim() });
+    const path = selected.general
+      ? `/admin/talk/general/${selected.person.id}`
+      : `/admin/talk/${selected.projectId}/${selected.person.id}`;
+    await api.post(path, { content: reply.trim() });
     setReply('');
-    const fresh = await api.get<OpenThread>(`/admin/talk/${selected.projectId}/${selected.person.id}`);
+    const fresh = await api.get<OpenThread>(path);
     setOpen(fresh);
     await load();
   };
@@ -311,8 +323,12 @@ export default function TalkThreads() {
               className={`w-full text-left p-4 hover:bg-gray-50 ${selected?.id === thread.id ? 'bg-lime-50' : ''}`}
             >
               <p className="font-semibold">{thread.person.fullName} · {thread.person.role === 'homeowner' ? 'Homeowner' : 'Contractor'}</p>
-              <p className="text-sm text-gray-500">{thread.projectName}{thread.city ? `, ${thread.city}` : ''}</p>
-              <p className="text-xs text-gray-400 mt-1">Project ID: {thread.projectId}</p>
+              <p className="text-sm text-gray-500">{thread.general ? 'General' : thread.projectName}{thread.city ? `, ${thread.city}` : ''}</p>
+              {thread.general ? (
+                <p className="text-xs text-gray-400 mt-1">General Talk to BuildMyHouse</p>
+              ) : (
+                <p className="text-xs text-gray-400 mt-1">Project ID: {thread.projectId}</p>
+              )}
               <p className="text-sm text-gray-700 mt-1 truncate">{thread.lastMessage || 'No messages yet'}</p>
             </button>
           ))}
@@ -446,6 +462,11 @@ export default function TalkThreads() {
               </button>
             )}
             {groupNotice ? <p className="text-sm text-gray-600 mt-3">{groupNotice}</p> : null}
+          </div>
+        ) : selected?.general ? (
+          <div className="bg-white rounded-xl shadow p-4">
+            <h2 className="text-lg font-semibold">General thread</h2>
+            <p className="text-sm text-gray-500 mt-2">This homeowner is talking to BuildMyHouse without a project. Groups and adding a contractor stay on project threads.</p>
           </div>
         ) : (
         <>
