@@ -44,8 +44,8 @@ export function renderArtisanJobEmail(params: {
       <p style="margin:24px 0 0 0;">
         <a href="${escapeHtml(params.link)}" style="display:inline-block;background:#111111;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:15px;font-weight:700;">Open the job chat</a>
       </p>
-      <p style="margin:20px 0 0 0;font-size:14px;line-height:20px;color:#333333;">No account needed. Enter your email and we'll send you a 6-digit code to open the chat.</p>
-      <p style="margin:8px 0 0 0;font-size:14px;line-height:20px;color:#333333;">This link is for you and expires in 7 days.</p>
+      <p style="margin:20px 0 0 0;font-size:14px;line-height:20px;color:#333333;">Tap the button to open your job chat. This link is only for you, so please do not forward it.</p>
+      <p style="margin:8px 0 0 0;font-size:14px;line-height:20px;color:#333333;">Open it within 7 days. Keep using the same browser to come back to this chat.</p>
     </div>
   </div>
 </body>
@@ -62,8 +62,8 @@ export function renderArtisanJobEmail(params: {
     '',
     `Open the job chat: ${params.link}`,
     '',
-    "No account needed. Enter your email and we'll send you a 6-digit code to open the chat.",
-    'This link is for you and expires in 7 days.',
+    'Tap the button to open your job chat. This link is only for you, so please do not forward it.',
+    'Open it within 7 days. Keep using the same browser to come back to this chat.',
   ]
     .filter((line) => line !== '')
     .join('\n');

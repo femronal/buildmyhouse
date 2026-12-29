@@ -1,10 +1,14 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ProjectChatService } from './project-chat.service';
+import { NextStepService } from '../next-step/next-step.service';
 
 @Controller()
 export class ProjectChatController {
-  constructor(private readonly chats: ProjectChatService) {}
+  constructor(
+    private readonly chats: ProjectChatService,
+    private readonly nextStep: NextStepService,
+  ) {}
 
   @Get('project-invites/:token')
   preview(@Param('token') token: string) {
@@ -19,6 +23,21 @@ export class ProjectChatController {
   @Post('project-invites/:token/verify')
   verify(@Param('token') token: string, @Body() body: { email: string; code: string }) {
     return this.chats.verifyInviteCode(token, body.email, body.code);
+  }
+
+  @Post('project-invites/:token/sign-in')
+  requestSignIn(@Param('token') token: string) {
+    return this.chats.requestInviteSignIn(token);
+  }
+
+  @Post('project-invites/sign-in/:token')
+  consumeSignIn(@Param('token') token: string) {
+    return this.chats.consumeInviteSignIn(token);
+  }
+
+  @Post('project-invites/sign-in/:token/again')
+  resendSignIn(@Param('token') token: string) {
+    return this.chats.resendInviteSignIn(token);
   }
 
   @Get('projects/:projectId/contractor-chats')
@@ -39,12 +58,35 @@ export class ProjectChatController {
 
   @Get('projects/:projectId/contractor-chats/open')
   @UseGuards(JwtAuthGuard)
-  open(
+  async open(
     @Req() req: { user: { sub: string; role: string } },
     @Param('projectId') projectId: string,
     @Query('contractorId') contractorId?: string,
   ) {
-    return this.chats.openContractorChat(req.user.sub, req.user.role, projectId, contractorId);
+    const chat = await this.chats.openContractorChat(req.user.sub, req.user.role, projectId, contractorId);
+    const conversationId = (chat as { conversationId?: string }).conversationId;
+    const next = await this.nextStep.forProject(req.user.sub, req.user.role, projectId, conversationId).catch(() => ({ card: null }));
+    return { ...chat, nextStep: next.card };
+  }
+
+  @Get('projects/:projectId/next-step')
+  @UseGuards(JwtAuthGuard)
+  nextStepCard(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('projectId') projectId: string,
+    @Query('conversationId') conversationId?: string,
+  ) {
+    return this.nextStep.forProject(req.user.sub, req.user.role, projectId, conversationId);
+  }
+
+  @Post('projects/:projectId/next-step/:cardId')
+  @UseGuards(JwtAuthGuard)
+  recordNextStep(
+    @Req() req: { user: { sub: string } },
+    @Param('cardId') cardId: string,
+    @Body() body: { action: 'tapped' | 'dismissed' | 'tutorial' | 'done' | 'ignored' },
+  ) {
+    return this.nextStep.record(req.user.sub, cardId, body.action);
   }
 
   @Get('projects/:projectId/scopes/:contractorId/dashboard')

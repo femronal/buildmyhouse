@@ -45,13 +45,20 @@ describe('start my job chat', () => {
     const review = page.slice(page.indexOf('function Review'), page.indexOf('function Sent'));
     const openAt = review.indexOf('beginStartChatOpen()');
     const chatAt = review.indexOf('router.replace(`/job-chats/${saved.jobChatId}`');
-    const inviteAt = review.indexOf('router.replace(`/j/${saved.inviteToken}`');
     const clearAt = review.indexOf('clearStartDraft()');
     expect(openAt).toBeGreaterThan(-1);
     expect(chatAt).toBeGreaterThan(openAt);
-    expect(inviteAt).toBeGreaterThan(openAt);
     expect(clearAt).toBeGreaterThan(chatAt);
     expect(page).toContain('isOpeningStartChat()');
     expect(review).not.toContain('clearStartIdentity()');
+  });
+
+  it('asks an existing homeowner to check email instead of opening a code screen', () => {
+    const review = page.slice(page.indexOf('function Review'), page.indexOf('function Sent'));
+    expect(review).toContain('Check your email');
+    expect(review).toContain('Tap Open my chat in the email we sent you.');
+    expect(review).toContain('saved.checkEmail');
+    expect(review).not.toContain('6-digit');
+    expect(review).not.toContain('inviteToken');
   });
 });

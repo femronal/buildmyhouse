@@ -117,31 +117,50 @@ export default function TalkToBuildMyHouseScreen() {
           role="Only you and BuildMyHouse"
           onBack={() => leaveScreen(router, backFallback)}
         />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
-          {switcher.map((item) => {
-            const active = general ? item.id === 'general' : item.id === projectId;
-            return (
-              <Pressable
-                key={item.id}
-                onPress={() => router.replace((from ? `${item.href}${item.href.includes('?') ? '&' : '?'}from=${from}` : item.href) as never)}
-                style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: active ? '#111' : '#f3f4f6', flexDirection: 'row', gap: 6, alignItems: 'center' }}
-              >
-                <Text style={{ color: active ? '#fff' : '#111', fontFamily: 'Poppins_600SemiBold' }}>{item.label}</Text>
-                {item.unread > 0 ? (
-                  <View style={{ minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#C6F432', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-                    <Text style={{ color: '#111', fontSize: 11, fontFamily: 'Poppins_700Bold' }}>{item.unread > 99 ? '99+' : item.unread}</Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        {switcher.length > 1 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0, maxHeight: 56 }}
+            contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 8, gap: 8, alignItems: 'center' }}
+          >
+            {switcher.map((item) => {
+              const active = general ? item.id === 'general' : item.id === projectId;
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => router.replace((from ? `${item.href}${item.href.includes('?') ? '&' : '?'}from=${from}` : item.href) as never)}
+                  style={{
+                    borderRadius: 999,
+                    paddingHorizontal: 14,
+                    height: 36,
+                    justifyContent: 'center',
+                    backgroundColor: active ? '#111' : '#f3f4f6',
+                    flexDirection: 'row',
+                    gap: 6,
+                    alignItems: 'center',
+                    alignSelf: 'flex-start',
+                    flexGrow: 0,
+                    flexShrink: 0,
+                  }}
+                >
+                  <Text style={{ color: active ? '#fff' : '#111', fontFamily: 'Poppins_600SemiBold' }}>{item.label}</Text>
+                  {item.unread > 0 ? (
+                    <View style={{ minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#C6F432', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+                      <Text style={{ color: '#111', fontSize: 11, fontFamily: 'Poppins_700Bold' }}>{item.unread > 99 ? '99+' : item.unread}</Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
         {!general ? (
-          <View style={{ flexDirection: 'row', paddingHorizontal: 12, paddingBottom: 10, gap: 8 }}>
-            <Pressable onPress={() => setTab('talk')} style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: tab === 'talk' ? '#111' : '#f3f4f6' }}>
+          <View style={{ flexDirection: 'row', flexGrow: 0, paddingHorizontal: 12, paddingBottom: 10, gap: 8 }}>
+            <Pressable onPress={() => setTab('talk')} style={{ borderRadius: 999, paddingHorizontal: 14, height: 36, justifyContent: 'center', backgroundColor: tab === 'talk' ? '#111' : '#f3f4f6' }}>
               <Text style={{ color: tab === 'talk' ? '#fff' : '#111', fontFamily: 'Poppins_600SemiBold' }}>Chat with BuildMyHouse</Text>
             </Pressable>
-            <Pressable onPress={() => setTab('disputes')} style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: tab === 'disputes' ? '#111' : '#f3f4f6' }}>
+            <Pressable onPress={() => setTab('disputes')} style={{ borderRadius: 999, paddingHorizontal: 14, height: 36, justifyContent: 'center', backgroundColor: tab === 'disputes' ? '#111' : '#f3f4f6' }}>
               <Text style={{ color: tab === 'disputes' ? '#fff' : '#111', fontFamily: 'Poppins_600SemiBold' }}>Stage disputes</Text>
             </Pressable>
           </View>

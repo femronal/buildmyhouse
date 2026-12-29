@@ -3,20 +3,22 @@ import { CONTACT_BLOCKED_LINE, detectContact } from './job-chat.policy';
 
 describe('job chat intake', () => {
   const prisma: any = {
-    user: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
+    user: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
     notification: { createMany: jest.fn() },
     conversation: { create: jest.fn(), update: jest.fn() },
     jobChat: { findUnique: jest.fn(), update: jest.fn(), findFirst: jest.fn() },
     jobInvitation: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn(), create: jest.fn() },
     jobAccessCode: { count: jest.fn(), create: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
     jobParticipant: { count: jest.fn(), findFirst: jest.fn(), create: jest.fn() },
+    jobInviteDevice: { findFirst: jest.fn(), create: jest.fn() },
+    jobSignInToken: { create: jest.fn(), count: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn() },
     jobChatEvent: { create: jest.fn() },
     message: { create: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
     contractor: { create: jest.fn() },
     contactShareFlag: { create: jest.fn() },
   };
   const jwt = { generateToken: jest.fn().mockResolvedValue('session-token') };
-  const email = { send: jest.fn().mockResolvedValue(undefined) };
+  const email = { send: jest.fn().mockResolvedValue(true) };
   const ws = { emitNewMessage: jest.fn(), sendNotificationToRole: jest.fn().mockResolvedValue({ count: 1 }) };
   const openai = {};
   const service = new JobChatService(prisma, jwt as never, email as never, ws as never, openai as never);
@@ -34,6 +36,11 @@ describe('job chat intake', () => {
     prisma.user.update.mockResolvedValue({});
     prisma.jobParticipant.findFirst.mockResolvedValue(null);
     prisma.jobParticipant.create.mockResolvedValue({ id: 'part-1' });
+    prisma.jobInvitation.findUnique.mockResolvedValue({ id: 'inv-home' });
+    prisma.jobSignInToken.create.mockResolvedValue({});
+    prisma.jobSignInToken.count.mockResolvedValue(0);
+    prisma.jobInviteDevice.findFirst.mockResolvedValue(null);
+    prisma.jobInviteDevice.create.mockResolvedValue({ sessionId: 'sess-1' });
   });
 
   it('creates a homeowner account for a new email and opens the chat', async () => {
@@ -84,10 +91,11 @@ describe('job chat intake', () => {
     expect(prisma.user.create).not.toHaveBeenCalled();
     expect(result.token).toBeNull();
     expect(result.needsVerification).toBe(true);
-    expect(result.inviteToken).toBeTruthy();
+    expect(result.inviteToken).toBeNull();
+    expect(result.checkEmail).toBe(true);
   });
 
-  it('lets an invited artisan join from the email without an existing account', async () => {
+  it('lets an invited artisan join from the first open of the link', async () => {
     const token = 'a'.repeat(64);
     prisma.jobInvitation.findUnique.mockResolvedValue({
       id: 'inv-1',
@@ -97,23 +105,25 @@ describe('job chat intake', () => {
       name: 'Tunde',
       revokedAt: null,
       declinedAt: null,
+      consumedAt: null,
+      claimedAt: null,
+      emailLinkOnly: false,
       expiresAt: new Date(Date.now() + 86400000),
-      jobChat: { id: 'job-1', serviceCategory: 'Plumbing', city: 'Abuja', state: 'FCT' },
-    });
-    prisma.jobAccessCode.findFirst.mockResolvedValue({
-      id: 'code-1',
-      attempts: 0,
-      expiresAt: new Date(Date.now() + 600000),
-      codeHash: require('crypto').createHash('sha256').update('123456').digest('hex'),
+      tokenHash: require('crypto').createHash('sha256').update(token).digest('hex'),
+      jobChat: { id: 'job-1', serviceCategory: 'Plumbing', city: 'Abuja', state: 'FCT', homeownerUserId: 'home-1', activeProviderUserId: null, projectContractorId: null },
     });
     prisma.user.findUnique.mockResolvedValue(null);
     prisma.user.create.mockResolvedValue({ id: 'artisan-1', email: 'tunde@example.com', role: 'general_contractor' });
     prisma.contractor.create.mockResolvedValue({ id: 'con-1' });
-    prisma.jobAccessCode.update.mockResolvedValue({});
+    prisma.jobInvitation.updateMany.mockResolvedValue({ count: 1 });
     prisma.jobParticipant.count.mockResolvedValue(0);
+    prisma.jobParticipant.create.mockResolvedValue({});
+    prisma.jobInviteDevice.findFirst.mockResolvedValue(null);
+    prisma.jobInviteDevice.create.mockResolvedValue({ sessionId: 'sess-1' });
+    prisma.jobChatEvent.create.mockResolvedValue({});
     jwt.generateToken.mockResolvedValue('artisan-token');
 
-    const result = await service.verifyCode(token, 'tunde@example.com', '123456');
+    const result = await service.claimInvitation(token, 'b'.repeat(64));
 
     expect(prisma.user.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -126,7 +136,137 @@ describe('job chat intake', () => {
       }),
     );
     expect(prisma.contractor.create).toHaveBeenCalled();
-    expect(result).toMatchObject({ token: 'artisan-token', jobChatId: 'job-1', role: 'provider' });
+    expect(result).toMatchObject({ token: 'artisan-token', jobChatId: 'job-1', role: 'provider', needsAccept: true });
+    expect(result).not.toHaveProperty('deviceSecret');
+  });
+
+  it('opens an invite that has no email with a managed participant', async () => {
+    const token = 'c'.repeat(64);
+    prisma.jobInvitation.findUnique.mockResolvedValue({
+      id: 'inv-2',
+      jobChatId: 'job-1',
+      role: 'homeowner',
+      email: null,
+      name: 'Ada',
+      revokedAt: null,
+      declinedAt: null,
+      consumedAt: null,
+      claimedAt: null,
+      emailLinkOnly: false,
+      expiresAt: new Date(Date.now() + 86400000),
+      tokenHash: require('crypto').createHash('sha256').update(token).digest('hex'),
+      jobChat: { id: 'job-1', serviceCategory: 'Painting', city: 'Lagos', state: 'Lagos', homeownerUserId: null, activeProviderUserId: null, projectContractorId: null },
+    });
+    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.user.create.mockResolvedValue({ id: 'home-2', email: 'managed.inv-2@participants.buildmyhouse.invalid', role: 'homeowner' });
+    prisma.jobInvitation.updateMany.mockResolvedValue({ count: 1 });
+    jwt.generateToken.mockResolvedValue('home-token');
+
+    const result = await service.claimInvitation(token, 'd'.repeat(64));
+    expect(prisma.user.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ email: 'managed.inv-2@participants.buildmyhouse.invalid' }),
+    }));
+    expect(result).toMatchObject({ token: 'home-token', jobChatId: 'job-1', role: 'homeowner' });
+  });
+
+  it('refuses a second browser after the link is claimed', async () => {
+    const token = 'e'.repeat(64);
+    prisma.jobInvitation.findUnique.mockResolvedValue({
+      id: 'inv-1',
+      jobChatId: 'job-1',
+      role: 'provider',
+      email: 'tunde@example.com',
+      revokedAt: null,
+      declinedAt: null,
+      consumedAt: new Date(),
+      claimedAt: new Date(),
+      emailLinkOnly: false,
+      expiresAt: new Date(Date.now() - 86400000),
+      tokenHash: require('crypto').createHash('sha256').update(token).digest('hex'),
+      jobChat: { id: 'job-1', homeownerUserId: 'home-1', activeProviderUserId: null },
+    });
+    prisma.jobInviteDevice.findFirst.mockResolvedValue(null);
+    await expect(service.claimInvitation(token, 'f'.repeat(64))).rejects.toThrow(/already open on another phone/);
+  });
+
+  it('lets the same browser reopen after the login expires', async () => {
+    const token = 'e'.repeat(64);
+    const secret = 'f'.repeat(64);
+    prisma.jobInvitation.findUnique.mockResolvedValue({
+      id: 'inv-1',
+      jobChatId: 'job-1',
+      role: 'homeowner',
+      email: 'james@example.com',
+      revokedAt: null,
+      declinedAt: null,
+      consumedAt: new Date(),
+      claimedAt: new Date(),
+      expiresAt: new Date(Date.now() - 86400000),
+      tokenHash: require('crypto').createHash('sha256').update(token).digest('hex'),
+      jobChat: { id: 'job-1' },
+    });
+    prisma.jobInviteDevice.findFirst.mockResolvedValue({ userId: 'user-1', sessionId: 'sess-1' });
+    prisma.user.findUnique.mockResolvedValue({ id: 'user-1', email: 'james@example.com', role: 'homeowner' });
+    prisma.jobChat.findUnique.mockResolvedValue({
+      id: 'job-1',
+      participants: [{ userId: 'user-1', role: 'homeowner', leftAt: null }],
+      invitations: [],
+      agreements: [],
+      flags: [],
+      events: [],
+    });
+    jwt.generateToken.mockResolvedValue('fresh-token');
+    const result = await service.reopenInvitation(token, secret);
+    expect(result).toMatchObject({ token: 'fresh-token', jobChatId: 'job-1' });
+  });
+
+  it('does not claim a link from a preview lookup', async () => {
+    const token = 'a'.repeat(64);
+    prisma.jobInvitation.findUnique.mockResolvedValue({
+      id: 'inv-1',
+      jobChatId: 'job-1',
+      role: 'provider',
+      email: 'tunde@example.com',
+      revokedAt: null,
+      declinedAt: null,
+      consumedAt: null,
+      claimedAt: null,
+      expiresAt: new Date(Date.now() + 86400000),
+      tokenHash: require('crypto').createHash('sha256').update(token).digest('hex'),
+      jobChat: { id: 'job-1', title: 'Leak', serviceCategory: 'Plumbing', city: 'Abuja', state: 'FCT', urgency: 'soon', activeProviderUserId: null },
+    });
+    prisma.user.findUnique.mockResolvedValue(null);
+    await service.preview(token);
+    expect(prisma.jobInvitation.updateMany).not.toHaveBeenCalled();
+    expect(prisma.jobParticipant.create).not.toHaveBeenCalled();
+  });
+
+  it('resends a start sign-in email without cancelling the invite or returning a token', async () => {
+    prisma.jobChat.findUnique.mockResolvedValue({
+      id: 'job-1',
+      reference: 'JC1',
+      homeownerUserId: null,
+      participants: [],
+      invitations: [{ id: 'inv-home', role: 'homeowner', email: 'james@example.com', emailLinkOnly: true, tokenHash: 'hash-1', revokedAt: null }],
+      agreements: [],
+      flags: [],
+      events: [],
+    });
+    prisma.jobSignInToken.count.mockResolvedValue(0);
+    prisma.jobInvitation.findUnique.mockResolvedValue({ id: 'inv-home' });
+
+    const result = await service.resumeStartChat('job-1');
+
+    expect(result.inviteToken).toBeNull();
+    expect(result.token).toBeNull();
+    expect(result.checkEmail).toBe(true);
+    expect(prisma.jobInvitation.updateMany).not.toHaveBeenCalled();
+    expect(email.send).toHaveBeenCalled();
+  });
+
+  it('refuses the old email code endpoints', async () => {
+    await expect(service.verifyCode('token', 'tunde@example.com', '123456')).rejects.toThrow(/opens from the link/);
+    await expect(service.requestCode('token', 'tunde@example.com')).rejects.toThrow(/opens from the link/);
   });
 
   it('rejects a contractor email without changing that account', async () => {

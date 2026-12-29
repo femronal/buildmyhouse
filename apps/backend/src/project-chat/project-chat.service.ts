@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { createHash, randomBytes, randomInt } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtAuthService } from '../auth/jwt-auth.service';
@@ -35,8 +35,6 @@ import {
 import { JobChatService } from '../job-chat/job-chat.service';
 
 const INVITE_DAYS = 7;
-const CODE_MINUTES = 10;
-const MAX_CODE_ATTEMPTS = 5;
 export const TALK_EMPTY_STATE =
   'Ask BuildMyHouse a question, get help with your project, or ask us to mediate.';
 
@@ -697,49 +695,96 @@ export class ProjectChatService {
     };
   }
 
-  async requestInviteCode(token: string, emailRaw: string, name?: string) {
+  async requestInviteCode(_token: string, _emailRaw: string, _name?: string) {
+    throw new BadRequestException('This chat now opens from a sign-in email. Ask for a new Open my chat link.');
+  }
+
+  async verifyInviteCode(_token: string, _emailRaw: string, _code: string) {
+    throw new BadRequestException('This chat now opens from a sign-in email. Ask for a new Open my chat link.');
+  }
+
+  async requestInviteSignIn(token: string) {
     const row = await this.invite(token);
-    const email = emailRaw.trim().toLowerCase();
-    if (row.email.toLowerCase() !== email) throw new BadRequestException('Use the email this invite was made for.');
-    const recent = await this.prisma.projectContractorCode.count({
+    const email = row.email.trim().toLowerCase();
+    const recent = await this.prisma.projectSignInToken.count({
       where: { projectContractorId: row.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } },
     });
-    if (recent >= 3) throw new BadRequestException('Too many codes. Wait 10 minutes and try again.');
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await this.prisma.projectContractorCode.create({
+    if (recent >= 3) throw new BadRequestException('Too many sign-in emails. Wait 10 minutes and try again.');
+    const signToken = randomBytes(32).toString('hex');
+    await this.prisma.projectSignInToken.create({
       data: {
         projectContractorId: row.id,
         email,
-        codeHash: sha256(code),
-        expiresAt: new Date(Date.now() + CODE_MINUTES * 60 * 1000),
+        tokenHash: sha256(signToken),
+        expiresAt: new Date(Date.now() + 30 * 60 * 1000),
       },
     });
-    if (name && !row.name) {
-      await this.prisma.projectContractor.update({ where: { id: row.id }, data: { name: name.trim() } });
-    }
-    await this.mail(email, 'Your BuildMyHouse code', `Your code is ${code}. It expires in ${CODE_MINUTES} minutes.`);
+    const base = (process.env.JOB_CHAT_PROVIDER_URL || 'https://gc.buildmyhouse.app').replace(/\/$/, '');
+    const link = `${base}/s/${signToken}`;
+    const sent = await this.email.send({
+      to: email,
+      subject: 'Open my chat',
+      text: `Open my chat:\n\n${link}\n\nThis link works once and lasts 30 minutes.`,
+      html: `<p><a href="${link}" style="display:inline-block;background:#C6F432;color:#0A1628;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:15px;font-weight:700;">Open my chat</a></p><p>${link}</p><p>This link works once and lasts 30 minutes.</p>`,
+    }).catch(() => false);
+    if (!sent) throw new BadRequestException('The sign-in email was not sent. Try again.');
     return { ok: true };
   }
 
-  async verifyInviteCode(token: string, emailRaw: string, code: string) {
-    const row = await this.invite(token);
-    const email = emailRaw.trim().toLowerCase();
-    const stored = await this.prisma.projectContractorCode.findFirst({
-      where: { projectContractorId: row.id, email, consumedAt: null },
-      orderBy: { createdAt: 'desc' },
+  async resendInviteSignIn(signToken: string) {
+    const hash = sha256(signToken);
+    const stored = await this.prisma.projectSignInToken.findUnique({ where: { tokenHash: hash } });
+    if (!stored) throw new ForbiddenException('This sign-in link is no longer valid');
+    const row = await this.prisma.projectContractor.findUnique({ where: { id: stored.projectContractorId } });
+    if (!row) throw new NotFoundException('This link is not valid.');
+    const recent = await this.prisma.projectSignInToken.count({
+      where: { projectContractorId: row.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } },
     });
-    if (!stored || stored.expiresAt < new Date()) throw new BadRequestException('That code has expired. Ask for a new one.');
-    if (stored.attempts >= MAX_CODE_ATTEMPTS) throw new ForbiddenException('Too many tries. Wait 10 minutes and ask for a new code.');
-    if (stored.codeHash !== sha256(code.trim())) {
-      await this.prisma.projectContractorCode.update({ where: { id: stored.id }, data: { attempts: { increment: 1 } } });
-      throw new BadRequestException('That code is not right.');
+    if (recent >= 3) throw new BadRequestException('Too many sign-in emails. Wait 10 minutes and try again.');
+    const next = randomBytes(32).toString('hex');
+    await this.prisma.projectSignInToken.create({
+      data: {
+        projectContractorId: row.id,
+        email: stored.email,
+        tokenHash: sha256(next),
+        expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+      },
+    });
+    const base = (process.env.JOB_CHAT_PROVIDER_URL || 'https://gc.buildmyhouse.app').replace(/\/$/, '');
+    const link = `${base}/s/${next}`;
+    const sent = await this.email.send({
+      to: stored.email,
+      subject: 'Open my chat',
+      text: `Open my chat:\n\n${link}\n\nThis link works once and lasts 30 minutes.`,
+      html: `<p><a href="${link}" style="display:inline-block;background:#C6F432;color:#0A1628;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:15px;font-weight:700;">Open my chat</a></p><p>${link}</p><p>This link works once and lasts 30 minutes.</p>`,
+    }).catch(() => false);
+    if (!sent) throw new BadRequestException('The sign-in email was not sent. Try again.');
+    return { ok: true };
+  }
+
+  async consumeInviteSignIn(signToken: string) {
+    const hash = sha256(signToken);
+    const stored = await this.prisma.projectSignInToken.findUnique({ where: { tokenHash: hash } });
+    if (!stored || stored.consumedAt || stored.expiresAt < new Date()) {
+      throw new ForbiddenException('This sign-in link is no longer valid');
     }
+    const taken = await this.prisma.projectSignInToken.updateMany({
+      where: { id: stored.id, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+    if (taken.count !== 1) throw new ForbiddenException('This sign-in link is no longer valid');
+    await this.prisma.projectSignInToken.updateMany({
+      where: { projectContractorId: stored.projectContractorId, consumedAt: null, id: { not: stored.id } },
+      data: { consumedAt: new Date() },
+    });
+    const row = await this.prisma.projectContractor.findUnique({ where: { id: stored.projectContractorId } });
+    if (!row) throw new NotFoundException('This link is not valid.');
+    const email = stored.email;
     const existing = await this.prisma.user.findUnique({ where: { email } });
-    if (existing && !accountRoleFits('provider', existing.role)) {
+    if (existing && existing.role !== 'admin' && !accountRoleFits('provider', existing.role)) {
       throw new ForbiddenException('This email already belongs to a different kind of BuildMyHouse account. It was not changed.');
     }
     const user = existing || await this.createContractorUser(row.name, email, row.role);
-    await this.prisma.projectContractorCode.update({ where: { id: stored.id }, data: { consumedAt: new Date() } });
     await this.prisma.projectContractor.update({
       where: { id: row.id },
       data: { contractorUserId: user.id, status: 'joined', inviteConsumedAt: new Date() },

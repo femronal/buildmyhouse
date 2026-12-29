@@ -62,8 +62,25 @@ describe('contractor project chat cards', () => {
     const invite = read('app/p/[token].tsx');
     expect(chat).toContain('needsJobChat');
     expect(chat).toContain('/job-chats/${ownChat.jobChatId}');
-    expect(invite).toContain('body.jobChatId');
-    expect(invite).toContain('/job-chats/${body.jobChatId}');
+    expect(chat).toContain('nextStep');
+    expect(chat).toContain('add_materials');
+    expect(chat).toContain('team_and_files');
+    expect(chat).toContain('stage_ready');
+    expect(read('components/job-chat/JobChatRoom.tsx')).toContain('theme="dark"');
+    const room = fs.readFileSync(path.join(root, '../../packages/shared-ui/src/job-chat/JobChatRoom.tsx'), 'utf8');
+    expect(room).toContain("theme = 'light'");
+    expect(room).toContain('#0A1628');
+    expect(room).toContain('thread.nextStep');
+    expect(room).toContain('composerFocused ? null');
+    expect(room).toContain('Check your quote');
+    expect(room).toContain('bank_blocked');
+    expect(invite).toContain('Email a sign-in link');
+    expect(invite).not.toContain('6 digit code');
+    expect(read('app/j/[token].tsx')).toContain('Opening your chat');
+    expect(read('app/j/[token].tsx')).toContain('/claim');
+    expect(read('app/j/[token].tsx')).not.toContain('6-digit');
+    expect(read('app/s/[token].tsx')).toContain('/job-chats/sign-in/');
+    expect(read('app/s/[token].tsx')).toContain('Email a new sign-in link');
   });
 
   it('shows group rows in Messages and opens that group', () => {

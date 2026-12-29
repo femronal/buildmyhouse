@@ -137,6 +137,7 @@ export class StartRequestsService {
       token: chat.token,
       needsVerification: chat.needsVerification,
       inviteToken: chat.inviteToken,
+      checkEmail: Boolean((chat as { checkEmail?: boolean }).checkEmail),
     };
   }
 }

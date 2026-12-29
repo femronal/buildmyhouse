@@ -1,18 +1,15 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import Head from 'expo-router/head';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { API_BASE_URL } from '@/lib/api';
-import { storeAuthToken } from '@/lib/auth';
 
 export default function ProjectInviteScreen() {
   const params = useLocalSearchParams<{ token?: string }>();
   const token = String(params.token || '');
-  const router = useRouter();
   const [preview, setPreview] = useState<{ name: string; role: string; projectName: string; city?: string } | null>(null);
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -20,82 +17,55 @@ export default function ProjectInviteScreen() {
     fetch(`${API_BASE_URL}/project-invites/${token}`)
       .then(async (response) => {
         const body = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(body.message || 'This link has expired. Ask BuildMyHouse for a new one.');
+        if (!response.ok) throw new Error(body.message || 'This link has expired. Ask BuildMyHouse for a new link.');
         setPreview(body);
-        if (body.name) setEmail('');
       })
       .catch((err) => setError(err.message));
   }, [token]);
 
-  const continueWithCode = async () => {
+  const sendSignIn = async () => {
     setError('');
     setBusy(true);
     try {
-      if (!sent) {
-        const response = await fetch(`${API_BASE_URL}/project-invites/${token}/code`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email }),
-        });
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(body.message || 'Could not send the code.');
-        setSent(true);
-        return;
-      }
-      const response = await fetch(`${API_BASE_URL}/project-invites/${token}/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, code }),
-      });
+      const response = await fetch(`${API_BASE_URL}/project-invites/${token}/sign-in`, { method: 'POST' });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || 'Could not open the chat.');
-      await storeAuthToken(body.token);
-      router.replace((body.jobChatId ? `/job-chats/${body.jobChatId}` : `/contractor/chat?projectId=${body.projectId}`) as any);
+      if (!response.ok) throw new Error(body.message || 'The sign-in email was not sent. Try again.');
+      setSent(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not continue.');
+      setError(err instanceof Error ? err.message : 'The sign-in email was not sent. Try again.');
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <ScrollView className="flex-1 bg-white" contentContainerStyle={{ padding: 24, paddingTop: 80 }}>
-      <Text className="text-xs text-gray-500" style={{ fontFamily: 'Poppins_700Bold' }}>BUILDMYHOUSE</Text>
-      <Text className="text-3xl text-black mt-3" style={{ fontFamily: 'Poppins_700Bold' }}>
-        {preview ? `${preview.projectName}` : 'Opening your invite'}
+    <ScrollView style={{ flex: 1, backgroundColor: '#0A1628' }} contentContainerStyle={{ padding: 24, paddingTop: 80 }}>
+      <Head>
+        <meta name="referrer" content="no-referrer" />
+      </Head>
+      <Text style={{ fontSize: 12, color: '#C6F432', fontFamily: 'Poppins_700Bold' }}>BUILDMYHOUSE</Text>
+      <Text style={{ fontSize: 32, color: '#fff', marginTop: 12, fontFamily: 'Poppins_700Bold' }}>
+        {preview ? preview.projectName : 'Opening your invite'}
       </Text>
       {preview ? (
-        <Text className="text-gray-600 mt-2" style={{ fontFamily: 'Poppins_400Regular' }}>
-          You were added as {preview.role}{preview.city ? ` in ${preview.city}` : ''}. Enter the email this invite was sent to, then the code.
+        <Text style={{ color: '#CBD5E1', marginTop: 8, fontFamily: 'Poppins_400Regular' }}>
+          You were added as {preview.role}{preview.city ? ` in ${preview.city}` : ''}. We will email a sign-in link to the address on this invite.
         </Text>
       ) : null}
-      {error ? <Text className="text-red-600 mt-4" style={{ fontFamily: 'Poppins_400Regular' }}>{error}</Text> : null}
-      <TextInput
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        keyboardType="email-address"
-        placeholder="Email address"
-        placeholderTextColor="#A3A3A3"
-        className="border border-gray-200 rounded-2xl px-4 py-3 mt-6"
-        style={{ fontFamily: 'Poppins_400Regular', fontSize: 16 }}
-      />
       {sent ? (
-        <TextInput
-          value={code}
-          onChangeText={setCode}
-          keyboardType="number-pad"
-          placeholder="6 digit code"
-          placeholderTextColor="#A3A3A3"
-          className="border border-gray-200 rounded-2xl px-4 py-3 mt-3"
-          style={{ fontFamily: 'Poppins_400Regular', fontSize: 16 }}
-        />
+        <Text style={{ color: '#fff', marginTop: 16, fontFamily: 'Poppins_400Regular' }}>
+          Check your email. Tap Open my chat.
+        </Text>
       ) : null}
-      <Pressable onPress={continueWithCode} disabled={busy} className="bg-[#C6F432] rounded-full py-4 items-center mt-6">
-        {busy ? <ActivityIndicator color="#111" /> : (
-          <Text className="text-black" style={{ fontFamily: 'Poppins_700Bold' }}>{sent ? 'Open the chat' : 'Email me a code'}</Text>
-        )}
-      </Pressable>
+      {error ? <Text style={{ color: '#FCA5A5', marginTop: 16, fontFamily: 'Poppins_400Regular' }}>{error}</Text> : null}
+      {!preview && !error ? <ActivityIndicator color="#C6F432" style={{ marginTop: 24 }} /> : null}
+      {preview ? (
+        <Pressable onPress={() => { void sendSignIn(); }} disabled={busy} style={{ backgroundColor: '#C6F432', borderRadius: 999, paddingVertical: 16, alignItems: 'center', marginTop: 24 }}>
+          {busy ? <ActivityIndicator color="#0A1628" /> : (
+            <Text style={{ color: '#0A1628', fontFamily: 'Poppins_700Bold' }}>{sent ? 'Send the email again' : 'Email a sign-in link'}</Text>
+          )}
+        </Pressable>
+      ) : null}
     </ScrollView>
   );
 }

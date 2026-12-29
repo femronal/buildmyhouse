@@ -922,6 +922,9 @@ function Review({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [contractorEmail, setContractorEmail] = useState(false);
+  const [checkEmail, setCheckEmail] = useState(() => (
+    Platform.OS === 'web' && typeof sessionStorage !== 'undefined' && sessionStorage.getItem('bmh.startCheckEmail') === '1'
+  ));
   const rows = reviewRows(path, answers, { name, email, whatsapp });
   const showPlans = path.id === 'build' && answers.plans === 'ready-made';
 
@@ -966,10 +969,11 @@ function Review({
       clearStartDraft();
       return;
     }
-    if (saved.needsVerification && saved.inviteToken) {
+    if (saved.checkEmail || saved.needsVerification) {
+      if (Platform.OS === 'web' && typeof sessionStorage !== 'undefined') sessionStorage.setItem('bmh.startCheckEmail', '1');
+      finishStartChatOpen();
       setSending(false);
-      router.replace(`/j/${saved.inviteToken}` as never);
-      clearStartDraft();
+      setCheckEmail(true);
       return;
     }
     const existing = await getAuthToken();
@@ -983,6 +987,34 @@ function Review({
     setSending(false);
     setError('Open the job chat from the email we sent, or try again.');
   };
+
+  if (checkEmail) {
+    return (
+      <View>
+        <Heading title="Check your email" helper="Tap Open my chat in the email we sent you." wide={false} />
+        {error ? (
+          <Text style={{ fontFamily: 'Poppins_400Regular', fontSize: 14, color: '#B91C1C', marginTop: 16 }}>{error}</Text>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          disabled={sending}
+          onPress={() => void send()}
+          style={{
+            marginTop: 24,
+            minHeight: 56,
+            borderRadius: 999,
+            backgroundColor: GREEN,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text style={{ fontFamily: 'Poppins_600SemiBold', fontSize: 16, color: '#fff' }}>
+            {sending ? 'Sending the email…' : 'Send the email again'}
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <View>

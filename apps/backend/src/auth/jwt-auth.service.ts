@@ -11,6 +11,8 @@ export interface JWTPayload {
   /** Set on affiliate portal sessions. These tokens are not homeowner or admin sessions. */
   kind?: 'partner';
   referrerId?: string;
+  /** Job-chat invite session. Revoked when admin sends a new link. */
+  sid?: string;
   iat?: number;
   exp?: number;
 }
@@ -51,12 +53,14 @@ export class JwtAuthService {
     role: string,
     expiresIn = '30d',
     aav?: number,
+    sessionId?: string,
   ): Promise<string> {
     const payload: JWTPayload = {
       sub: userId,
       email,
       role,
       ...(role === 'admin' && aav !== undefined ? { aav } : {}),
+      ...(sessionId ? { sid: sessionId } : {}),
     };
 
     const secret = this.configService.get<string>('JWT_SECRET');

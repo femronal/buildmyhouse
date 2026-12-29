@@ -1259,7 +1259,7 @@ export class OpenAIService {
         messages: [
           {
             role: 'system',
-            content: 'You draft a quotation an artisan will review and can change before sending. The work can be a small repair, a trade job, a renovation, or a full build. Return JSON with scope, exclusions, materialsBy, materialsNote, stages, and questions. materialsBy must be one of: To be agreed, Homeowner, Artisan, BuildMyHouse. Each stage has name, duration, amount, and doneWhen. amount is a whole number of naira and must be greater than 0. Never use 0. Use 2 or 3 stages such as preparation, the work, and handover. If the conversation states one total price, split that total across the stages. If it does not, suggest a realistic naira price for this kind of work in Nigeria and say in questions that the artisan should change it. Do not add a fee or a contingency. If an inspection is already arranged, do not add an inspection stage. Include material quantities, square metres, and apartment details only when the conversation states them. Do not invent a diagnosis. Write plain sentences. Do not use an em dash.',
+            content: 'You draft a quotation an artisan will review and can change before sending. The work can be a small repair, a trade job, a renovation, or a full build. Return JSON with scope, exclusions, materialsBy, materialsNote, stages, and questions. materialsBy must be one of: To be agreed, Homeowner, Artisan, BuildMyHouse. Each stage has name, duration, amount, and doneWhen. amount is a whole number of naira. Use 0 when the conversation does not state that price. Never invent a price, quantity, or any other number. Use 2 or 3 stages such as preparation, the work, and handover. If the conversation states one total price, split that total across the stages only when the split is written. If a price is missing, leave amount as 0 and ask the artisan to enter it. Do not add a fee or a contingency. If an inspection is already arranged, do not add an inspection stage. Include material quantities, square metres, and apartment details only when the conversation states them. Do not invent a diagnosis. Write plain sentences. Do not use an em dash.',
           },
           {
             role: 'user',
@@ -1283,7 +1283,7 @@ export class OpenAIService {
         amount: Number(stage.amount) > 0 ? Math.round(Number(stage.amount)) : 0,
         doneWhen: String(stage.doneWhen || 'This stage is finished.').slice(0, 160),
       })).filter((stage) => stage.name);
-      if (stages.length < 2) return null;
+      if (stages.length < 1) return null;
       return {
         scope: String(parsed.scope || params.title).slice(0, 800),
         exclusions: String(parsed.exclusions || ''),
@@ -1295,6 +1295,53 @@ export class OpenAIService {
     } catch (error) {
       this.logger.warn(`Quote suggestion failed: ${error instanceof Error ? error.message : String(error)}`);
       return null;
+    }
+  }
+
+  async readQuotePhoto(imageUrl: string): Promise<{
+    unclear: boolean;
+    text: string;
+    lines: { item: string; quantity: number | null; unitPrice: number | null; amount: number | null }[];
+  } | null> {
+    if (!this.hasApiKey || !imageUrl) return { unclear: true, text: '', lines: [] };
+    const model = process.env.JOB_CHAT_AI_MODEL?.trim() || this.model || 'gpt-4o';
+    try {
+      const completion = await this.openai.chat.completions.create({
+        model,
+        temperature: 0,
+        response_format: { type: 'json_object' },
+        messages: [
+          {
+            role: 'system',
+            content: 'Read a photo of a handwritten or printed quote. Return JSON with unclear, text, and lines. text is every word and number you can read. Each line has item, quantity, unitPrice, and amount. Copy numbers exactly as written. If a number is missing or unreadable, use null. Never invent a price, quantity, or total. If the photo is too blurry to read the prices, set unclear to true. Do not use an em dash.',
+          },
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: 'Read this quote photo. Copy only what is written.' },
+              { type: 'image_url', image_url: { url: imageUrl, detail: 'high' } },
+            ],
+          },
+        ],
+      });
+      const raw = completion.choices[0]?.message?.content || '';
+      const parsed = JSON.parse(raw) as {
+        unclear?: boolean;
+        text?: string;
+        lines?: { item?: string; quantity?: number | null; unitPrice?: number | null; amount?: number | null }[];
+      };
+      const text = String(parsed.text || '').trim();
+      const lines = (parsed.lines || []).slice(0, 12).map((line) => ({
+        item: String(line.item || 'Item').slice(0, 80),
+        quantity: line.quantity == null || !Number.isFinite(Number(line.quantity)) ? null : Number(line.quantity),
+        unitPrice: line.unitPrice == null || !(Number(line.unitPrice) > 0) ? null : Math.round(Number(line.unitPrice)),
+        amount: line.amount == null || !(Number(line.amount) > 0) ? null : Math.round(Number(line.amount)),
+      }));
+      if (parsed.unclear || !text) return { unclear: true, text, lines };
+      return { unclear: false, text, lines };
+    } catch (error) {
+      this.logger.warn(`Quote photo read failed: ${error instanceof Error ? error.message : String(error)}`);
+      return { unclear: true, text: '', lines: [] };
     }
   }
 }

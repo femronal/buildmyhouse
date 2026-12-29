@@ -37,7 +37,7 @@ export type VisibleMessage = {
   content: string;
 };
 
-export type ContactKind = 'phone' | 'email' | 'link' | 'intent';
+export type ContactKind = 'phone' | 'email' | 'link' | 'intent' | 'bank';
 
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
 const OBFUSCATED_EMAIL = /\b[a-z0-9._%+-]+\s+at\s+[a-z0-9.-]+\s+dot\s+[a-z]{2,}\b/i;
@@ -51,7 +51,7 @@ const PHONE_CANDIDATE = /(?:\+\d[\d\s().-]{7,}\d|\b0[7-9][\d\s().-]{8,}\d\b|\b23
 
 export function contactAction(text: string, recent = ''): 'block' | 'flag' | 'allow' {
   const kind = detectContact(text, recent);
-  if (kind === 'phone' || kind === 'email' || kind === 'link') return 'block';
+  if (kind === 'phone' || kind === 'email' || kind === 'link' || kind === 'bank') return 'block';
   if (kind === 'intent') return 'flag';
   return 'allow';
 }
@@ -82,11 +82,29 @@ function looksLikeSharedHandle(text: string): boolean {
   return /^[A-Za-z][A-Za-z0-9._]{4,30}$/.test(trimmed);
 }
 
+const BANK_NAME = /\b(?:gtbank|gtb|access(?:\s+bank)?|zenith|uba|first\s*bank|fidelity|union\s*bank|stanbic|sterling|wema|polaris|keystone|fcmb|ecobank|jaiz|kuda|opay|palmpay|moniepoint|providus|unity\s*bank|heritage|suntrust|globus|taj\s*bank|lotus)\b/i;
+const BANK_WORD = /\b(?:account(?:\s*number)?|acct|a\/c|nuban)\b/i;
+
+export function detectBankAccount(text: string): boolean {
+  const value = String(text || '');
+  const matches = value.match(/\b\d{10}\b/g) || [];
+  for (const match of matches) {
+    if (isNigerianPhone(match) || /^0[7-9]/.test(match) || /^234/.test(match)) continue;
+    if (/[₦$]|naira/i.test(value) && /(?:₦|naira)\s*[\d,]*/i.test(value) && value.replace(/\D/g, '') === match && match.length !== 10) continue;
+    const at = value.indexOf(match);
+    const around = value.slice(Math.max(0, at - 28), at + match.length + 28);
+    if (BANK_WORD.test(around) || BANK_NAME.test(around) || BANK_NAME.test(value) || BANK_WORD.test(value)) return true;
+    if (!isMoneyOrMeasure(value, match) && !/[₦,]/.test(around) && !/\b(?:naira|qty|quantity|mm|cm|kg)\b/i.test(around)) return true;
+  }
+  return false;
+}
+
 export function detectContact(text: string, recent = ''): ContactKind | null {
   const value = String(text || '');
   if (EMAIL.test(value) || OBFUSCATED_EMAIL.test(value)) return 'email';
   if (CONTACT_LINK.test(value) || AT_HANDLE.test(value) || NAMED_HANDLE.test(value)) return 'link';
   if (SHARE_CONTEXT.test(recent) && looksLikeSharedHandle(value)) return 'link';
+  if (detectBankAccount(value)) return 'bank';
   const matches = value.match(PHONE_CANDIDATE) || [];
   for (const match of matches) {
     if (isMoneyOrMeasure(value, match)) continue;
@@ -101,6 +119,8 @@ export function detectContact(text: string, recent = ''): ContactKind | null {
 
 export const CONTACT_BLOCKED_LINE =
   'Phone numbers, email addresses, and social handles cannot be sent in a job chat yet. Edit the message and take them out.';
+export const BANK_BLOCKED_LINE =
+  'This message was not sent. Bank account numbers cannot be sent in this chat until the job is funded.';
 
 export function isNumberFragment(text: string): boolean {
   const trimmed = String(text || '').trim();

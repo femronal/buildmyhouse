@@ -7,9 +7,10 @@ import { OpenAIModule } from '../openai/openai.module';
 import { JobChatAdminController } from './job-chat.admin.controller';
 import { JobChatController } from './job-chat.controller';
 import { JobChatService } from './job-chat.service';
+import { NextStepModule } from '../next-step/next-step.module';
 
 @Module({
-  imports: [AuthModule, EmailModule, WebSocketModule, AdminAccessModule, OpenAIModule],
+  imports: [AuthModule, EmailModule, WebSocketModule, AdminAccessModule, OpenAIModule, NextStepModule],
   controllers: [JobChatController, JobChatAdminController],
   providers: [JobChatService],
   exports: [JobChatService],

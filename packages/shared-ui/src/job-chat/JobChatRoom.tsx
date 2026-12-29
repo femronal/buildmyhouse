@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import PinDrop from './PinDrop';
+import { NextStepCard, ShowMeHowSheet, type ChatTheme } from './chat-chrome';
 
 export type JobChatClient = {
   get: (path: string) => Promise<any>;
@@ -20,6 +21,7 @@ type Money = {
   line?: string;
   stages?: Stage[];
 };
+type LineItem = { item: string; quantity?: number | null; unitPrice?: number | null; amount?: number | null; flag?: string | null; ask?: string | null };
 type Agreement = {
   id: string;
   version: number;
@@ -33,6 +35,21 @@ type Agreement = {
   exclusions?: string;
   materialsBy?: string;
   money?: Money;
+  lineItems?: LineItem[];
+};
+type NextStep = {
+  id: string;
+  cardKey: string;
+  label?: string;
+  title: string;
+  body: string;
+  action: string;
+  secondary?: string | null;
+  showHow?: boolean;
+  dismissLabel?: string | null;
+  stageId?: string | null;
+  payload?: { imageMessageId?: string; audioMessageId?: string; hasPhoto?: boolean; hasVideo?: boolean } | null;
+  money?: boolean;
 };
 type LocationPayload = { latitude?: number | null; longitude?: number | null; address?: string; landmark?: string; url?: string; kind?: string; title?: string; body?: string; action?: string };
 type ChatMessage = {
@@ -94,7 +111,13 @@ type Thread = {
   whatsappFallbackUrl?: string | null;
   messages?: ChatMessage[];
   agreement?: Agreement | null;
+  nextStep?: NextStep | null;
 };
+
+const RoomStylesContext = createContext<any>(null);
+function useRoomStyles() {
+  return useContext(RoomStylesContext) || lightStyles;
+}
 
 const WINDOWS = ['10 AM to 12 PM', '12 to 2 PM', '2 to 4 PM', '4 to 6 PM'];
 
@@ -202,7 +225,7 @@ const STARTER_STAGES: StageDraft[] = [
   { name: 'The work and handover', amount: '', duration: 'As agreed', doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
 ];
 
-export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify, onMoreWork, onBack }: {
+export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify, onMoreWork, onBack, theme = 'light' }: {
   jobId: string;
   client: JobChatClient;
   projectPath?: (projectId: string, contractorId?: string | null) => string;
@@ -210,13 +233,20 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   onVerify?: () => void;
   onMoreWork?: () => void;
   onBack?: () => void;
+  theme?: ChatTheme;
 }) {
+  const styles = useMemo(() => roomStyles(theme), [theme]);
   const scrollRef = useRef<ScrollView>(null);
   const [thread, setThread] = useState<Thread | null>(null);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
   const [blocked, setBlocked] = useState('');
-  const [sheet, setSheet] = useState<'attach' | 'pin' | 'address' | 'book' | 'quote' | 'fund' | 'decline' | null>(null);
+  const [sheet, setSheet] = useState<'attach' | 'pin' | 'address' | 'book' | 'quote' | 'fund' | 'decline' | 'bank' | 'how' | 'quoteView' | null>(null);
+  const [lineItems, setLineItems] = useState<LineItem[]>([]);
+  const [bankName, setBankName] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [accountOwnerName, setAccountOwnerName] = useState('');
+  const [howCard, setHowCard] = useState<string>('');
   const [holdReply, setHoldReply] = useState(false);
   const [day, setDay] = useState(upcomingDays()[0].key);
   const [windowLabel, setWindowLabel] = useState(WINDOWS[2]);
@@ -304,9 +334,10 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
         clientMessageId,
         payload: { ...(payload || {}), clientMessageId },
       });
-      if (body?.code === 'contact_blocked') {
+      if (body?.code === 'contact_blocked' || body?.code === 'bank_blocked') {
         setBlocked(body.message);
         setSendError('');
+        await load();
         return;
       }
       if (body?.suggestDecline) setSheet('decline');
@@ -444,6 +475,8 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
         doneWhen: stage.doneWhen || 'This stage is finished.',
       })));
     }
+    setLineItems(Array.isArray(draft?.lineItems) ? draft.lineItems : []);
+    if (draft?.unclear) setSheetError('We could not read this photo clearly. Send a clearer photo, or write the quote yourself.');
     const nextQuestions = Array.isArray(draft?.questions) ? draft.questions.map(String) : [];
     if (draft?.voiceTranscript) nextQuestions.unshift(`Heard: ${draft.voiceTranscript}`);
     if (draft?.voiceMissing) nextQuestions.unshift('The voice note was not heard. Record it again, or check this quote from the chat.');
@@ -451,7 +484,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
     setQuoteStep('review');
   };
 
-  const suggestFromChat = async (extra?: { audioBase64?: string; mimeType?: string; transcript?: string }) => {
+  const suggestFromChat = async (extra?: { audioBase64?: string; mimeType?: string; transcript?: string; imageMessageId?: string; audioMessageId?: string }) => {
     setSuggesting(true);
     setSheetError('');
     try {
@@ -526,6 +559,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   };
 
   return (
+    <RoomStylesContext.Provider value={styles}>
     <KeyboardAvoidingView style={screenStyle} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {composerFocused ? null : (
       <View>
@@ -668,7 +702,46 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
         </View>
       ) : null}
 
-      {composerFocused ? null : (
+      {thread.nextStep ? (
+        <NextStepCard
+          theme={theme}
+          label={thread.nextStep.label}
+          title={thread.nextStep.title}
+          line={thread.nextStep.body}
+          action={thread.nextStep.action}
+          secondary={thread.nextStep.secondary}
+          showHow={thread.nextStep.showHow}
+          dismissLabel={thread.nextStep.dismissLabel}
+          onDismiss={() => { void client.post(`/job-chats/${jobId}/next-step/${thread.nextStep?.id}`, { action: 'dismissed' }).then(() => load()); }}
+          onShowHow={() => { setHowCard(thread.nextStep?.cardKey || ''); setSheet('how'); void client.post(`/job-chats/${jobId}/next-step/${thread.nextStep?.id}`, { action: 'tutorial' }); }}
+          onSecondary={() => {
+            void client.post(`/job-chats/${jobId}/next-step/${thread.nextStep?.id}`, { action: 'tapped' });
+            if (thread.nextStep?.cardKey === 'unclear_photo') { setQuoteStep('review'); setSheet('quote'); }
+          }}
+          onPress={() => {
+            void client.post(`/job-chats/${jobId}/next-step/${thread.nextStep?.id}`, { action: thread.nextStep?.money ? 'done' : 'tapped' }).then(() => load());
+            const key = thread.nextStep?.cardKey;
+            if (key === 'photo_quote') {
+              setSheet('quote');
+              setQuoteStep('review');
+              void suggestFromChat({ imageMessageId: thread.nextStep?.payload?.imageMessageId });
+            } else if (key === 'voice_quote') {
+              setSheet('quote');
+              void suggestFromChat({ audioMessageId: thread.nextStep?.payload?.audioMessageId });
+            } else if (key === 'unclear_photo') {
+              setSheet('attach');
+            } else if (key === 'inspection_done') {
+              openQuote();
+            } else if (key === 'quote_sent') {
+              setSheet('quoteView');
+            } else if (key === 'payout_account') {
+              setSheet('bank');
+            } else if (key === 'money_gc' || key === 'money_ho') {
+              void load();
+            }
+          }}
+        />
+      ) : composerFocused ? null : (
       <StatusCard
         thread={thread}
         otherName={otherName}
@@ -811,7 +884,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
         </Sheet>
       ) : null}
       {sheet === 'quote' && quoteStep === 'review' ? (
-        <Sheet title="Send a quote" hint="Check this quote and change anything that is wrong. Then send." action="Send quote" onClose={() => setSheet(null)} onSubmit={async () => {
+        <Sheet title="Check your quote" hint="Check every line. Change anything that is wrong. Nothing goes to the homeowner until you tap Send quote." action="Send quote" onClose={() => setSheet(null)} onSubmit={async () => {
           if (!scope.trim()) {
             setSheetError('Write the work to be done.');
             return;
@@ -836,6 +909,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
               contractorAmount: stages.reduce((sum, stage) => sum + stage.amount, 0),
               inspectionChoice: 'skipped',
               stages,
+              lineItems,
             });
             setSheet(null);
             setSheetError('');
@@ -845,13 +919,60 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
           }
         }}>
           {questions.map((question) => <Text key={question} style={styles.note}>{question}</Text>)}
+          {lineItems.length ? (
+            <View style={styles.details}>
+              <Text style={styles.pinTitle}>Items on your quote</Text>
+              {lineItems.map((line, index) => (
+                <View key={`${line.item}-${index}`} style={styles.card}>
+                  <TextInput
+                    value={line.item}
+                    onChangeText={(value) => setLineItems((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, item: value } : row))}
+                    placeholder="Item"
+                    style={styles.field}
+                  />
+                  <Text style={styles.label}>Qty</Text>
+                  <TextInput
+                    value={line.quantity != null ? String(line.quantity) : ''}
+                    onChangeText={(value) => setLineItems((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, quantity: Number(value) || null } : row))}
+                    placeholder="Qty"
+                    keyboardType="decimal-pad"
+                    style={styles.field}
+                  />
+                  <Text style={styles.label}>Unit price (₦)</Text>
+                  <TextInput
+                    value={line.unitPrice ? String(line.unitPrice) : ''}
+                    onChangeText={(value) => setLineItems((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, unitPrice: Number(value) || null } : row))}
+                    placeholder="Unit price"
+                    keyboardType="decimal-pad"
+                    style={styles.field}
+                  />
+                  <Text style={styles.label}>Amount (₦)</Text>
+                  <TextInput
+                    value={line.amount ? String(line.amount) : ''}
+                    onChangeText={(value) => setLineItems((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, amount: Number(value) || null } : row))}
+                    placeholder="Please fill in this amount"
+                    keyboardType="decimal-pad"
+                    style={styles.field}
+                  />
+                  {line.flag ? <Text style={styles.note}>{line.flag}</Text> : null}
+                  {line.ask ? (
+                    <View style={styles.choiceRow}>
+                      <Pressable style={[styles.choice, styles.choiceOn, { paddingHorizontal: 14, minHeight: 44, justifyContent: 'center' }]} onPress={() => setLineItems((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, flag: null, ask: null } : row))}><Text style={styles.choiceOnText}>{/drum/i.test(line.item) ? `Yes, ${line.quantity} drums` : `Yes, ${line.quantity}`}</Text></Pressable>
+                      <Pressable style={[styles.choice, { paddingHorizontal: 14, minHeight: 44, justifyContent: 'center' }]} onPress={() => setLineItems((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, flag: null, ask: null, amount: null } : row))}><Text style={styles.body}>Change it</Text></Pressable>
+                    </View>
+                  ) : null}
+                </View>
+              ))}
+              <Text style={styles.muted}>Every number here comes from your photo or the chat. BuildMyHouse did not add any price.</Text>
+            </View>
+          ) : null}
           <Pressable onPress={() => { void suggestFromChat({ transcript: [scope, materialsNote, exclusions].filter(Boolean).join('\n') }); }}>
             <Text style={styles.link}>{suggesting ? 'Writing another quote...' : 'Write it again'}</Text>
           </Pressable>
           <Text style={styles.label}>The work</Text>
-          <TextInput value={scope} onChangeText={setScope} placeholder="Work to be done" style={styles.field} />
+          <TextInput value={scope} onChangeText={setScope} placeholder="Work to be done" multiline style={[styles.field, { minHeight: 88, textAlignVertical: 'top', paddingVertical: 10 }]} />
           <Text style={styles.label}>Left out</Text>
-          <TextInput value={exclusions} onChangeText={setExclusions} placeholder="Parts or work left out" style={styles.field} />
+          <TextInput value={exclusions} onChangeText={setExclusions} placeholder="Parts or work left out" multiline style={[styles.field, { minHeight: 64, textAlignVertical: 'top', paddingVertical: 10 }]} />
           <Text style={styles.label}>Who buys materials?</Text>
           <View style={styles.choiceRow}>
             {MATERIALS.map((item) => (
@@ -861,7 +982,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
             ))}
           </View>
           <Text style={styles.label}>Materials to buy</Text>
-          <TextInput value={materialsNote} onChangeText={setMaterialsNote} placeholder="What needs to be bought" style={styles.field} />
+          <TextInput value={materialsNote} onChangeText={setMaterialsNote} placeholder="What needs to be bought" multiline style={[styles.field, { minHeight: 64, textAlignVertical: 'top', paddingVertical: 10 }]} />
           {stagesDraft.map((stage, index) => (
             <View key={`stage-${index}`} style={styles.details}>
               <Text style={styles.label}>Stage {index + 1}</Text>
@@ -928,16 +1049,106 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
           {sheetError ? <Text style={styles.error}>{sheetError}</Text> : null}
         </Sheet>
       ) : null}
+      {sheet === 'bank' ? (
+        <Sheet title="Your bank account" hint="BuildMyHouse pays you into this account. Only BuildMyHouse sees it." action="Save bank account" onClose={() => setSheet(null)} onSubmit={async () => {
+          try {
+            await client.post('/contractors/bank-accounts', { bankName, accountNumber, accountOwnerName });
+            setSheet(null);
+            await load();
+          } catch (err) {
+            setSheetError(err instanceof Error ? err.message : 'The bank account was not saved.');
+          }
+        }}>
+          <Text style={styles.label}>Bank name</Text>
+          <TextInput value={bankName} onChangeText={setBankName} placeholder="Example bank" style={styles.field} />
+          <Text style={styles.label}>Account number</Text>
+          <TextInput value={accountNumber} onChangeText={setAccountNumber} placeholder="10 digits" keyboardType="number-pad" style={styles.field} />
+          <Text style={styles.label}>Account name</Text>
+          <TextInput value={accountOwnerName} onChangeText={setAccountOwnerName} placeholder="Name on the account" style={styles.field} />
+          <Text style={styles.muted}>Same details as Profile, Bank Details. You can add up to 2 accounts.</Text>
+          {sheetError ? <Text style={styles.error}>{sheetError}</Text> : null}
+        </Sheet>
+      ) : null}
+      {sheet === 'quoteView' && agreement ? (
+        <Sheet title={`QUOTE FROM ${(firstName(thread.providerName) || 'THE ARTISAN').toUpperCase()}`} hint={agreement.scope} onClose={() => setSheet(null)}>
+          {(agreement.lineItems || []).length ? (
+            <View style={styles.details}>
+              <View style={[styles.row, { flexDirection: 'row', justifyContent: 'space-between', gap: 8 }]}>
+                <Text style={styles.muted}>Item</Text>
+                <Text style={styles.muted}>Qty</Text>
+                <Text style={styles.muted}>Amount</Text>
+              </View>
+              {(agreement.lineItems || []).map((line, index) => (
+                <View key={`${line.item}-${index}`} style={[styles.row, { flexDirection: 'row', justifyContent: 'space-between', gap: 8, alignItems: 'center' }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pinTitle}>{line.item}</Text>
+                    {line.unitPrice ? <Text style={styles.muted}>{naira(line.unitPrice)} each</Text> : null}
+                  </View>
+                  <Text style={styles.body}>{line.quantity != null ? line.quantity : ''}</Text>
+                  <Text style={styles.pinTitle}>{line.amount ? naira(line.amount) : ''}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          <Text style={styles.pinTitle}>{firstName(thread.providerName) ? `${firstName(thread.providerName)}'s price` : 'Price'} {naira(agreement.money?.contractorAmount)}</Text>
+          <Text style={styles.body}>Who buys materials? {agreement.materialsBy || 'To be agreed'}</Text>
+          {(agreement.money?.stages || []).map((stage) => <Text key={stage.name} style={styles.body}>{stage.name}</Text>)}
+          <Pressable style={[styles.black, { backgroundColor: '#C6F432' }]} onPress={() => act(async () => { await client.post(`/job-chats/${jobId}/agreements/${agreement.id}/approve`, {}); setSheet(null); }, 'The quote was not approved.')}><Text style={[styles.blackText, { color: '#111' }]}>Approve</Text></Pressable>
+          <Pressable style={styles.action} onPress={() => act(async () => { await client.post(`/job-chats/${jobId}/agreements/${agreement.id}/changes`, {}); setSheet(null); }, 'The change request was not sent.')}><Text style={styles.body}>Ask for changes</Text></Pressable>
+        </Sheet>
+      ) : null}
+      {sheet === 'how' ? (
+        <ShowMeHowSheet
+          theme={theme}
+          steps={howSteps(howCard)}
+          lastAction={howCard === 'photo_quote' ? 'Got it, make my quote' : 'Got it'}
+          onClose={() => setSheet(null)}
+          onFinish={() => {
+            setSheet(null);
+            if (howCard === 'photo_quote') {
+              setSheet('quote');
+              setQuoteStep('review');
+              void suggestFromChat({ imageMessageId: thread.nextStep?.payload?.imageMessageId });
+            } else if (howCard === 'payout_account') setSheet('bank');
+            else if (howCard === 'inspection_done' || howCard === 'voice_quote') openQuote();
+          }}
+        />
+      ) : null}
     </KeyboardAvoidingView>
+    </RoomStylesContext.Provider>
   );
 }
 
+function howSteps(cardKey: string) {
+  if (cardKey === 'photo_quote') {
+    return [
+      { title: 'Tap the lime button', body: 'It says "Turn this into my quote". You do not need to find anything else.' },
+      { title: 'We read your photo', body: 'BuildMyHouse reads the items and prices you wrote. It does not add any price of its own.' },
+      { title: 'Check the numbers, then send', body: 'Change anything that is wrong. The homeowner sees the quote only after you tap Send quote, and approves it in the app.' },
+    ];
+  }
+  if (cardKey === 'payout_account') {
+    return [
+      { title: 'Tap Add bank account', body: 'The form is the same as Profile, Bank Details.' },
+      { title: 'Enter the account BuildMyHouse should pay', body: 'Do not send the account number in the chat.' },
+      { title: 'Save it', body: 'You can add up to 2 accounts.' },
+    ];
+  }
+  return [
+    { title: 'Tap the lime button', body: 'It opens the next step for this job.' },
+    { title: 'Check what BuildMyHouse filled in', body: 'Nothing is sent until you confirm it.' },
+    { title: 'Send when it looks right', body: 'The other person sees it only after you send it.' },
+  ];
+}
+
 function Receipt({ message }: { message: ChatMessage }) {
+  const styles = useRoomStyles();
   if (!message.mine) return null;
   return <Text style={styles.receipt}>{message.read ? 'Seen' : 'Sent'}</Text>;
 }
 
 function WaitingMark() {
+  const styles = useRoomStyles();
   const spin = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 900, useNativeDriver: true }));
@@ -989,6 +1200,7 @@ function QuoteChoice({ label, icon, tone, onPress, disabled, busy, index }: {
   busy?: boolean;
   index: number;
 }) {
+  const styles = useRoomStyles();
   const reduce = useReduceMotion();
   const scale = useRef(new Animated.Value(1)).current;
   const rise = useRef(new Animated.Value(reduce ? 1 : 0)).current;
@@ -1029,6 +1241,7 @@ function QuoteChoice({ label, icon, tone, onPress, disabled, busy, index }: {
 }
 
 function WriteStages({ onPress, index }: { onPress: () => void; index: number }) {
+  const styles = useRoomStyles();
   const reduce = useReduceMotion();
   const rise = useRef(new Animated.Value(reduce ? 1 : 0)).current;
   useEffect(() => {
@@ -1046,6 +1259,7 @@ function WriteStages({ onPress, index }: { onPress: () => void; index: number })
 }
 
 function RecordingCard({ onStop }: { onStop: () => void }) {
+  const styles = useRoomStyles();
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setSeconds((value) => value + 1), 1000);
@@ -1092,6 +1306,7 @@ function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook,
   onVerify?: () => void;
   onRequestChanges: () => void;
 }) {
+  const styles = useRoomStyles();
   const agreement = thread.agreement;
   const inspection = thread.inspection;
   const money = agreement?.money;
@@ -1117,13 +1332,13 @@ function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook,
       { label: 'Give them 15 min', onPress: onWait },
     ];
   } else if (agreement?.bothApproved && !thread.providerVerified) {
-    title = thread.viewerRole === 'provider' ? 'Complete verification before work can begin.' : 'Waiting for artisan verification.';
+    title = thread.viewerRole === 'provider' ? 'Complete your details check before work can begin.' : 'BuildMyHouse is checking the artisan\'s details before funding.';
     if (thread.viewerRole === 'provider' && onVerify) actions = [{ label: 'Complete verification', onPress: onVerify, solid: true }];
   } else if (agreement?.bothApproved && thread.providerVerified && !thread.fundingConfirmedAt) {
     if (thread.viewerRole === 'provider') {
-      waiting = thread.fundingDeclaredAt ? 'Payment is waiting for confirmation.' : 'Waiting for the homeowner to pay the first stage.';
+      waiting = thread.fundingDeclaredAt ? 'BuildMyHouse is confirming the payment.' : 'The first stage is not funded yet.';
     } else if (thread.fundingDeclaredAt) {
-      waiting = 'Payment is waiting for confirmation.';
+      waiting = 'BuildMyHouse is confirming the payment.';
     } else {
       title = 'Your first stage is ready for funding.';
       line = thread.payLine || '';
@@ -1196,6 +1411,9 @@ function StatusCard({ thread, otherName, started, showNoReply, feeTotal, onBook,
       {line ? <Text style={styles.body} numberOfLines={12}>{line}</Text> : null}
       {homeownerMoney && agreement && !agreement.bothApproved ? (
         <View style={styles.details}>
+          {(agreement.lineItems || []).map((line, index) => (
+            <Text key={`${line.item}-${index}`} style={styles.body}>{line.item} · {line.quantity ?? ''} · {line.amount ? naira(line.amount) : ''}</Text>
+          ))}
           <Text style={styles.body}>Job price {naira(money?.contractorAmount)}</Text>
           <Text style={styles.body}>Fee {naira(feeTotal)}</Text>
           <Text style={styles.body}>Contingency {naira(money?.contingencyFee)}</Text>
@@ -1230,6 +1448,7 @@ function Sheet({ title, hint, action, children, onClose, onSubmit }: {
   onClose: () => void;
   onSubmit?: () => void | Promise<void>;
 }) {
+  const styles = useRoomStyles();
   const [pending, setPending] = useState(false);
   const { width } = useWindowDimensions();
   const wide = width >= 768;
@@ -1276,7 +1495,7 @@ function Sheet({ title, hint, action, children, onClose, onSubmit }: {
   );
 }
 
-const styles = {
+const lightStyles = {
   screen: { flex: 1, backgroundColor: '#fff', position: 'relative' as const },
   page: { flex: 1, backgroundColor: '#fff', padding: 24, gap: 8 },
   header: { paddingHorizontal: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#eee', flexDirection: 'row' as const, alignItems: 'center' as const, gap: 4 },
@@ -1386,3 +1605,72 @@ const styles = {
   green: { backgroundColor: '#22C55E', borderColor: '#22C55E' },
   blackText: { color: '#fff', fontWeight: '700' as const },
 };
+
+function roomStyles(theme?: ChatTheme) {
+  if (theme !== 'dark') return lightStyles;
+  return {
+    ...lightStyles,
+    screen: { ...lightStyles.screen, backgroundColor: '#0A1628' },
+    page: { ...lightStyles.page, backgroundColor: '#0A1628' },
+    header: { ...lightStyles.header, borderBottomColor: '#1E3A5F' },
+    backText: { ...lightStyles.backText, color: '#fff' },
+    job: { ...lightStyles.job, borderBottomColor: '#1E3A5F' },
+    expanded: { ...lightStyles.expanded, backgroundColor: '#1E3A5F' },
+    next: { ...lightStyles.next, borderTopColor: '#1E3A5F' },
+    stepButton: { ...lightStyles.stepButton, borderColor: '#334155' },
+    pinTitle: { ...lightStyles.pinTitle, color: '#fff' },
+    muted: { ...lightStyles.muted, color: '#CBD5E1' },
+    note: { ...lightStyles.note, color: '#94A3B8' },
+    system: { ...lightStyles.system, color: '#94A3B8' },
+    matchCard: { ...lightStyles.matchCard, backgroundColor: '#1E3A5F', borderColor: '#1E3A5F' },
+    matchKicker: { ...lightStyles.matchKicker, color: '#C6F432' },
+    matchTitle: { ...lightStyles.matchTitle, color: '#fff' },
+    matchBody: { ...lightStyles.matchBody, color: '#CBD5E1' },
+    bubble: lightStyles.bubble,
+    mine: { ...lightStyles.mine, backgroundColor: '#C6F432' },
+    theirs: { ...lightStyles.theirs, backgroundColor: '#1E3A5F' },
+    mineText: { ...lightStyles.mineText, color: '#0A1628' },
+    theirText: { ...lightStyles.theirText, color: '#fff' },
+    mineTime: { ...lightStyles.mineTime, color: '#0A1628' },
+    time: { ...lightStyles.time, color: '#94A3B8' },
+    receipt: { ...lightStyles.receipt, color: '#94A3B8' },
+    body: { ...lightStyles.body, color: '#fff' },
+    title: { ...lightStyles.title, color: '#fff' },
+    link: { ...lightStyles.link, color: '#C6F432' },
+    composer: { ...lightStyles.composer, borderTopColor: '#1E3A5F', backgroundColor: '#0A1628' },
+    plus: { ...lightStyles.plus, backgroundColor: '#1E3A5F' },
+    plusText: { ...lightStyles.plusText, color: '#fff' },
+    input: { ...lightStyles.input, backgroundColor: '#1E3A5F', color: '#fff' },
+    send: { ...lightStyles.send, backgroundColor: '#C6F432' },
+    sendText: { ...lightStyles.sendText, color: '#0A1628' },
+    sheet: { ...lightStyles.sheet, backgroundColor: '#0A1628' },
+    field: { ...lightStyles.field, borderColor: '#334155', color: '#fff', backgroundColor: '#1E3A5F' },
+    choice: { ...lightStyles.choice, borderColor: '#334155' },
+    choiceOn: { backgroundColor: '#C6F432', borderColor: '#C6F432' },
+    choiceOnText: { color: '#0A1628', fontWeight: '700' as const },
+    action: { ...lightStyles.action, borderColor: '#334155' },
+    black: { ...lightStyles.black, backgroundColor: '#C6F432' },
+    blackText: { color: '#0A1628', fontWeight: '700' as const },
+    closePill: { ...lightStyles.closePill, backgroundColor: '#1E3A5F' },
+    closeText: { ...lightStyles.closeText, color: '#CBD5E1' },
+    quotePrimary: { ...lightStyles.quotePrimary, backgroundColor: '#C6F432' },
+    quoteSecondary: { ...lightStyles.quoteSecondary, backgroundColor: '#0A1628', borderColor: '#C6F432' },
+    quoteLabel: { ...lightStyles.quoteLabel, color: '#fff' },
+    quoteLabelOn: { color: '#0A1628' },
+    writePill: { ...lightStyles.writePill, backgroundColor: '#1E3A5F', borderColor: '#334155' },
+    writeIcon: { ...lightStyles.writeIcon, color: '#fff' },
+    writeText: { ...lightStyles.writeText, color: '#fff' },
+    recordCard: { ...lightStyles.recordCard, backgroundColor: '#1E3A5F', borderColor: '#334155' },
+    recordTime: { ...lightStyles.recordTime, color: '#fff' },
+    recordStop: { ...lightStyles.recordStop, backgroundColor: '#C6F432' },
+    recordSquare: { ...lightStyles.recordSquare, backgroundColor: '#0A1628' },
+    headerTitle: { ...lightStyles.headerTitle, color: '#fff' },
+    label: { ...lightStyles.label, color: '#CBD5E1' },
+    card: { ...lightStyles.card, borderColor: '#1E3A5F', backgroundColor: '#13263F' },
+    kicker: { ...lightStyles.kicker, color: '#C6F432' },
+    locationCard: { ...lightStyles.locationCard, borderColor: '#1E3A5F', backgroundColor: '#1E3A5F' },
+    pinCard: { ...lightStyles.pinCard, borderColor: '#1E3A5F' },
+    avatar: { ...lightStyles.avatar, backgroundColor: '#1E3A5F' },
+    avatarText: { ...lightStyles.avatarText, color: '#fff' },
+  };
+}

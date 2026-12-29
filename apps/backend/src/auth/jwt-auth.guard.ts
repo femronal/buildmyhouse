@@ -5,10 +5,14 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtAuthService, JWTPayload } from './jwt-auth.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private readonly jwtAuthService: JwtAuthService) {}
+  constructor(
+    private readonly jwtAuthService: JwtAuthService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
@@ -22,6 +26,11 @@ export class JwtAuthGuard implements CanActivate {
       const payload: JWTPayload = await this.jwtAuthService.verifyToken(token);
 
       // Attach user payload to request for use in controllers / session guards
+      if (payload.sid) {
+        const device = await this.prisma.jobInviteDevice.findUnique({ where: { sessionId: payload.sid } });
+        if (!device || device.revokedAt || device.userId !== payload.sub) throw new UnauthorizedException('Invalid or expired token');
+      }
+
       request.user = {
         sub: payload.sub, // userId, or referrer id when kind is partner
         email: payload.email,
@@ -29,6 +38,7 @@ export class JwtAuthGuard implements CanActivate {
         aav: payload.aav,
         kind: payload.kind,
         referrerId: payload.referrerId,
+        sid: payload.sid,
       };
 
       return true;

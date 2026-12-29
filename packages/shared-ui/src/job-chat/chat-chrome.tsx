@@ -330,16 +330,114 @@ export function ScopeCard({
   );
 }
 
-export function NextStepCard({ title, line, action, onPress, theme }: { title: string; line?: string; action: string; onPress: () => void; theme?: ChatTheme }) {
+export function NextStepCard({
+  title,
+  line,
+  action,
+  onPress,
+  theme,
+  label,
+  secondary,
+  onSecondary,
+  showHow,
+  onShowHow,
+  dismissLabel,
+  onDismiss,
+  extra,
+}: {
+  title: string;
+  line?: string;
+  action: string;
+  onPress: () => void;
+  theme?: ChatTheme;
+  label?: string;
+  secondary?: string | null;
+  onSecondary?: () => void;
+  showHow?: boolean;
+  onShowHow?: () => void;
+  dismissLabel?: string | null;
+  onDismiss?: () => void;
+  extra?: ReactNode;
+}) {
   const colors = palette(theme);
+  const dark = theme === 'dark';
   return (
-    <View style={{ borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 8, gap: 8, backgroundColor: colors.bg }}>
-      <Text style={{ fontSize: 16, fontFamily: FONT_BOLD, color: colors.text }}>{title}</Text>
-      {line ? <Text style={{ color: colors.muted, fontFamily: FONT }}>{line}</Text> : null}
-      <Pressable onPress={onPress} style={{ backgroundColor: theme === 'dark' ? '#C6F432' : '#111', borderRadius: 999, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: theme === 'dark' ? '#0A1628' : '#fff', fontFamily: FONT_BOLD }}>{action}</Text>
+    <View style={{ marginHorizontal: 12, marginBottom: 8, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: dark ? '#C6F432' : '#111', backgroundColor: dark ? '#13263F' : '#fff', gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#C6F432' }} />
+          <Text style={{ color: dark ? '#C6F432' : '#3F4A12', fontFamily: FONT_BOLD, fontSize: 11, letterSpacing: 0.4 }}>{label || 'NEXT STEP · ONLY YOU SEE THIS'}</Text>
+        </View>
+        {onDismiss ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onDismiss} style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: dark ? '#1E3A5F' : '#f3f4f6' }}>
+            <Text style={{ color: colors.text, fontSize: 16, lineHeight: 18 }}>×</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <Text style={{ fontSize: 18, fontFamily: FONT_BOLD, color: colors.text, lineHeight: 24 }}>{title}</Text>
+      {line ? <Text style={{ color: colors.muted, fontFamily: FONT, lineHeight: 20 }}>{line}</Text> : null}
+      {extra}
+      <Pressable onPress={onPress} style={{ backgroundColor: '#C6F432', borderRadius: 999, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: '#0A1628', fontFamily: FONT_BOLD }}>{action}</Text>
       </Pressable>
+      {secondary && onSecondary ? (
+        <Pressable onPress={onSecondary} style={{ borderWidth: 1, borderColor: dark ? '#334155' : '#e5e7eb', borderRadius: 999, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: colors.text, fontFamily: FONT_BOLD }}>{secondary}</Text>
+        </Pressable>
+      ) : null}
+      {showHow || dismissLabel ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          {showHow && onShowHow ? (
+            <Pressable onPress={onShowHow}><Text style={{ color: dark ? '#C6F432' : '#3F4A12', fontFamily: FONT_BOLD, paddingVertical: 6 }}>Show me how</Text></Pressable>
+          ) : <View />}
+          {dismissLabel && onDismiss ? (
+            <Pressable onPress={onDismiss}><Text style={{ color: colors.muted, fontFamily: FONT, paddingVertical: 6 }}>{dismissLabel}</Text></Pressable>
+          ) : null}
+        </View>
+      ) : null}
     </View>
+  );
+}
+
+export function ShowMeHowSheet({
+  theme,
+  steps,
+  lastAction,
+  onClose,
+  onFinish,
+}: {
+  theme?: ChatTheme;
+  steps: { title: string; body: string }[];
+  lastAction: string;
+  onClose: () => void;
+  onFinish: () => void;
+}) {
+  const colors = palette(theme);
+  const [step, setStep] = useState(0);
+  const current = steps[step] || steps[0];
+  const last = step >= steps.length - 1;
+  return (
+    <ChatSheet title="Show me how" onClose={onClose} theme={theme}>
+      <View style={{ height: 8, borderRadius: 999, backgroundColor: theme === 'dark' ? '#1E3A5F' : '#f3f4f6', overflow: 'hidden' }}>
+        <View style={{ width: `${((step + 1) / Math.max(steps.length, 1)) * 100}%`, height: 8, backgroundColor: '#C6F432' }} />
+      </View>
+      <Text style={{ color: colors.muted, fontFamily: FONT }}>{step + 1} of {steps.length}</Text>
+      <Text style={{ color: colors.text, fontFamily: FONT_BOLD, fontSize: 20 }}>{current?.title}</Text>
+      <Text style={{ color: colors.muted, fontFamily: FONT, lineHeight: 22 }}>{current?.body}</Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {step > 0 ? (
+          <Pressable onPress={() => setStep((value) => value - 1)} style={{ flex: 1, borderWidth: 1, borderColor: theme === 'dark' ? '#334155' : '#e5e7eb', borderRadius: 999, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: colors.text, fontFamily: FONT_BOLD }}>Back</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={() => { if (last) onFinish(); else setStep((value) => value + 1); }}
+          style={{ flex: 1, backgroundColor: '#C6F432', borderRadius: 999, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Text style={{ color: '#0A1628', fontFamily: FONT_BOLD }}>{last ? lastAction : 'Next'}</Text>
+        </Pressable>
+      </View>
+    </ChatSheet>
   );
 }
 

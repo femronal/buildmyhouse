@@ -20,6 +20,7 @@ import {
   cardFromChatMessage,
   LocationCard,
   LocationShareSheet,
+  NextStepCard,
   ScopeCard,
   TalkIconButton,
   clockLabel,
@@ -35,6 +36,7 @@ import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 import { projectChatHref, projectDashboardHref, projectGroupChatHref, talkToBuildMyHouseHref } from '@/lib/project-open';
 import { leaveScreen } from '@/lib/leave-screen';
+import { api } from '@/lib/api';
 import { chatBackHref } from '@/lib/home-chips';
 import HomeownerGroupChat from '@/components/project-chat/HomeownerGroupChat';
 
@@ -96,6 +98,7 @@ export default function ChatScreenPage() {
   const picture = getBackendAssetUrl(selected?.pictureUrl || (selected?.isPrimary ? (project as any)?.generalContractor?.pictureUrl : undefined));
   const scope = opened?.scope;
   const written = scopeHasContent(scope);
+  const nextStep = opened?.nextStep as { id: string; cardKey: string; label?: string; title: string; body: string; action: string; dismissLabel?: string | null; stageId?: string | null } | null;
 
   useEffect(() => {
     if (groupId) return;
@@ -349,6 +352,24 @@ export default function ChatScreenPage() {
             </ScrollView>
             {notice ? <Text style={{ color: '#a32d2d', paddingHorizontal: 12, paddingBottom: 6, fontFamily: 'Poppins_400Regular' }}>{notice}</Text> : null}
             {blocked ? <ContactBlock message={blocked} onEdit={() => setBlocked('')} /> : null}
+            {nextStep ? (
+              <NextStepCard
+                label={nextStep.label}
+                title={nextStep.title}
+                line={nextStep.body}
+                action={nextStep.action}
+                dismissLabel={nextStep.dismissLabel}
+                onDismiss={() => { if (projectId) void api.post(`/projects/${projectId}/next-step/${nextStep.id}`, { action: 'dismissed' }).then(() => refetchOpened()); }}
+                onPress={() => {
+                  if (projectId) void api.post(`/projects/${projectId}/next-step/${nextStep.id}`, { action: 'tapped' });
+                  if (nextStep.cardKey === 'stage_review' && nextStep.stageId && projectId) {
+                    router.push(`/stage-detail?stageId=${encodeURIComponent(nextStep.stageId)}&projectId=${encodeURIComponent(projectId)}` as any);
+                  } else if (nextStep.cardKey === 'fund_next_stage' && projectId) {
+                    router.push(`/dashboard?projectId=${encodeURIComponent(projectId)}` as any);
+                  }
+                }}
+              />
+            ) : null}
             <ChatComposer
               value={draft}
               onChange={setDraft}

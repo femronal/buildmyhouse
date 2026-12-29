@@ -50,6 +50,7 @@ describe('job chat policy', () => {
     expect(detectContact('https://wa.me/2348031234567')).toBe('link');
     expect(detectContact('whatsapp me when you are free')).toBe('intent');
     expect(detectContact('my email is ada at gmail dot com')).toBe('email');
+    expect(detectContact('My account is 0123456789, GTBank')).toBe('bank');
   });
 
   it('rejects an AI price that was never said and keeps one that was', () => {

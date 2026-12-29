@@ -13,6 +13,11 @@ export default function Root({ children }: RootProps) {
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `if(/^\\/(j|s|p)\\//.test(location.pathname)){var m=document.createElement('meta');m.name='referrer';m.content='no-referrer';document.head.appendChild(m);}`,
+          }}
+        />
         <meta
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no"

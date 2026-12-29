@@ -72,6 +72,12 @@ type Detail = {
   agreementVersions?: { id: string; version: number; status: string }[];
   events?: JobEvent[];
   invitations?: Invite[];
+  nextStepCards?: {
+    cards: { id: string; chatType: string; cardKey: string; reason: string; state: string; app: string; who: string; shownCount: number; tutorialOpened: boolean; pushSent: boolean; lastShownAt?: string | null; createdAt: string }[];
+    jobChat: { id: string; cardKey: string; reason: string; state: string; app: string; who: string }[];
+    projectChat: { id: string; cardKey: string; reason: string; state: string; app: string; who: string }[];
+    pushesToday: number;
+  };
   agreement: {
     id: string;
     version: number;
@@ -165,6 +171,7 @@ export default function JobChatDetailPage() {
   const [tab, setTab] = useState<'controls' | 'activity'>('controls');
   const [busy, setBusy] = useState('');
   const [link, setLink] = useState('');
+  const [freshLink, setFreshLink] = useState<{ role: 'homeowner' | 'provider'; link: string; whatsapp: string } | null>(null);
   const [finder, setFinder] = useState(false);
   const [agreementOpen, setAgreementOpen] = useState(false);
   const [older, setOlder] = useState(false);
@@ -250,8 +257,10 @@ export default function JobChatDetailPage() {
     load();
   });
   const resend = (role: 'homeowner' | 'provider') => run(`resend-${role}`, async () => {
-    const result = await api.post<{ link: string }>(`/admin/job-chats/${detail.id}/resend`, { role });
+    if (!window.confirm('The old link will stop working on every phone.')) return;
+    const result = await api.post<{ link: string; whatsapp?: string }>(`/admin/job-chats/${detail.id}/resend`, { role });
     setLink(result.link);
+    setFreshLink({ role, link: result.link, whatsapp: result.whatsapp || '' });
   });
   const copyPhone = async (value?: string | null) => {
     if (!value) return;
@@ -299,6 +308,16 @@ export default function JobChatDetailPage() {
           {detail.messages.map((message) => (
             <ThreadItem key={message.id} message={message} />
           ))}
+          {(detail.nextStepCards?.cards || []).map((card) => (
+            <div key={card.id} className="rounded-xl border border-dashed border-emerald-400 bg-emerald-50/70 px-4 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">Next-step card · shown to {card.who}</p>
+                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-800">{card.app}</span>
+              </div>
+              <p className="mt-1 text-sm font-semibold text-emerald-950">{card.cardKey.replace(/_/g, ' ')}</p>
+              <p className="mt-0.5 text-xs text-emerald-900">{card.reason} · {card.state}{card.tutorialOpened ? ' · tutorial opened' : ''}</p>
+            </div>
+          ))}
         </div>
         <form className="flex gap-2 border-t border-neutral-100 p-4" onSubmit={(event) => {
           event.preventDefault();
@@ -343,6 +362,19 @@ export default function JobChatDetailPage() {
             ) : null}
 
             <section className="rounded-2xl border border-neutral-200 bg-white p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Next-step cards for this job</p>
+              <p className="mt-1 text-xs text-neutral-500">Pushes sent today: {detail.nextStepCards?.pushesToday || 0}</p>
+              <p className="mt-3 text-xs font-semibold text-neutral-700">Job chat</p>
+              {(detail.nextStepCards?.jobChat || []).length ? (detail.nextStepCards?.jobChat || []).map((card) => (
+                <p key={card.id} className="mt-1 text-xs text-neutral-600">{card.app} · {card.who} · {card.cardKey.replace(/_/g, ' ')} · {card.state}</p>
+              )) : <p className="mt-1 text-xs text-neutral-500">None yet</p>}
+              <p className="mt-3 text-xs font-semibold text-neutral-700">Project chat</p>
+              {(detail.nextStepCards?.projectChat || []).length ? (detail.nextStepCards?.projectChat || []).map((card) => (
+                <p key={card.id} className="mt-1 text-xs text-neutral-600">{card.app} · {card.who} · {card.cardKey.replace(/_/g, ' ')} · {card.state}</p>
+              )) : <p className="mt-1 text-xs text-neutral-500">None yet</p>}
+            </section>
+
+            <section className="rounded-2xl border border-neutral-200 bg-white p-4">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Stage {index + 1} of 5 · {STEPS[index]}</p>
                 <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${ball.green ? 'bg-emerald-500 text-white' : 'bg-neutral-950 text-white'}`}>{ball.text}</span>
@@ -376,6 +408,7 @@ export default function JobChatDetailPage() {
                 onCopy={() => void copyPhone(detail.homeownerPhone)}
                 onResend={() => resend('homeowner')}
                 onRemind={remind}
+                freshLink={freshLink?.role === 'homeowner' ? freshLink : null}
               />
               {detail.providerName ? (
                 <PersonCard
@@ -389,6 +422,7 @@ export default function JobChatDetailPage() {
                   onResend={() => resend('provider')}
                   onRemind={remind}
                   onSwap={() => setFinder(true)}
+                  freshLink={freshLink?.role === 'provider' ? freshLink : null}
                 />
               ) : (
                 <PersonCard name="None assigned" role="Artisan" badge="Open" badgeTone="amber" busy={busy} disabled={detail.status === 'closed'} onInvite={detail.status === 'closed' ? undefined : () => setFinder(true)} />
@@ -499,7 +533,7 @@ export default function JobChatDetailPage() {
           </>
         )}
 
-        {link ? <p className="break-all rounded-xl bg-white px-3 py-2 text-xs text-neutral-600">{link}</p> : null}
+        {link ? <p className="break-all rounded-xl bg-white px-3 py-2 text-xs text-neutral-600">Do not open this link yourself. Send it only to that person.</p> : null}
         {error ? <p className="rounded-xl bg-white px-3 py-2 text-sm text-red-600">{error}</p> : null}
         <div className="flex items-center justify-between px-1 pt-1">
           <span className="text-xs text-neutral-400">Danger zone</span>
@@ -613,7 +647,7 @@ function ThreadItem({ message }: { message: Message }) {
   );
 }
 
-function PersonCard({ name, role, phone, badge, badgeTone, busy, disabled, onCopy, onResend, onRemind, onSwap, onInvite }: {
+function PersonCard({ name, role, phone, badge, badgeTone, busy, disabled, onCopy, onResend, onRemind, onSwap, onInvite, freshLink }: {
   name: string;
   role: string;
   phone?: string | null;
@@ -626,6 +660,7 @@ function PersonCard({ name, role, phone, badge, badgeTone, busy, disabled, onCop
   onRemind?: () => void;
   onSwap?: () => void;
   onInvite?: () => void;
+  freshLink?: { link: string; whatsapp: string } | null;
 }) {
   return (
     <div className="mt-4 border-t border-neutral-100 pt-4 first:mt-3 first:border-0 first:pt-0">
@@ -642,12 +677,23 @@ function PersonCard({ name, role, phone, badge, badgeTone, busy, disabled, onCop
       <div className="mt-3 flex flex-wrap gap-2">
         {onInvite ? <button className="rounded-full bg-neutral-950 px-3 py-1.5 text-xs font-semibold text-white" type="button" onClick={onInvite}>Invite an artisan</button> : (
           <>
-            <button className="rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-40" type="button" disabled={disabled || Boolean(busy)} onClick={onResend}>Resend link</button>
+            <button className="rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-40" type="button" disabled={disabled || Boolean(busy)} onClick={onResend}>Send a new link</button>
             <button className="rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-40" type="button" disabled={disabled || Boolean(busy)} onClick={onRemind}>Remind</button>
           </>
         )}
         {onSwap ? <button className="rounded-full border px-3 py-1.5 text-xs font-medium" type="button" onClick={onSwap}>Swap artisan</button> : null}
       </div>
+      {freshLink ? (
+        <div className="mt-3 space-y-2 rounded-xl bg-neutral-50 p-3">
+          <p className="text-xs text-neutral-500">Do not open this link yourself. Send it only to this person.</p>
+          <p className="break-all text-xs text-neutral-700">{freshLink.link}</p>
+          <div className="flex flex-wrap gap-2">
+            <button className="rounded-full border px-3 py-1.5 text-xs font-medium" type="button" onClick={() => { void navigator.clipboard.writeText(freshLink.link); }}>Copy link</button>
+            <a className="rounded-full border px-3 py-1.5 text-xs font-medium" href={`mailto:?subject=${encodeURIComponent('Your BuildMyHouse job chat')}&body=${encodeURIComponent(`${freshLink.link}\n\nThis link is only for you. Please do not forward it.`)}`}>Send by email</a>
+            {freshLink.whatsapp ? <a className="rounded-full border px-3 py-1.5 text-xs font-medium" href={freshLink.whatsapp} target="_blank" rel="noreferrer">Send on WhatsApp</a> : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -817,6 +863,8 @@ function eventTitle(event: JobEvent) {
     reminder_sent: 'Reminder sent',
     verification_requested: 'Verification requested',
     contact_blocked: 'A contact detail was blocked',
+    invitation_reissued: 'A new link was sent',
+    new_link_requested: 'Someone asked for a new link',
   };
   return titles[event.type] || event.type.split('_').join(' ');
 }

@@ -837,6 +837,9 @@ model JobChat {
   agreements   JobAgreement[]
   flags        ContactShareFlag[]
   events       JobChatEvent[]
+  nextStepCards NextStepCard[]
+  inviteDevices JobInviteDevice[]
+  signInTokens  JobSignInToken[]
 
   @@index([status, updatedAt])
   @@index([homeownerUserId])
@@ -875,9 +878,14 @@ model JobInvitation {
   revokedAt   DateTime?
   consumedAt  DateTime?
   declinedAt  DateTime?
+  emailLinkOnly Boolean @default(false)
+  claimedUserId String?
+  claimedAt   DateTime?
   createdAt   DateTime  @default(now())
 
   jobChat JobChat @relation(fields: [jobChatId], references: [id], onDelete: Cascade)
+  devices JobInviteDevice[]
+  signInTokens JobSignInToken[]
 
   @@index([jobChatId, role])
   @@map("job_invitations")
@@ -915,6 +923,7 @@ model JobAgreement {
   inspectionChoice  String
   missing           Json?
   conflicts         Json?
+  lineItems         Json?
   aiGenerated       Boolean  @default(false)
   createdById       String?
   createdAt         DateTime @default(now())
@@ -5916,6 +5925,7 @@ model ProjectContractor {
   conversation Conversation              @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   stages       Stage[]
   codes        ProjectContractorCode[]
+  signInTokens ProjectSignInToken[]
 
   @@index([projectId])
   @@index([contractorUserId])
@@ -5936,6 +5946,22 @@ model ProjectContractorCode {
 
   @@index([projectContractorId, email])
   @@map("project_contractor_codes")
+}
+
+/// Single-use emailed sign-in link for a project contractor invite. Stores only the token hash.
+model ProjectSignInToken {
+  id                  String    @id @default(uuid())
+  projectContractorId String
+  email               String
+  tokenHash           String    @unique
+  expiresAt           DateTime
+  consumedAt          DateTime?
+  createdAt           DateTime  @default(now())
+
+  projectContractor ProjectContractor @relation(fields: [projectContractorId], references: [id], onDelete: Cascade)
+
+  @@index([projectContractorId, email])
+  @@map("project_sign_in_tokens")
 }
 
 /// Private Talk to BuildMyHouse thread for one person on one project.
@@ -5967,4 +5993,69 @@ model GeneralAdminThread {
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@map("general_admin_threads")
+}
+
+/// One private next-step card shown to one person in a job or project chat.
+model NextStepCard {
+  id              String    @id @default(uuid())
+  chatType        String
+  jobChatId       String?
+  conversationId  String?
+  stageId         String?
+  userId          String
+  side            String
+  cardKey         String
+  reason          String
+  shownCount      Int       @default(0)
+  lastShownAt     DateTime?
+  state           String    @default("shown")
+  tutorialOpened  Boolean   @default(false)
+  pushSent        Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  jobChat JobChat? @relation(fields: [jobChatId], references: [id], onDelete: Cascade)
+
+  @@index([userId, lastShownAt])
+  @@index([jobChatId, userId, cardKey])
+  @@index([conversationId, userId, cardKey])
+  @@map("next_step_cards")
+}
+
+/// Browser that claimed or signed in to a job chat invite. Stores only the device secret hash.
+model JobInviteDevice {
+  id            String    @id @default(uuid())
+  invitationId  String?
+  jobChatId     String
+  userId        String
+  secretHash    String
+  sessionId     String    @unique
+  createdAt     DateTime  @default(now())
+  revokedAt     DateTime?
+
+  invitation JobInvitation? @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  jobChat    JobChat        @relation(fields: [jobChatId], references: [id], onDelete: Cascade)
+
+  @@index([jobChatId, userId])
+  @@index([secretHash])
+  @@map("job_invite_devices")
+}
+
+/// Single-use emailed sign-in link for a job chat. Stores only the token hash.
+model JobSignInToken {
+  id            String    @id @default(uuid())
+  invitationId  String?
+  jobChatId     String
+  userId        String?
+  email         String
+  tokenHash     String    @unique
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  invitation JobInvitation? @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  jobChat    JobChat        @relation(fields: [jobChatId], references: [id], onDelete: Cascade)
+
+  @@index([jobChatId, email])
+  @@map("job_sign_in_tokens")
 }

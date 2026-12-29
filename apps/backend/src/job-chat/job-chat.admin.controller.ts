@@ -4,12 +4,16 @@ import { Roles, RolesGuard } from '../auth/rbac.guard';
 import { PermissionsGuard } from '../hr/permissions/permissions.guard';
 import { RequirePermissions } from '../hr/permissions/require-permissions.decorator';
 import { JobChatService } from './job-chat.service';
+import { NextStepService } from '../next-step/next-step.service';
 
 @Controller('admin/job-chats')
 @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
 @Roles('admin')
 export class JobChatAdminController {
-  constructor(private readonly jobs: JobChatService) {}
+  constructor(
+    private readonly jobs: JobChatService,
+    private readonly nextStep: NextStepService,
+  ) {}
 
   @Get()
   @RequirePermissions('projects.view')
@@ -37,8 +41,22 @@ export class JobChatAdminController {
 
   @Get(':id')
   @RequirePermissions('projects.view')
-  detail(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
-    return this.jobs.adminDetail(id, req.user.sub);
+  async detail(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
+    const detail = await this.jobs.adminDetail(id, req.user.sub);
+    const cards = await this.nextStep.adminForJob(id).catch(() => ({ cards: [], jobChat: [], projectChat: [], pushesToday: 0 }));
+    return { ...detail, nextStepCards: cards };
+  }
+
+  @Get(':id/next-step-cards')
+  @RequirePermissions('projects.view')
+  nextStepCards(@Param('id') id: string) {
+    return this.nextStep.adminForJob(id);
+  }
+
+  @Get('project-cards/:projectId')
+  @RequirePermissions('projects.view')
+  projectCards(@Param('projectId') projectId: string) {
+    return this.nextStep.adminForProject(projectId);
   }
 
   @Post(':id/replace')
@@ -91,8 +109,8 @@ export class JobChatAdminController {
 
   @Post(':id/resend')
   @RequirePermissions('projects.edit')
-  resend(@Param('id') id: string, @Body() body: { role: 'homeowner' | 'provider' }) {
-    return this.jobs.resend(id, body.role);
+  resend(@Req() req: { user: { sub: string } }, @Param('id') id: string, @Body() body: { role: 'homeowner' | 'provider' }) {
+    return this.jobs.resend(id, body.role, req.user.sub);
   }
 
   @Post('invitations/:invitationId/revoke')

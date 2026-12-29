@@ -78,8 +78,24 @@ export default function ChatsScreen() {
   );
 
   const items = inbox.data?.items || [];
-  const pinned = items.filter((item) => item.pinned || item.type === 'general_talk');
-  const rest = items.filter((item) => !(item.pinned || item.type === 'general_talk'));
+  const projectTalk = items.filter((item) => item.type === 'talk');
+  const pinned = items
+    .filter((item) => item.pinned || item.type === 'general_talk')
+    .map((item) => {
+      const related = [item, ...projectTalk];
+      const latest = [...related].sort((left, right) => {
+        const leftAt = left.latestAt ? new Date(left.latestAt).getTime() : 0;
+        const rightAt = right.latestAt ? new Date(right.latestAt).getTime() : 0;
+        return rightAt - leftAt;
+      })[0];
+      return {
+        ...item,
+        unread: related.reduce((sum, row) => sum + row.unread, 0),
+        preview: item.preview,
+        latestAt: latest?.latestAt || item.latestAt,
+      };
+    });
+  const rest = items.filter((item) => item.type !== 'talk' && !(item.pinned || item.type === 'general_talk'));
   const onlyTalk = rest.length === 0;
 
   return (

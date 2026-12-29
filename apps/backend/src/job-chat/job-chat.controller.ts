@@ -1,10 +1,16 @@
 import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { JobChatService } from './job-chat.service';
+import { NextStepService } from '../next-step/next-step.service';
 
 @Controller('job-chats')
 export class JobChatController {
-  constructor(private readonly jobs: JobChatService) {}
+  constructor(
+    private readonly jobs: JobChatService,
+    private readonly nextStep: NextStepService,
+  ) {}
 
   @Get('invitations/:token')
   preview(@Param('token') token: string) {
@@ -21,6 +27,43 @@ export class JobChatController {
     return this.jobs.verifyCode(token, body.email, body.code);
   }
 
+  @Post('invitations/:token/claim')
+  @Throttle({ short: { limit: 10, ttl: 60000 } })
+  @UseGuards(OptionalJwtAuthGuard)
+  claim(@Param('token') token: string, @Body() body: { deviceSecret: string }, @Req() req: { user?: { sub: string } }) {
+    return this.jobs.claimInvitation(token, body.deviceSecret, req.user?.sub);
+  }
+
+  @Post('invitations/:token/reopen')
+  @Throttle({ short: { limit: 20, ttl: 60000 } })
+  reopen(@Param('token') token: string, @Body() body: { deviceSecret: string }) {
+    return this.jobs.reopenInvitation(token, body.deviceSecret);
+  }
+
+  @Post('invitations/:token/sign-in')
+  @Throttle({ short: { limit: 5, ttl: 60000 } })
+  requestSignIn(@Param('token') token: string) {
+    return this.jobs.requestSignIn(token);
+  }
+
+  @Post('invitations/:token/new-link')
+  @Throttle({ short: { limit: 5, ttl: 60000 } })
+  askNewLink(@Param('token') token: string) {
+    return this.jobs.askNewLink(token);
+  }
+
+  @Post('sign-in/:token')
+  @Throttle({ short: { limit: 10, ttl: 60000 } })
+  consumeSignIn(@Param('token') token: string, @Body() body: { deviceSecret: string }) {
+    return this.jobs.consumeSignIn(token, body.deviceSecret);
+  }
+
+  @Post('sign-in/:token/again')
+  @Throttle({ short: { limit: 5, ttl: 60000 } })
+  resendSignIn(@Param('token') token: string) {
+    return this.jobs.resendSignIn(token);
+  }
+
   @Get('invitations/:token/resume')
   @UseGuards(JwtAuthGuard)
   resume(@Req() req: { user: { sub: string } }, @Param('token') token: string) {
@@ -28,8 +71,9 @@ export class JobChatController {
   }
 
   @Post('invitations/:token/decline')
-  declineToken(@Param('token') token: string, @Body() body: { reason?: string }) {
-    return this.jobs.declineToken(token, body.reason);
+  @UseGuards(OptionalJwtAuthGuard)
+  declineToken(@Param('token') token: string, @Body() body: { reason?: string; deviceSecret?: string }, @Req() req: { user?: { sub: string } }) {
+    return this.jobs.declineToken(token, body.reason, body.deviceSecret, req.user?.sub);
   }
 
   @Get('availability')
@@ -66,8 +110,27 @@ export class JobChatController {
 
   @Get(':id')
   @UseGuards(JwtAuthGuard)
-  open(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
-    return this.jobs.open(req.user.sub, id);
+  async open(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
+    const thread = await this.jobs.open(req.user.sub, id);
+    if ((thread as { ended?: boolean }).ended) return thread;
+    const next = await this.nextStep.forJob(req.user.sub, id).catch(() => ({ card: null }));
+    return { ...thread, nextStep: next.card };
+  }
+
+  @Get(':id/next-step')
+  @UseGuards(JwtAuthGuard)
+  nextStepCard(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
+    return this.nextStep.forJob(req.user.sub, id);
+  }
+
+  @Post(':id/next-step/:cardId')
+  @UseGuards(JwtAuthGuard)
+  recordNextStep(
+    @Req() req: { user: { sub: string } },
+    @Param('cardId') cardId: string,
+    @Body() body: { action: 'tapped' | 'dismissed' | 'tutorial' | 'done' | 'ignored' },
+  ) {
+    return this.nextStep.record(req.user.sub, cardId, body.action);
   }
 
   @Post(':id/messages/read')
@@ -140,7 +203,7 @@ export class JobChatController {
   suggest(
     @Req() req: { user: { sub: string } },
     @Param('id') id: string,
-    @Body() body: { transcript?: string; audioBase64?: string; mimeType?: string },
+    @Body() body: { transcript?: string; audioBase64?: string; mimeType?: string; imageMessageId?: string; audioMessageId?: string },
   ) {
     return this.jobs.suggestQuote(req.user.sub, id, body || {});
   }

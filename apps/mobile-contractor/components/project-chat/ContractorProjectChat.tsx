@@ -21,6 +21,7 @@ import {
   LocationCard,
   LocationShareSheet,
   NextStepCard,
+  ShowMeHowSheet,
   ScopeCard,
   SheetField,
   SheetRow,
@@ -38,6 +39,16 @@ import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 import { StageItemModal } from '@/components/stage-forms/StageItemModal';
 import ContractorGroupChat from '@/components/project-chat/ContractorGroupChat';
 import { leaveScreen } from '@/lib/leave-screen';
+import { api } from '@/lib/api';
+import { projectService } from '@/services/projectService';
+
+async function apiPost(projectId: string, cardId: string, action: string) {
+  return api.post(`/projects/${projectId}/next-step/${cardId}`, { action });
+}
+
+async function markStageReady(projectId: string, stageId: string) {
+  return projectService.submitStageForApproval(projectId, stageId);
+}
 
 const THEME = 'dark' as const;
 const EMPTY_STAGE = { name: 'Stage 1', amount: '', duration: 'As agreed', doneWhen: 'The agreed work is finished.' };
@@ -65,6 +76,7 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
   const [listening, setListening] = useState(false);
   const [notice, setNotice] = useState('');
   const [sending, setSending] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
 
   const { data: project, isLoading: projectLoading } = useProject(projectId);
   const { data: listed, isLoading: chatsLoading } = useQuery({
@@ -98,6 +110,7 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
   const ownStages = (opened?.stages || ownChat?.stages || (project as any)?.stages || []) as { id: string; name?: string; status?: string; order?: number }[];
   const stagesReady = ownStages.length > 0 && (ownChat?.scopeStatus === 'accepted' || Boolean(ownChat?.dashboardReady));
   const inProgress = ownStages.find((stage) => stage.status === 'in_progress');
+  const nextStep = opened?.nextStep as { id: string; cardKey: string; label?: string; title: string; body: string; action: string; secondary?: string | null; showHow?: boolean; dismissLabel?: string | null; payload?: { hasPhoto?: boolean; hasVideo?: boolean } | null } | null;
 
   useEffect(() => {
     if (groupId) return;
@@ -423,6 +436,39 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
             action="Write the scope"
             onPress={() => setScopeOpen(true)}
           />
+        ) : nextStep ? (
+          <NextStepCard
+            theme={THEME}
+            label={nextStep.label}
+            title={nextStep.title}
+            line={nextStep.body}
+            action={nextStep.action}
+            secondary={nextStep.secondary}
+            showHow={nextStep.showHow}
+            dismissLabel={nextStep.dismissLabel}
+            extra={nextStep.cardKey === 'stage_ready' ? (
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Text style={{ color: '#CBD5E1', fontFamily: 'Poppins_400Regular' }}>{nextStep.payload?.hasPhoto ? 'Photos: added' : 'Photos: none yet'}</Text>
+                <Text style={{ color: '#CBD5E1', fontFamily: 'Poppins_400Regular' }}>{nextStep.payload?.hasVideo ? 'Video: added' : 'Video: none yet'}</Text>
+              </View>
+            ) : null}
+            onDismiss={() => { void apiPost(projectId, nextStep.id, 'dismissed').then(() => refetch()); }}
+            onShowHow={() => { setHowOpen(true); setAttachOpen(nextStep.cardKey === 'team_and_files'); void apiPost(projectId, nextStep.id, 'tutorial'); }}
+            onSecondary={() => {
+              void apiPost(projectId, nextStep.id, 'tapped');
+              if (nextStep.cardKey === 'team_and_files') setItemKind('file');
+            }}
+            onPress={() => {
+              void apiPost(projectId, nextStep.id, 'tapped');
+              if (nextStep.cardKey === 'add_materials') setItemKind('material');
+              else if (nextStep.cardKey === 'team_and_files') setItemKind('team');
+              else if (nextStep.cardKey === 'stage_ready') {
+                if (nextStep.payload?.hasPhoto && nextStep.payload?.hasVideo && inProgress) {
+                  void markStageReady(projectId, inProgress.id).then(() => refetch());
+                } else setItemKind('file');
+              }
+            }}
+          />
         ) : null}
         <ChatComposer
           theme={THEME}
@@ -462,6 +508,30 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
               setItemKind(null);
               void refetch();
               queryClient.invalidateQueries({ queryKey: ['gc-projects', projectId] });
+            }}
+          />
+        ) : null}
+        {howOpen && nextStep ? (
+          <ShowMeHowSheet
+            theme={THEME}
+            steps={nextStep.cardKey === 'team_and_files'
+              ? [
+                { title: 'Tap +', body: 'The menu opens over the chat.' },
+                { title: 'Team member and File', body: 'Team member adds the people on this stage. File adds photos, videos or PDFs of the work.' },
+                { title: 'Save it', body: 'The homeowner sees what you added for this stage.' },
+              ]
+              : [
+                { title: 'Tap the lime button', body: 'It opens the form for this stage.' },
+                { title: 'Add what the stage needs', body: 'Materials, team, files, or proof photos and a video.' },
+                { title: 'Save it', body: 'The card goes away when the action is done.' },
+              ]}
+            lastAction="Got it"
+            onClose={() => setHowOpen(false)}
+            onFinish={() => {
+              setHowOpen(false);
+              if (nextStep.cardKey === 'add_materials') setItemKind('material');
+              else if (nextStep.cardKey === 'team_and_files') setAttachOpen(true);
+              else if (nextStep.cardKey === 'stage_ready') setItemKind('file');
             }}
           />
         ) : null}

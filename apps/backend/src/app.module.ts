@@ -41,6 +41,7 @@ import { FundingModule } from './funding/funding.module';
 import { JobChatModule } from './job-chat/job-chat.module';
 import { ProjectChatModule } from './project-chat/project-chat.module';
 import { InboxModule } from './inbox/inbox.module';
+import { NextStepModule } from './next-step/next-step.module';
 
 @Module({
   imports: [
@@ -93,6 +94,7 @@ import { InboxModule } from './inbox/inbox.module';
     JobChatModule,
     ProjectChatModule,
     InboxModule,
+    NextStepModule,
   ],
   controllers: [],
   providers: [

@@ -15,8 +15,8 @@ describe('job chat invite emails', () => {
     expect(mail.subject).toContain('Leaking kitchen tap');
     expect(mail.html).toContain('Hello Tunde, a homeowner near you needs a plumber');
     expect(mail.html).toContain('Open the job chat');
-    expect(mail.html).toContain('6-digit code');
-    expect(mail.html).toContain('expires in 7 days');
+    expect(mail.html).toContain('This link is only for you');
+    expect(mail.html).toContain('Open it within 7 days');
     expect(mail.text).toContain('1 photo in the chat');
   });
 

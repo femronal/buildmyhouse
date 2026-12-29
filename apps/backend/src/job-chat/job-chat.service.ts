@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { createHash, randomBytes, randomInt } from 'crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtAuthService } from '../auth/jwt-auth.service';
@@ -21,8 +21,11 @@ import {
   whatsappFallbackDue,
 } from '../start-requests/start-intake';
 import { parseAreaAnswer, titleFromHomeStart } from './home-area';
+import { checkQuoteLines } from './quote-lines';
+import { looksLikeInspectionDone, looksLikePayOutside, looksLikeQuotePhoto } from '../next-step/next-step.cards';
 import {
   AgreementInput,
+  BANK_BLOCKED_LINE,
   CONTACT_BLOCKED_LINE,
   HOMEOWNER_PAY_LINE,
   HOMEOWNER_VISIT_NOTE,
@@ -56,20 +59,7 @@ import {
   withSingleInspectionStage,
 } from './job-chat.policy';
 
-function draftTotal(title: string, transcript: string): number {
-  const prices = [...`${title}\n${transcript}`.matchAll(/₦\s*([0-9][0-9,]*)/g)]
-    .map((match) => Number(match[1].replace(/,/g, '')))
-    .filter((amount) => amount > 0);
-  if (prices.length) return prices[prices.length - 1];
-  const text = `${title} ${transcript}`.toLowerCase();
-  if (/full build|new house|storey|duplex|bungalow/.test(text)) return 8000000;
-  if (/renovat|extension|remod|apartment/.test(text)) return 2500000;
-  if (/rewir|roof|plumb|foundation|tiling|painting/.test(text)) return 450000;
-  if (/bulb|tap|socket|leak|lock|door|pump/.test(text)) return 25000;
-  return 80000;
-}
-
-function ensurePriced(draft: {
+function blankMissingPrices(draft: {
   scope: string;
   exclusions: string;
   materialsBy: string;
@@ -77,50 +67,40 @@ function ensurePriced(draft: {
   stages: { name: string; duration: string; amount: number; doneWhen: string }[];
   questions: string[];
 }, title: string, transcript: string, skipInspection: boolean) {
-  const total = draftTotal(title, transcript);
   let stages = (draft.stages || []).filter((stage) => !skipInspection || !/inspect/i.test(stage.name));
   if (stages.length < 2) {
-    const first = Math.round(total * 0.4);
     stages = [
-      { name: 'Preparation and materials', duration: 'As agreed', amount: first, doneWhen: 'Materials are on site and the area is ready.' },
-      { name: title || 'The work and handover', duration: 'As agreed', amount: total - first, doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
+      { name: 'Preparation and materials', duration: 'As agreed', amount: 0, doneWhen: 'Materials are on site and the area is ready.' },
+      { name: title || 'The work and handover', duration: 'As agreed', amount: 0, doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
     ];
   }
-  const missing = stages.filter((stage) => !(Number(stage.amount) > 0));
-  const known = stages.reduce((sum, stage) => sum + (Number(stage.amount) > 0 ? Math.round(Number(stage.amount)) : 0), 0);
-  const pool = Math.max(total - known, missing.length * 5000);
-  let left = pool;
-  let remainingMissing = missing.length;
   const priced = stages.map((stage) => {
     const amount = Math.round(Number(stage.amount) || 0);
-    if (amount > 0) return { ...stage, amount };
-    remainingMissing -= 1;
-    const share = remainingMissing === 0 ? left : Math.max(5000, Math.round(left / (remainingMissing + 1)));
-    left -= share;
-    return { ...stage, amount: share };
+    if (amount > 0 && pricesAreInSource(amount, transcript)) return { ...stage, amount };
+    return { ...stage, amount: 0 };
   });
-  return { ...draft, stages: priced, questions: draft.questions || [] };
+  const questions = [...(draft.questions || [])];
+  if (priced.some((stage) => !(stage.amount > 0)) && !questions.some((item) => /price|amount|fill/i.test(item))) {
+    questions.push('Please fill in any amount that is missing. BuildMyHouse did not add a price.');
+  }
+  return { ...draft, stages: priced, questions };
 }
 
 function writtenQuote(title: string, transcript: string) {
-  const total = draftTotal(title, transcript);
-  const first = Math.round(total * 0.4);
   return {
     scope: transcript.trim().slice(0, 500) || title,
     exclusions: '',
     materialsBy: 'To be agreed',
     materialsNote: '',
     stages: [
-      { name: 'Preparation and materials', duration: 'As agreed', amount: first, doneWhen: 'Materials are on site and the area is ready.' },
-      { name: title || 'The work and handover', duration: 'As agreed', amount: total - first, doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
+      { name: 'Preparation and materials', duration: 'As agreed', amount: 0, doneWhen: 'Materials are on site and the area is ready.' },
+      { name: title || 'The work and handover', duration: 'As agreed', amount: 0, doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
     ],
-    questions: [],
+    questions: ['Please fill in any amount that is missing. BuildMyHouse did not add a price.'],
   };
 }
 
 const INVITE_DAYS = 7;
-const CODE_MINUTES = 10;
-const MAX_CODE_ATTEMPTS = 5;
 
 @Injectable()
 export class JobChatService {
@@ -223,7 +203,7 @@ export class JobChatService {
     const job = created.jobChat!;
     const homeownerLink = this.link(homeownerInvite.token, 'homeowner');
     const providerLink = providerInvite ? this.link(providerInvite.token, 'provider') : null;
-    await this.mail(homeownerEmail, 'Your BuildMyHouse job chat', `Open your job chat: ${homeownerLink}`);
+    await this.mail(homeownerEmail, 'Your BuildMyHouse job chat', `Open your job chat: ${homeownerLink}\n\nThis link is only for you. Please do not forward it.`);
     if (providerLink) {
       await this.mailArtisanInvite({
         email: providerEmail,
@@ -437,17 +417,18 @@ export class JobChatService {
 
     if (existing) {
       await this.seedStartMessages(job.conversationId, existing.id, input.firstMessage, card, nudge);
-      await this.mail(
-        email,
-        'Your BuildMyHouse job chat',
-        `Your job chat is ready. Open it with this link, then enter the code we send to this email.\n\n${this.link(homeownerInvite.token, 'homeowner')}`,
-      );
+      await this.prisma.jobInvitation.update({
+        where: { tokenHash: homeownerInvite.hash },
+        data: { emailLinkOnly: true },
+      });
+      await this.sendSignInEmail(job.id, email, 'homeowner', homeownerInvite.hash);
       return {
         id: job.id,
         reference: job.reference,
         needsVerification: true,
-        inviteToken: homeownerInvite.token,
+        inviteToken: null as string | null,
         token: null as string | null,
+        checkEmail: true,
       };
     }
 
@@ -622,30 +603,23 @@ export class JobChatService {
         alreadyOpen: true,
       };
     }
-    const issued = await this.issueToken();
-    await this.prisma.jobInvitation.updateMany({
-      where: { jobChatId: job.id, role: 'homeowner', consumedAt: null, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    const previous = [...job.invitations].reverse().find((row) => row.role === 'homeowner');
-    await this.prisma.jobInvitation.create({
-      data: {
-        jobChatId: job.id,
-        role: 'homeowner',
-        tokenHash: issued.hash,
-        email: previous?.email || null,
-        phone: previous?.phone || null,
-        name: previous?.name || null,
-        expiresAt: this.expiry(INVITE_DAYS),
-      },
-    });
+    const previous = [...job.invitations].reverse().find((row) => row.role === 'homeowner' && !row.revokedAt)
+      || [...job.invitations].reverse().find((row) => row.role === 'homeowner');
+    const email = (previous?.email || '').trim().toLowerCase();
+    if (email) {
+      const recent = await this.prisma.jobSignInToken.count({
+        where: { jobChatId: job.id, email, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } },
+      });
+      if (recent < 3) await this.sendSignInEmail(job.id, email, 'homeowner', previous?.tokenHash, previous?.id);
+    }
     return {
       id: job.id,
       reference: job.reference,
       needsVerification: true,
-      inviteToken: issued.token,
+      inviteToken: null as string | null,
       token: null as string | null,
       alreadyOpen: false,
+      checkEmail: Boolean(email),
     };
   }
 
@@ -874,84 +848,284 @@ export class JobChatService {
       verified: Boolean(provider?.contractorProfile?.verified),
       line: invite.role === 'provider' ? PROVIDER_PAY_LINE : HOMEOWNER_PAY_LINE,
       expired: false,
+      jobChatId: job.id,
+      emailLinkOnly: Boolean(invite.emailLinkOnly),
+      claimed: Boolean(invite.consumedAt || invite.claimedAt),
+      hasEmail: Boolean(invite.email && !invite.email.endsWith('@participants.buildmyhouse.invalid')),
     };
   }
 
-  async requestCode(token: string, emailRaw: string, name?: string) {
-    const invite = await this.invite(token);
-    const email = emailRaw.trim().toLowerCase();
-    if (invite.email && invite.email.toLowerCase() !== email) {
-      throw new BadRequestException('Use the email this invite was made for.');
-    }
-    const recentCodes = await this.prisma.jobAccessCode.count({
-      where: { invitationId: invite.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } },
-    });
-    if (recentCodes >= 3) throw new BadRequestException('Too many codes. Wait 10 minutes and try again.');
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await this.prisma.jobAccessCode.create({
-      data: {
-        jobChatId: invite.jobChatId,
-        invitationId: invite.id,
-        email,
-        codeHash: sha256(code),
-        expiresAt: new Date(Date.now() + CODE_MINUTES * 60 * 1000),
-      },
-    });
-    if (name && !invite.name) {
-      await this.prisma.jobInvitation.update({ where: { id: invite.id }, data: { name: name.trim(), email } });
-    }
-    await this.mail(email, 'Your BuildMyHouse code', `Your code is ${code}. It expires in ${CODE_MINUTES} minutes.`);
-    return { ok: true };
+  async requestCode(_token: string, _emailRaw: string, _name?: string) {
+    throw new BadRequestException('This chat now opens from the link. Ask for a sign-in email if you need another phone.');
   }
 
-  async verifyCode(token: string, emailRaw: string, code: string) {
-    const invite = await this.invite(token);
-    const email = emailRaw.trim().toLowerCase();
-    const row = await this.prisma.jobAccessCode.findFirst({
-      where: { invitationId: invite.id, email, consumedAt: null },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (!row || row.expiresAt < new Date()) throw new BadRequestException('That code has expired. Ask for a new one.');
-    if (row.attempts >= MAX_CODE_ATTEMPTS) throw new ForbiddenException('Too many tries. Wait 10 minutes and ask for a new code.');
-    if (row.codeHash !== sha256(code.trim())) {
-      await this.prisma.jobAccessCode.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } });
-      throw new BadRequestException('That code is not right.');
-    }
-    const existing = await this.prisma.user.findUnique({ where: { email } });
-    if (existing && !accountRoleFits(invite.role as 'homeowner' | 'provider', existing.role)) {
-      throw new ForbiddenException('This email already belongs to a different kind of BuildMyHouse account. It was not changed.');
-    }
-    const user = existing || await this.createParticipantUser(invite, email);
-    await this.prisma.jobAccessCode.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
-    await this.prisma.jobInvitation.update({ where: { id: invite.id }, data: { consumedAt: new Date(), email } });
-    const earlierProviders = invite.role === 'provider'
-      ? await this.prisma.jobParticipant.count({ where: { jobChatId: invite.jobChatId, role: 'provider', leftAt: { not: null } } })
-      : 0;
-    await this.ensureParticipant(
-      invite.jobChatId,
-      user.id,
-      invite.role === 'provider' ? 'provider' : 'homeowner',
-      earlierProviders > 0,
-    );
-    if (invite.role === 'homeowner') {
-      await this.prisma.jobChat.update({ where: { id: invite.jobChatId }, data: { homeownerUserId: user.id } });
-    }
-    if (invite.role === 'provider' && invite.jobChat.projectContractorId) {
-      await this.attachJoinedProvider(invite.jobChatId, user.id);
-    }
-    const accessToken = await this.jwt.generateToken(user.id, user.email, user.role, '30d');
-    await this.prisma.jobChatEvent.create({ data: { jobChatId: invite.jobChatId, type: 'participant_joined', actorId: user.id, payload: { role: invite.role } } });
-    return { token: accessToken, jobChatId: invite.jobChatId, role: invite.role };
+  async verifyCode(_token: string, _emailRaw: string, _code: string) {
+    throw new BadRequestException('This chat now opens from the link. Ask for a sign-in email if you need another phone.');
   }
 
   async resumeInvitation(userId: string, token: string) {
     const row = await this.prisma.jobInvitation.findUnique({ where: { tokenHash: sha256(token) } });
     if (!row) throw new NotFoundException('This link is not valid.');
+    this.assertHash(row.tokenHash, sha256(token));
+    if (row.revokedAt) throw new ForbiddenException('This link has expired. Ask BuildMyHouse for a new link.');
     const job = await this.load(row.jobChatId);
     const member = job.participants.find((person) => person.userId === userId && !person.leftAt);
-    if (!member) throw new ForbiddenException('Open this chat with the code sent to you.');
+    if (!member) throw new ForbiddenException('Open this chat from your own link, or ask for a sign-in email.');
     const needsAccept = member.role === 'provider' && job.activeProviderUserId !== userId;
     return { jobChatId: job.id, role: member.role, needsAccept };
+  }
+
+  async claimInvitation(token: string, deviceSecret: string, signedInUserId?: string) {
+    if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
+    const invite = await this.invite(token);
+    if (invite.emailLinkOnly) throw new ForbiddenException('Open this chat from the email we sent you.');
+    const secretHash = sha256(deviceSecret);
+    if (invite.consumedAt || invite.claimedAt) {
+      const device = await this.findDevice(invite.id, invite.jobChatId, secretHash);
+      if (device) return this.reopenWithDevice(invite, device.userId, deviceSecret);
+      throw new ForbiddenException('This chat link is already open on another phone. Ask BuildMyHouse for a new link.');
+    }
+    if (signedInUserId) {
+      const signed = await this.prisma.user.findUnique({ where: { id: signedInUserId } });
+      if (signed?.role === 'admin') throw new ForbiddenException('Use your normal login, or ask for a sign-in email.');
+    }
+    const job = invite.jobChat;
+    const chosenId = invite.role === 'homeowner' ? job.homeownerUserId : null;
+    const email = (invite.email || '').trim().toLowerCase();
+    let user = chosenId ? await this.prisma.user.findUnique({ where: { id: chosenId } }) : null;
+    if (!user && email) user = await this.prisma.user.findUnique({ where: { email } });
+    if (user?.role === 'admin') throw new ForbiddenException('Use your normal login, or ask for a sign-in email.');
+    if (signedInUserId && user && signedInUserId !== user.id) {
+      throw new ForbiddenException('This browser is signed in to another account.');
+    }
+    if (signedInUserId && !user) {
+      throw new ForbiddenException('This browser is signed in to another account.');
+    }
+    if (user && !accountRoleFits(invite.role as 'homeowner' | 'provider', user.role)) {
+      throw new ForbiddenException('This email already belongs to a different kind of BuildMyHouse account. It was not changed.');
+    }
+    if (invite.role === 'homeowner' && job.homeownerUserId && user && job.homeownerUserId !== user.id) {
+      throw new ForbiddenException('This chat already belongs to another homeowner.');
+    }
+    if (invite.role === 'provider' && job.activeProviderUserId && user && job.activeProviderUserId !== user.id) {
+      throw new BadRequestException('This job has another artisan now.');
+    }
+    const created = !user;
+    if (!user) {
+      const internal = email || `managed.${invite.id}@participants.buildmyhouse.invalid`;
+      user = await this.createParticipantUser(invite, internal);
+    }
+    const claimed = await this.prisma.jobInvitation.updateMany({
+      where: { id: invite.id, consumedAt: null, claimedAt: null, revokedAt: null },
+      data: { consumedAt: new Date(), claimedAt: new Date(), claimedUserId: user.id, email: email || user.email },
+    });
+    if (claimed.count !== 1) {
+      if (created) await this.prisma.user.delete({ where: { id: user.id } }).catch(() => undefined);
+      const device = await this.findDevice(invite.id, invite.jobChatId, secretHash);
+      if (device) return this.reopenWithDevice(invite, device.userId, deviceSecret);
+      throw new ForbiddenException('This chat link is already open on another phone. Ask BuildMyHouse for a new link.');
+    }
+    try {
+      const earlierProviders = invite.role === 'provider'
+        ? await this.prisma.jobParticipant.count({ where: { jobChatId: invite.jobChatId, role: 'provider', leftAt: { not: null } } })
+        : 0;
+      await this.ensureParticipant(invite.jobChatId, user.id, invite.role === 'provider' ? 'provider' : 'homeowner', earlierProviders > 0);
+      if (invite.role === 'homeowner' && !job.homeownerUserId) {
+        await this.prisma.jobChat.update({ where: { id: invite.jobChatId }, data: { homeownerUserId: user.id } });
+      }
+      if (invite.role === 'provider' && invite.jobChat.projectContractorId) {
+        await this.attachJoinedProvider(invite.jobChatId, user.id);
+      }
+      const session = await this.bindDevice(invite.id, invite.jobChatId, user.id, secretHash);
+      const accessToken = await this.jwt.generateToken(user.id, user.email, user.role, '30d', undefined, session.sessionId);
+      await this.prisma.jobChatEvent.create({ data: { jobChatId: invite.jobChatId, type: 'participant_joined', actorId: user.id, payload: { role: invite.role } } });
+      const needsAccept = invite.role === 'provider' && job.activeProviderUserId !== user.id;
+      return { token: accessToken, jobChatId: invite.jobChatId, role: invite.role, needsAccept };
+    } catch (error) {
+      await this.prisma.jobInvitation.update({ where: { id: invite.id }, data: { consumedAt: null, claimedAt: null, claimedUserId: null } });
+      if (created) await this.prisma.user.delete({ where: { id: user.id } }).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async reopenInvitation(token: string, deviceSecret: string) {
+    if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
+    const invite = await this.invite(token);
+    const device = await this.findDevice(invite.id, invite.jobChatId, sha256(deviceSecret));
+    if (!device) throw new ForbiddenException('This chat link is already open on another phone. Ask BuildMyHouse for a new link.');
+    return this.reopenWithDevice(invite, device.userId, deviceSecret);
+  }
+
+  async requestSignIn(token: string) {
+    const invite = await this.invite(token);
+    const email = await this.savedInviteEmail(invite);
+    if (!email) throw new BadRequestException('This chat has no email on file. Ask BuildMyHouse for a new link.');
+    const recent = await this.prisma.jobSignInToken.count({
+      where: { invitationId: invite.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } },
+    });
+    if (recent >= 3) throw new BadRequestException('Too many sign-in emails. Wait 10 minutes and try again.');
+    await this.sendSignInEmail(invite.jobChatId, email, invite.role === 'provider' ? 'provider' : 'homeowner', invite.tokenHash, invite.id);
+    return { ok: true };
+  }
+
+  async resendSignIn(signToken: string) {
+    const hash = sha256(signToken);
+    const row = await this.prisma.jobSignInToken.findUnique({ where: { tokenHash: hash } });
+    if (!row) throw new NotFoundException('This sign-in link is no longer valid');
+    this.assertHash(row.tokenHash, hash);
+    const invite = row.invitationId
+      ? await this.prisma.jobInvitation.findUnique({ where: { id: row.invitationId } })
+      : await this.prisma.jobInvitation.findFirst({ where: { jobChatId: row.jobChatId, email: row.email, revokedAt: null }, orderBy: { createdAt: 'desc' } });
+    if (!invite || invite.revokedAt) throw new ForbiddenException('This link has expired. Ask BuildMyHouse for a new link.');
+    const recent = await this.prisma.jobSignInToken.count({
+      where: { invitationId: invite.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } },
+    });
+    if (recent >= 3) throw new BadRequestException('Too many sign-in emails. Wait 10 minutes and try again.');
+    await this.sendSignInEmail(invite.jobChatId, row.email, invite.role === 'provider' ? 'provider' : 'homeowner', invite.tokenHash, invite.id);
+    return { ok: true };
+  }
+
+  async consumeSignIn(signToken: string, deviceSecret: string) {
+    if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
+    const hash = sha256(signToken);
+    const row = await this.prisma.jobSignInToken.findUnique({ where: { tokenHash: hash } });
+    if (!row) throw new NotFoundException('This sign-in link is no longer valid');
+    this.assertHash(row.tokenHash, hash);
+    if (row.consumedAt || row.expiresAt < new Date()) throw new ForbiddenException('This sign-in link is no longer valid');
+    const taken = await this.prisma.jobSignInToken.updateMany({
+      where: { id: row.id, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+    if (taken.count !== 1) throw new ForbiddenException('This sign-in link is no longer valid');
+    await this.prisma.jobSignInToken.updateMany({
+      where: { jobChatId: row.jobChatId, email: row.email, consumedAt: null, id: { not: row.id } },
+      data: { consumedAt: new Date() },
+    });
+    const invite = row.invitationId
+      ? await this.prisma.jobInvitation.findUnique({ where: { id: row.invitationId }, include: { jobChat: true } })
+      : await this.prisma.jobInvitation.findFirst({ where: { jobChatId: row.jobChatId, email: row.email, revokedAt: null }, include: { jobChat: true }, orderBy: { createdAt: 'desc' } });
+    if (!invite || invite.revokedAt) throw new ForbiddenException('This link has expired. Ask BuildMyHouse for a new link.');
+    const email = row.email;
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing && existing.role !== 'admin' && !accountRoleFits(invite.role as 'homeowner' | 'provider', existing.role)) {
+      throw new ForbiddenException('This email already belongs to a different kind of BuildMyHouse account. It was not changed.');
+    }
+    const user = existing || await this.createParticipantUser(invite, email);
+    const jobNow = await this.load(invite.jobChatId);
+    if (invite.role === 'homeowner' && jobNow.homeownerUserId && jobNow.homeownerUserId !== user.id) {
+      throw new ForbiddenException('This chat already belongs to another homeowner.');
+    }
+    if (invite.role === 'provider' && jobNow.activeProviderUserId && jobNow.activeProviderUserId !== user.id) {
+      throw new BadRequestException('This job has another artisan now.');
+    }
+    if (!invite.consumedAt) {
+      await this.prisma.jobInvitation.update({ where: { id: invite.id }, data: { consumedAt: new Date(), claimedAt: new Date(), claimedUserId: user.id } });
+    }
+    const earlierProviders = invite.role === 'provider'
+      ? await this.prisma.jobParticipant.count({ where: { jobChatId: invite.jobChatId, role: 'provider', leftAt: { not: null } } })
+      : 0;
+    await this.ensureParticipant(invite.jobChatId, user.id, invite.role === 'provider' ? 'provider' : 'homeowner', earlierProviders > 0);
+    if (invite.role === 'homeowner' && !jobNow.homeownerUserId) {
+      await this.prisma.jobChat.update({ where: { id: invite.jobChatId }, data: { homeownerUserId: user.id } });
+    }
+    if (invite.role === 'provider' && invite.jobChat.projectContractorId) {
+      await this.attachJoinedProvider(invite.jobChatId, user.id);
+    }
+    const session = await this.bindDevice(invite.id, invite.jobChatId, user.id, sha256(deviceSecret));
+    const accessToken = await this.jwt.generateToken(user.id, user.email, user.role, '30d', undefined, session.sessionId);
+    const job = await this.load(invite.jobChatId);
+    const needsAccept = invite.role === 'provider' && job.activeProviderUserId !== user.id;
+    return { token: accessToken, jobChatId: invite.jobChatId, role: invite.role, needsAccept };
+  }
+
+  async askNewLink(token: string) {
+    const row = await this.prisma.jobInvitation.findUnique({ where: { tokenHash: sha256(token) }, include: { jobChat: true } });
+    if (!row) throw new NotFoundException('This link is not valid.');
+    this.assertHash(row.tokenHash, sha256(token));
+    const recent = await this.prisma.jobChatEvent.count({
+      where: { jobChatId: row.jobChatId, type: 'new_link_requested', createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } },
+    });
+    if (recent >= 3) throw new BadRequestException('BuildMyHouse already has your request. Wait a few minutes.');
+    await this.prisma.jobChatEvent.create({ data: { jobChatId: row.jobChatId, type: 'new_link_requested', payload: { role: row.role } } });
+    const emails = await this.adminNotifyEmails();
+    for (const email of emails) {
+      await this.mail(email, 'A job chat needs a new link', `${row.jobChat.title}: someone asked for a new ${row.role} link.`);
+    }
+    return { ok: true, line: 'BuildMyHouse has your request.' };
+  }
+
+  private async reopenWithDevice(invite: { id: string; jobChatId: string; role: string }, userId: string, deviceSecret: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new ForbiddenException('This chat link is already open on another phone. Ask BuildMyHouse for a new link.');
+    const job = await this.load(invite.jobChatId);
+    const member = job.participants.find((person) => person.userId === userId && !person.leftAt);
+    if (!member) throw new ForbiddenException('This chat is no longer yours.');
+    const session = await this.bindDevice(invite.id, invite.jobChatId, userId, sha256(deviceSecret));
+    const accessToken = await this.jwt.generateToken(user.id, user.email, user.role, '30d', undefined, session.sessionId);
+    const needsAccept = invite.role === 'provider' && job.activeProviderUserId !== userId;
+    return { token: accessToken, jobChatId: invite.jobChatId, role: invite.role, needsAccept };
+  }
+
+  private async findDevice(invitationId: string, jobChatId: string, secretHash: string) {
+    return this.prisma.jobInviteDevice.findFirst({
+      where: {
+        secretHash,
+        revokedAt: null,
+        OR: [{ invitationId }, { jobChatId }],
+      },
+    });
+  }
+
+  private async savedInviteEmail(invite: { email: string | null; claimedUserId: string | null; jobChatId: string; role: string }) {
+    const fromInvite = (invite.email || '').trim().toLowerCase();
+    if (fromInvite && !fromInvite.endsWith('@participants.buildmyhouse.invalid')) return fromInvite;
+    const userId = invite.claimedUserId
+      || (invite.role === 'homeowner'
+        ? (await this.prisma.jobChat.findUnique({ where: { id: invite.jobChatId } }))?.homeownerUserId
+        : (await this.prisma.jobChat.findUnique({ where: { id: invite.jobChatId } }))?.activeProviderUserId);
+    if (!userId) return null;
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    const email = (user?.email || '').trim().toLowerCase();
+    if (!email || email.endsWith('@participants.buildmyhouse.invalid')) return null;
+    return email;
+  }
+
+  private async bindDevice(invitationId: string, jobChatId: string, userId: string, secretHash: string) {
+    const existing = await this.prisma.jobInviteDevice.findFirst({ where: { invitationId, secretHash, revokedAt: null } });
+    if (existing) return existing;
+    return this.prisma.jobInviteDevice.create({
+      data: { invitationId, jobChatId, userId, secretHash, sessionId: randomBytes(32).toString('hex') },
+    });
+  }
+
+  private async sendSignInEmail(jobChatId: string, email: string, role: 'homeowner' | 'provider', invitationHash?: string, invitationId?: string) {
+    if (!email || email.endsWith('@participants.buildmyhouse.invalid')) return;
+    const token = randomBytes(32).toString('hex');
+    const invite = invitationId
+      ? { id: invitationId }
+      : invitationHash
+        ? await this.prisma.jobInvitation.findUnique({ where: { tokenHash: invitationHash } })
+        : await this.prisma.jobInvitation.findFirst({ where: { jobChatId, role, revokedAt: null }, orderBy: { createdAt: 'desc' } });
+    await this.prisma.jobSignInToken.create({
+      data: {
+        jobChatId,
+        invitationId: invite?.id || null,
+        email,
+        tokenHash: sha256(token),
+        expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+      },
+    });
+    const base = role === 'provider'
+      ? (process.env.JOB_CHAT_PROVIDER_URL || 'https://gc.buildmyhouse.app').replace(/\/$/, '')
+      : (process.env.JOB_CHAT_PUBLIC_URL || 'https://buildmyhouse.app').replace(/\/$/, '');
+    const link = `${base}/s/${token}`;
+    const sent = await this.email.send({
+      to: email,
+      subject: 'Open my chat',
+      text: `Open my chat:\n\n${link}\n\nThis link works once and lasts 30 minutes.`,
+      html: `<p><a href="${link}" style="display:inline-block;background:#111111;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:15px;font-weight:700;">Open my chat</a></p><p>${link}</p><p>This link works once and lasts 30 minutes.</p>`,
+    }).catch(() => false);
+    if (!sent) throw new BadRequestException('The sign-in email was not sent. Try again.');
   }
 
   async accept(userId: string, jobId: string) {
@@ -984,9 +1158,14 @@ export class JobChatService {
     return { ok: true };
   }
 
-  async declineToken(token: string, reason?: string) {
+  async declineToken(token: string, reason?: string, deviceSecret?: string, userId?: string) {
     const invite = await this.invite(token);
     if (invite.role !== 'provider') throw new BadRequestException('Only the invited artisan can decline.');
+    if (invite.consumedAt || invite.claimedAt) {
+      const device = deviceSecret ? await this.findDevice(invite.id, invite.jobChatId, sha256(deviceSecret)) : null;
+      const signedIn = userId && (invite.claimedUserId === userId || invite.jobChat.activeProviderUserId === userId);
+      if (!device && !signedIn) throw new ForbiddenException('Open this chat from your own phone, or ask for a sign-in email.');
+    }
     const job = await this.load(invite.jobChatId);
     const blocked = canReassign({ fundingDeclaredAt: job.fundingDeclaredAt, projectId: job.projectId });
     if (blocked) throw new BadRequestException(blocked);
@@ -1005,6 +1184,12 @@ export class JobChatService {
     const job = await this.load(jobId);
     const blocked = canReassign({ fundingDeclaredAt: job.fundingDeclaredAt, projectId: job.projectId });
     if (blocked) throw new BadRequestException(blocked);
+    if (job.activeProviderUserId) {
+      await this.prisma.jobInviteDevice.updateMany({
+        where: { jobChatId: jobId, userId: job.activeProviderUserId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
     const contact = splitContact(input.providerEmail || input.providerPhone || '');
     let email = input.providerEmail?.includes('@') ? input.providerEmail.trim().toLowerCase() : contact.email || null;
     let phone = input.providerPhone || contact.phone || null;
@@ -1145,7 +1330,12 @@ export class JobChatService {
     if (action === 'block' && contactKind) {
       await this.prisma.contactShareFlag.create({ data: { jobChatId: jobId, userId, kind: contactKind } });
       await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'contact_blocked', actorId: userId, payload: { kind: contactKind } } });
-      return { ok: false, code: 'contact_blocked', kind: contactKind, message: CONTACT_BLOCKED_LINE };
+      return {
+        ok: false,
+        code: contactKind === 'bank' ? 'bank_blocked' : 'contact_blocked',
+        kind: contactKind,
+        message: contactKind === 'bank' ? BANK_BLOCKED_LINE : CONTACT_BLOCKED_LINE,
+      };
     }
     if (action === 'flag' && contact) {
       await this.prisma.contactShareFlag.create({ data: { jobChatId: jobId, userId, kind: contact } });
@@ -1158,11 +1348,32 @@ export class JobChatService {
       await this.captureHomeArea(job, type || 'text', content, payload);
     }
     this.ws.emitNewMessage(job.conversationId, { id: message.id, senderId: userId, content: message.content, type: message.type, createdAt: message.createdAt });
+    await this.noteChatSignals(job, userId, viewer.role, type || 'text', content);
     await this.notifyOthers(job, userId);
     if (type === 'text' || type === 'image' || type === 'file') {
       await this.notice(job, 'message', 'New message in your job chat', `${job.title}: you have a new message.`, userId);
     }
     return { ok: true, messageId: message.id, suggestDecline: viewer.role === 'provider' && type === 'text' && suggestsDecline(content) };
+  }
+
+  private async noteChatSignals(job: { id: string; conversationId: string; homeownerUserId: string | null }, userId: string, role: string, type: string, content: string) {
+    if (role !== 'provider') return;
+    if (type === 'text' && looksLikeInspectionDone(content)) {
+      await this.prisma.jobChatEvent.create({ data: { jobChatId: job.id, type: 'signal_inspection_done', actorId: userId } });
+    }
+    if (type === 'text' && looksLikePayOutside(content)) {
+      await this.prisma.jobChatEvent.create({ data: { jobChatId: job.id, type: 'signal_pay_outside', actorId: userId } });
+    }
+    if (type === 'image') {
+      const asked = job.homeownerUserId
+        ? await this.prisma.message.findFirst({
+          where: { conversationId: job.conversationId, senderId: job.homeownerUserId, type: 'text', content: { contains: 'quote', mode: 'insensitive' } },
+        })
+        : null;
+      if (asked || looksLikeQuotePhoto(content)) {
+        await this.prisma.jobChatEvent.create({ data: { jobChatId: job.id, type: 'signal_photo_quote', actorId: userId } });
+      }
+    }
   }
 
   async note(adminId: string, jobId: string, content: string) {
@@ -1201,6 +1412,9 @@ export class JobChatService {
         contractorAmount: normalized.contractorAmount,
         stages: normalized.stages,
         inspectionChoice: normalized.inspectionChoice,
+        lineItems: Array.isArray((input as AgreementInput & { lineItems?: unknown }).lineItems)
+          ? ((input as AgreementInput & { lineItems?: unknown }).lineItems as Prisma.InputJsonValue)
+          : undefined,
         aiGenerated,
         createdById: userId,
       },
@@ -1428,7 +1642,7 @@ export class JobChatService {
     return { ok: true };
   }
 
-  async suggestQuote(userId: string, jobId: string, input: { transcript?: string; audioBase64?: string; mimeType?: string }) {
+  async suggestQuote(userId: string, jobId: string, input: { transcript?: string; audioBase64?: string; mimeType?: string; imageMessageId?: string; audioMessageId?: string }) {
     const job = await this.load(jobId);
     const viewer = this.viewer(job, userId);
     if (!viewer || viewer.role !== 'provider' || job.activeProviderUserId !== userId) {
@@ -1440,6 +1654,30 @@ export class JobChatService {
       if (audio.length > 8 * 1024 * 1024) throw new BadRequestException('That voice note is too long.');
       voice = (await this.openai.transcribeJobAudio(audio, input.mimeType || 'audio/webm')) || '';
     }
+    let photoText = '';
+    let unclear = false;
+    let lineItems: { item: string; quantity: number | null; unitPrice: number | null; amount: number | null; flag?: string | null; ask?: string | null }[] = [];
+    if (input.imageMessageId) {
+      const image = await this.prisma.message.findFirst({
+        where: { id: input.imageMessageId, conversationId: job.conversationId, type: 'image' },
+      });
+      if (!image) throw new BadRequestException('That photo is not in this chat.');
+      const read = await this.openai.readQuotePhoto(image.content);
+      if (!read || read.unclear) {
+        unclear = true;
+        await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'signal_unclear_photo', actorId: userId, payload: { imageMessageId: image.id } } });
+      } else {
+        photoText = read.text;
+        lineItems = checkQuoteLines(read.lines || [], `${read.text}\n${input.transcript || ''}`);
+        await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'signal_photo_quote', actorId: userId, payload: { imageMessageId: image.id } } });
+      }
+    }
+    if (input.audioMessageId && !voice) {
+      const note = await this.prisma.message.findFirst({
+        where: { id: input.audioMessageId, conversationId: job.conversationId },
+      });
+      if (note) voice = String((note.payload as { transcript?: string } | null)?.transcript || '');
+    }
     const homeowner = (await this.homeownerText(job.conversationId, job.homeownerUserId)).join('\n');
     const providerRows = job.activeProviderUserId
       ? await this.prisma.message.findMany({
@@ -1448,15 +1686,30 @@ export class JobChatService {
         select: { content: true },
       })
       : [];
-    const transcript = [homeowner, providerRows.map((row) => row.content).join('\n'), input.transcript || '', voice].filter(Boolean).join('\n');
+    const transcript = [homeowner, providerRows.map((row) => row.content).join('\n'), input.transcript || '', voice, photoText].filter(Boolean).join('\n');
+    if (unclear) {
+      return {
+        unclear: true,
+        scope: '',
+        exclusions: '',
+        materialsBy: 'To be agreed',
+        materialsNote: '',
+        stages: [],
+        questions: ['We could not read this photo clearly. Send a clearer photo, or write the quote yourself.'],
+        lineItems: [],
+        voiceTranscript: voice,
+        voiceMissing: Boolean(input.audioBase64) && !voice,
+      };
+    }
     const suggested = await this.openai.suggestJobQuote({
       title: job.title,
       area: formatArea(job.city, job.state),
       transcript,
       inspectionAlreadySet: Boolean(job.inspectionStatus === 'accepted' || job.arrivedAt),
     });
-    const draft = ensurePriced(suggested || writtenQuote(job.title, transcript), job.title, transcript, Boolean(job.inspectionStatus === 'accepted' || job.arrivedAt));
-    return { ...draft, voiceTranscript: voice, voiceMissing: Boolean(input.audioBase64) && !voice };
+    const draft = blankMissingPrices(suggested || writtenQuote(job.title, transcript), job.title, transcript, Boolean(job.inspectionStatus === 'accepted' || job.arrivedAt));
+    if (!lineItems.length && photoText) lineItems = checkQuoteLines([], photoText);
+    return { ...draft, lineItems, photoText, unclear: false, voiceTranscript: voice, voiceMissing: Boolean(input.audioBase64) && !voice };
   }
 
   async declareFunding(userId: string, jobId: string, amount: number) {
@@ -1464,7 +1717,7 @@ export class JobChatService {
     if (job.homeownerUserId !== userId) throw new ForbiddenException('Only the homeowner can say a payment was sent.');
     const agreement = await this.acceptedAgreement(jobId);
     const verified = await this.providerVerified(job.activeProviderUserId);
-    if (!verified) throw new BadRequestException('Funding waits until the artisan is verified.');
+    if (!verified) throw new BadRequestException('Funding opens once BuildMyHouse has checked the artisan\'s details.');
     const due = priceBreakdown(agreement.contractorAmount, agreement.stages as any).firstStageDue;
     if (round(amount) !== round(due)) throw new BadRequestException('The amount does not match the first stage.');
     if (job.fundingConfirmedAt) return { ok: true, duplicate: true };
@@ -1493,7 +1746,7 @@ export class JobChatService {
       fundingConfirmed: true,
       projectId: null,
     });
-    if (decision === 'verification_pending') throw new BadRequestException('The artisan is not verified, so the project cannot start.');
+    if (decision === 'verification_pending') throw new BadRequestException('BuildMyHouse still needs to check the artisan\'s details before the project can start.');
     const breakdown = priceBreakdown(agreement.contractorAmount, agreement.stages as any);
     const projectId = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM job_chats WHERE id = ${jobId} FOR UPDATE`;
@@ -1593,18 +1846,25 @@ export class JobChatService {
     return { ok: true };
   }
 
-  async resend(jobId: string, role: 'homeowner' | 'provider') {
+  async resend(jobId: string, role: 'homeowner' | 'provider', adminId?: string) {
     const job = await this.load(jobId);
-    const previous = job.invitations.filter((row) => row.role === role && !row.consumedAt && !row.revokedAt);
-    if (previous.length) {
-      await this.prisma.jobInvitation.updateMany({
-        where: { id: { in: previous.map((row) => row.id) } },
+    const previous = [...job.invitations].reverse().find((row) => row.role === role && !row.declinedAt) || job.invitations.find((row) => row.role === role);
+    await this.prisma.jobInvitation.updateMany({
+      where: { jobChatId: jobId, role, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    const userId = role === 'homeowner' ? job.homeownerUserId : job.activeProviderUserId;
+    if (userId) {
+      await this.prisma.jobInviteDevice.updateMany({
+        where: { jobChatId: jobId, userId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
     }
-    const email = role === 'homeowner'
-      ? previous[0]?.email || job.invitations.find((row) => row.role === 'homeowner')?.email
-      : previous[0]?.email || (job.activeProviderUserId ? (await this.prisma.user.findUnique({ where: { id: job.activeProviderUserId } }))?.email : job.invitations.find((row) => row.role === 'provider')?.email);
+    await this.prisma.jobSignInToken.updateMany({
+      where: { jobChatId: jobId, consumedAt: null, ...(previous?.email ? { email: previous.email } : {}) },
+      data: { consumedAt: new Date() },
+    });
+    const email = previous?.email || (userId ? (await this.prisma.user.findUnique({ where: { id: userId } }))?.email : null);
     const issued = await this.issueToken();
     await this.prisma.jobInvitation.create({
       data: {
@@ -1612,12 +1872,14 @@ export class JobChatService {
         role,
         tokenHash: issued.hash,
         email: email || null,
-        name: previous[0]?.name || null,
+        phone: previous?.phone || null,
+        name: previous?.name || null,
         expiresAt: this.expiry(INVITE_DAYS),
       },
     });
+    await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'invitation_reissued', actorId: adminId || null, payload: { role } } });
     const link = this.link(issued.token, role);
-    await this.mail(email, 'Your BuildMyHouse job chat', link);
+    await this.mail(email, 'Your BuildMyHouse job chat', `${link}\n\nThis link is only for you. Please do not forward it.`);
     return { link, whatsapp: this.whatsapp(`${job.title}: ${link}`) };
   }
 
@@ -1627,8 +1889,10 @@ export class JobChatService {
   }
 
   async revoke(invitationId: string) {
-    await this.prisma.jobInvitation.update({ where: { id: invitationId }, data: { revokedAt: new Date() } });
-    return { ok: true };
+    const invite = await this.prisma.jobInvitation.update({ where: { id: invitationId }, data: { revokedAt: new Date() } });
+    await this.prisma.jobInviteDevice.updateMany({ where: { invitationId, revokedAt: null }, data: { revokedAt: new Date() } });
+    await this.prisma.jobSignInToken.updateMany({ where: { invitationId, consumedAt: null }, data: { consumedAt: new Date() } });
+    return { ok: true, jobChatId: invite.jobChatId };
   }
 
   async summary() {
@@ -1793,6 +2057,7 @@ export class JobChatService {
         bothApproved: this.bothApproved(job, approvalIds),
         approvals: viewer.role === 'admin' ? approvalIds : undefined,
         money,
+        lineItems: Array.isArray(agreement.lineItems) ? agreement.lineItems : [],
       } : null,
       flags: viewer.role === 'admin' ? (job.flags || []).map((flag: any) => ({
         id: flag.id,
@@ -2179,14 +2444,24 @@ export class JobChatService {
       include: { jobChat: true },
     });
     if (!row) throw new NotFoundException('This link is not valid.');
-    if (row.revokedAt || row.expiresAt < new Date()) throw new ForbiddenException('This link has expired. Ask BuildMyHouse for a new one.');
+    this.assertHash(row.tokenHash, sha256(token));
+    if (row.revokedAt) throw new ForbiddenException('This link has expired. Ask BuildMyHouse for a new link.');
+    if (!row.consumedAt && !row.claimedAt && row.expiresAt < new Date()) throw new ForbiddenException('This link has expired. Ask BuildMyHouse for a new link.');
     if (row.declinedAt) throw new BadRequestException('This invite was declined.');
     return row;
   }
 
   private async issueToken() {
-    const token = tokenString();
+    const token = randomBytes(32).toString('hex');
     return { token, hash: sha256(token) };
+  }
+
+  private assertHash(stored: string, incoming: string) {
+    const left = Buffer.from(stored);
+    const right = Buffer.from(incoming);
+    if (left.length !== right.length || !timingSafeEqual(left, right)) {
+      throw new NotFoundException('This link is not valid.');
+    }
   }
 
   private async reference() {
@@ -2347,7 +2622,7 @@ export class JobChatService {
 
   async requestVerification(adminId: string, jobId: string) {
     const job = await this.load(jobId);
-    await this.notice(job, 'verification', 'Verification is needed', `${job.title} can start after the artisan is verified.`);
+    await this.notice(job, 'verification', 'Details check is needed', `${job.title} can start after BuildMyHouse checks the artisan's details.`);
     await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'verification_requested', actorId: adminId } });
     return { ok: true };
   }
@@ -2507,7 +2782,7 @@ export class JobChatService {
   }
 
   private async mail(to: string | null | undefined, subject: string, text: string, html?: string) {
-    if (!to) return;
+    if (!to || to.endsWith('@participants.buildmyhouse.invalid')) return;
     try {
       await this.email.send({ to, subject, text, html: html || `<p>${text.replace(/\n/g, '<br>')}</p>` });
     } catch {

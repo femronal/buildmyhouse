@@ -81,7 +81,8 @@ describe('project chat as the first screen', () => {
     expect(chat).toContain('ItemDetailSheet');
     expect(chat).toContain('onView=');
     expect(chat).toContain('setViewCard(card)');
-    expect(chat).not.toContain('/stage-detail?stageId=');
+    expect(chat).toContain('ItemCard');
+    expect(chat).toContain("nextStep.cardKey === 'stage_review'");
     expect(chrome).toContain('>View</Text>');
     expect(chrome).toContain('Open receipt');
     expect(chrome).toContain('Material added|Team member added|File added');
@@ -163,6 +164,10 @@ describe('project chat as the first screen', () => {
     expect(talk).toContain('generalTalk');
     expect(talk).toContain('markGeneralTalkRead');
     expect(talk).toContain('General');
+    expect(talk).toContain('flexGrow: 0, maxHeight: 56');
+    expect(talk).toContain('height: 36');
+    expect(chats).toContain("item.type !== 'talk'");
+    expect(chats).toContain('projectTalk');
     expect(profile).toContain('Explore property');
     expect(profile).toContain('/(tabs)/chats');
     expect(whatsapp).toContain('useCurrentUser');
@@ -170,5 +175,27 @@ describe('project chat as the first screen', () => {
     const room = fs.readFileSync(path.join(root, '../../packages/shared-ui/src/job-chat/JobChatRoom.tsx'), 'utf8');
     expect(room).toContain('Boolean(thread.providerJoinedAt)');
     expect(room).toContain('BuildMyHouse · Job chat');
+    expect(room).toContain('theme = \'light\'');
+    expect(room).toContain('nextStep');
+    expect(room).toContain('Check your quote');
+    expect(room).toContain('Every number here comes from your photo or the chat');
+    expect(read('components/job-chat/JobChatRoom.tsx')).toContain('theme="light"');
+    expect(read('app/chat.tsx')).toContain('NextStepCard');
+    expect(read('app/chat.tsx')).toContain('stage_review');
+    expect(read('app/chat.tsx')).toContain('fund_next_stage');
+  });
+
+  it('opens a job chat link without an email code', () => {
+    const invite = read('app/j/[token].tsx');
+    const signIn = read('app/s/[token].tsx');
+    expect(invite).toContain('Opening your chat');
+    expect(invite).toContain('/claim');
+    expect(invite).toContain('/reopen');
+    expect(invite).toContain('Ask for a new link');
+    expect(invite).not.toContain('6-digit');
+    expect(invite).not.toContain('continueWithCode');
+    expect(signIn).toContain('/job-chats/sign-in/');
+    expect(signIn).toContain('This sign-in link is no longer valid');
+    expect(signIn).toContain('Email a new sign-in link');
   });
 });

@@ -65,6 +65,7 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
         : `https://buildmyhouse.app/chat?projectId=${id}`}
       onUpload={upload}
       onBack={() => leaveScreen(router, chatBackHref(from, '/(tabs)/chats'))}
+      theme="light"
     />
   );
 }

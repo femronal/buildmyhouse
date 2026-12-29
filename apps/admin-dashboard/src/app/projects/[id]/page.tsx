@@ -519,6 +519,11 @@ export default function AdminProjectDetailPage() {
 
   const project = projectQuery.data;
   const analysis = (project?.aiAnalysis || {}) as Record<string, any>;
+  const cardsQuery = useQuery({
+    queryKey: ['admin-project-cards', projectId],
+    queryFn: () => api.get<{ cards: { id: string; app: string; who: string; cardKey: string; state: string; reason: string }[]; pushesToday: number }>(`/admin/job-chats/project-cards/${projectId}`),
+    enabled: !!projectId,
+  });
 
   const [scopeForm, setScopeForm] = useState<{
     description: string;
@@ -619,6 +624,13 @@ export default function AdminProjectDetailPage() {
 
   return (
     <div className="p-8 space-y-8 max-w-5xl">
+      <section className="rounded-xl border border-dashed border-emerald-400 bg-emerald-50/70 p-4">
+        <p className="text-sm font-semibold text-emerald-950">Project chat next-step cards</p>
+        <p className="mt-1 text-xs text-emerald-900">Pushes sent today: {cardsQuery.data?.pushesToday || 0}</p>
+        {(cardsQuery.data?.cards || []).length ? (cardsQuery.data?.cards || []).map((card) => (
+          <p key={card.id} className="mt-1 text-xs text-emerald-900">{card.app} · {card.who} · {card.cardKey.replace(/_/g, ' ')} · {card.state} · {card.reason}</p>
+        )) : <p className="mt-1 text-xs text-emerald-800">No cards recorded yet.</p>}
+      </section>
       {planProject.designId && planRequest ? (
         <div className="border rounded-xl p-4 space-y-3">
           <div className="font-semibold">Plan request · Step {planStep?.step || 1} of 6 {planStep?.state === 'late' ? '· Late' : ''}</div>

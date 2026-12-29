@@ -21,6 +21,7 @@ export type StartChatResult = {
   needsVerification: boolean;
   inviteToken: string | null;
   alreadyOpen?: boolean;
+  checkEmail?: boolean;
   errorCode?: string | null;
   errorMessage?: string | null;
 };
@@ -82,6 +83,7 @@ export async function saveStartRequest(input: {
         token: null,
         needsVerification: false,
         inviteToken: null,
+        checkEmail: false,
         errorCode: data.code || (message === CONTRACTOR_EMAIL_LINE ? CONTRACTOR_EMAIL_CODE : null),
         errorMessage: message || null,
       };
@@ -93,6 +95,7 @@ export async function saveStartRequest(input: {
       needsVerification: Boolean(data.needsVerification),
       inviteToken: data.inviteToken || null,
       alreadyOpen: Boolean(data.alreadyOpen),
+      checkEmail: Boolean(data.checkEmail),
     };
   } catch {
     return null;
