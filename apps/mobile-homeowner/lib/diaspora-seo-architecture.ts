@@ -205,7 +205,7 @@ const pages: Record<string, SeoPageArchitecture> = {
     relatedLinkSections,
     internalLinks: relatedServices,
     ctaLabel: 'Start your building project',
-    ctaHref: '/location?mode=explore',
+    ctaHref: '/start',
   },
   diasporaRenovateFromAbroad: {
     path: '/diaspora/renovate-in-nigeria-from-abroad',
@@ -232,7 +232,7 @@ const pages: Record<string, SeoPageArchitecture> = {
     relatedLinkSections,
     internalLinks: relatedServices,
     ctaLabel: 'Start your renovation project',
-    ctaHref: '/location?mode=explore',
+    ctaHref: '/start',
   },
   lagosPermitsGuide: {
     path: '/guides/lagos-building-permits-and-stage-inspections',
@@ -259,7 +259,7 @@ const pages: Record<string, SeoPageArchitecture> = {
     relatedLinkSections,
     internalLinks: relatedServices,
     ctaLabel: 'Plan your project setup',
-    ctaHref: '/location?mode=explore',
+    ctaHref: '/start',
   },
   constructionNigeriaService: {
     path: '/construction/nigeria',

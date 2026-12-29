@@ -11,6 +11,7 @@ import { getBackendAssetUrl } from '@/lib/image';
 import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 import { projectChatHref, projectGroupChatHref, talkToBuildMyHouseHref } from '@/lib/project-open';
+import { leaveScreen } from '@/lib/leave-screen';
 
 export default function HomeownerGroupChat({
   projectId,
@@ -125,6 +126,8 @@ export default function HomeownerGroupChat({
       messages={opened?.messages || []}
       currentUserId={currentUser?.id}
       contactsOpen={opened?.contactsOpen}
+      readOnly={Boolean(opened?.closed)}
+      closed={Boolean(opened?.closed)}
       draft={draft}
       onDraft={setDraft}
       onSend={() => { void sendText(); }}
@@ -132,7 +135,7 @@ export default function HomeownerGroupChat({
       blocked={blocked}
       onEditBlocked={() => setBlocked('')}
       notice={notice}
-      onBack={() => (router.canGoBack() ? router.back() : router.push('/(tabs)/home'))}
+      onBack={() => leaveScreen(router, '/(tabs)/home')}
       onTalk={() => router.push(talkToBuildMyHouseHref(projectId) as any)}
       switcherChats={switcherChats}
       selectedSwitcherId={`group:${groupId}`}
@@ -159,6 +162,7 @@ export default function HomeownerGroupChat({
           .finally(() => setSending(false));
       }}
       resolveUrl={(url) => getBackendAssetUrl(url) || url}
+      footerNote={opened?.closed ? 'This group is closed.' : undefined}
       messageId={messageId}
     />
   );

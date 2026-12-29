@@ -6,12 +6,12 @@ describe('job chat intake', () => {
     user: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
     notification: { createMany: jest.fn() },
     conversation: { create: jest.fn(), update: jest.fn() },
-    jobChat: { findUnique: jest.fn(), update: jest.fn() },
+    jobChat: { findUnique: jest.fn(), update: jest.fn(), findFirst: jest.fn() },
     jobInvitation: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn(), create: jest.fn() },
     jobAccessCode: { count: jest.fn(), create: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
     jobParticipant: { count: jest.fn(), findFirst: jest.fn(), create: jest.fn() },
     jobChatEvent: { create: jest.fn() },
-    message: { create: jest.fn(), findMany: jest.fn() },
+    message: { create: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
     contractor: { create: jest.fn() },
     contactShareFlag: { create: jest.fn() },
   };
@@ -26,6 +26,7 @@ describe('job chat intake', () => {
     process.env.JOB_CHAT_ENABLED = 'true';
     prisma.conversation.create.mockResolvedValue({ jobChat: { id: 'job-1', reference: 'JC1', conversationId: 'conv-1' } });
     prisma.message.create.mockResolvedValue({ id: 'msg-1' });
+    prisma.message.findFirst.mockResolvedValue(null);
     prisma.jobChat.findUnique.mockResolvedValue(null);
     prisma.jobInvitation.update.mockResolvedValue({});
     prisma.jobChat.update.mockResolvedValue({});
@@ -172,6 +173,33 @@ describe('job chat intake', () => {
         data: [expect.objectContaining({ userId: 'admin-1', type: 'job_chat_waiting', data: { jobChatId: 'job-1' } })],
       }),
     );
+  });
+
+  it('opens a job chat when a contractor joins a project midway', async () => {
+    prisma.conversation.create.mockResolvedValue({
+      jobChat: { id: 'job-mid', reference: 'JC2', conversationId: 'conv-mid', status: 'awaiting_participant' },
+    });
+    const created = await service.createForProjectContractor('admin-1', {
+      projectId: 'p1',
+      projectContractorId: 'pc1',
+      title: 'Washing Machine Repair · Plumber',
+      serviceCategory: 'Plumber',
+      city: 'Lagos',
+      state: 'Lagos',
+      homeownerUserId: 'home-1',
+      homeownerName: 'Peng',
+      homeownerEmail: 'peng@example.com',
+      providerName: 'Ada',
+      providerEmail: 'ada@example.com',
+    });
+    expect(created.id).toBe('job-mid');
+    expect(created.providerLink).toContain('/j/');
+    const payload = prisma.conversation.create.mock.calls[0][0];
+    expect(payload.data.kind).toBe('job');
+    expect(payload.data.jobChat.create.projectContractorId).toBe('pc1');
+    expect(payload.data.jobChat.create.projectId).toBeUndefined();
+    expect(payload.data.jobChat.create.inspectionChoice).toBeUndefined();
+    expect(email.send).toHaveBeenCalled();
   });
 
   it('still blocks a phone number or email in the job chat', () => {

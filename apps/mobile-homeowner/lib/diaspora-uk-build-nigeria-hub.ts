@@ -210,7 +210,7 @@ export const diasporaUkBuildNigeriaPageContent = {
       'If you want to run your Nigerian project from the UK without the usual confusion, uncontrolled spending, and weak visibility, use BuildMyHouse to manage it with more structure and more clarity.',
     primary: {
       label: 'Start Your Project',
-      href: '/location?mode=explore',
+      href: '/start',
     },
     secondary: {
       label: 'See How It Works',

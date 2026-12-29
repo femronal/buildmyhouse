@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text } from 'react-native';
 import { api } from '@/lib/api';
 import { getAuthToken } from '@/lib/auth';
+import { leaveScreen } from '@/lib/leave-screen';
 
 type Row = { id: string; title: string; city: string; status: string; role: string };
 
@@ -41,7 +42,7 @@ export default function JobChatsScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 24, gap: 12, backgroundColor: '#fff', flexGrow: 1 }}>
-      <Pressable onPress={() => router.back()}><Text style={{ color: '#16A34A' }}>Back</Text></Pressable>
+      <Pressable onPress={() => leaveScreen(router, '/(tabs)/home')}><Text style={{ color: '#16A34A' }}>Back</Text></Pressable>
       <Text style={{ fontSize: 28, fontWeight: '700' }}>Job chats</Text>
       {signedOut ? <Text style={{ color: '#737373' }}>Open the link from your email to enter a job chat.</Text> : null}
       {rows === null ? <Text>Loading...</Text> : null}

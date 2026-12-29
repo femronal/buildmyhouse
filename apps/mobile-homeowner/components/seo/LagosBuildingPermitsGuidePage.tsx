@@ -12,13 +12,11 @@ import { cardShadowStyle } from '@/lib/card-styles';
 import { useWebSeo } from '@/lib/seo';
 import { trackWebEvent } from '@/lib/analytics';
 import { lagosBuildingPermitsAndStageInspectionsPageContent as content } from '@/lib/lagos-building-permits-and-stage-inspections-content';
+import { resolveStartProjectHref } from '@/lib/start-project-href';
 import { PILLAR_COVER_SOURCES } from '@/lib/published-content-catalog';
 
 function resolveInternalHref(href: string) {
-  if (href.startsWith('/projects/new')) {
-    return '/location?mode=explore';
-  }
-  return href;
+  return resolveStartProjectHref(href);
 }
 
 function openLink(href: string, router: ReturnType<typeof useRouter>) {

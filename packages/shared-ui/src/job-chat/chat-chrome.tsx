@@ -278,6 +278,7 @@ export function ScopeCard({
   onChanges,
   theme,
   inline,
+  agreedVersion,
 }: {
   kicker?: string;
   title?: string | null;
@@ -288,6 +289,7 @@ export function ScopeCard({
   onChanges?: () => void;
   theme?: ChatTheme;
   inline?: boolean;
+  agreedVersion?: boolean;
 }) {
   const colors = palette(theme);
   return (
@@ -305,6 +307,7 @@ export function ScopeCard({
       alignSelf: inline ? 'stretch' : undefined,
     }}>
       {kicker ? <Text style={{ color: '#16A34A', fontSize: 12, fontFamily: FONT_BOLD, letterSpacing: 0.4 }}>{kicker}</Text> : null}
+      {agreedVersion ? <Text style={{ color: colors.muted, fontSize: 12, fontFamily: FONT }}>The agreed version stays in place until you approve the new one.</Text> : null}
       {title ? <Text style={{ fontSize: 16, fontFamily: FONT_BOLD, color: colors.text }}>{title}</Text> : null}
       {body ? <Text style={{ color: colors.text, lineHeight: 20, fontFamily: FONT }}>{body}</Text> : null}
       {(stages || []).map((stage, index) => (

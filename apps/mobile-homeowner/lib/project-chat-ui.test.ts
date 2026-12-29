@@ -108,6 +108,24 @@ describe('project chat as the first screen', () => {
     expect(notes).toContain('projectGroupChatHref');
   });
 
+  it('returns from Talk to BuildMyHouse without stacking another chat', () => {
+    const talk = read('app/talk-to-buildmyhouse.tsx');
+    const chat = read('app/chat.tsx');
+    const job = read('components/job-chat/JobChatRoom.tsx');
+    const list = read('app/job-chats.tsx');
+    expect(talk).toContain('leaveScreen');
+    expect(talk).not.toContain('router.push(projectChatHref');
+    expect(chat).toContain('leaveScreen');
+    expect(job).toContain("leaveScreen(router, '/job-chats')");
+    expect(list).toContain("leaveScreen(router, '/(tabs)/home')");
+  });
+
+  it('sends a midway contractor into the job chat until the project starts', () => {
+    const chat = read('app/chat.tsx');
+    expect(chat).toContain('needsJobChat');
+    expect(chat).toContain('/job-chats/${selected.jobChatId}');
+  });
+
   it('hides the floating WhatsApp bubble on Talk to BuildMyHouse', () => {
     expect(read('components/WhatsAppFloatingChat.tsx')).toContain('/talk-to-buildmyhouse');
     const contractor = fs.readFileSync(path.join(root, '../mobile-contractor/components/WhatsAppFloatingChat.tsx'), 'utf8');

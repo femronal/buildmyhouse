@@ -12,6 +12,7 @@ import { cardShadowStyle } from '@/lib/card-styles';
 import { useWebSeo } from '@/lib/seo';
 import { trackWebEvent } from '@/lib/analytics';
 import { diasporaRenovateNigeriaFromAbroadPageContent as content } from '@/lib/diaspora-renovate-nigeria-from-abroad-content';
+import { resolveStartProjectHref } from '@/lib/start-project-href';
 import { PILLAR_COVER_SOURCES } from '@/lib/published-content-catalog';
 
 function cleanCitationTokens(text: string) {
@@ -19,10 +20,7 @@ function cleanCitationTokens(text: string) {
 }
 
 function resolveInternalHref(href: string) {
-  if (href.startsWith('/projects/new')) {
-    return '/location?mode=explore';
-  }
-  return href;
+  return resolveStartProjectHref(href);
 }
 
 function openLink(href: string, router: ReturnType<typeof useRouter>) {

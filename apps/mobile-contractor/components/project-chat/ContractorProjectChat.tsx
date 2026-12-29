@@ -37,6 +37,7 @@ import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 import { StageItemModal } from '@/components/stage-forms/StageItemModal';
 import ContractorGroupChat from '@/components/project-chat/ContractorGroupChat';
+import { leaveScreen } from '@/lib/leave-screen';
 
 const THEME = 'dark' as const;
 const EMPTY_STAGE = { name: 'Stage 1', amount: '', duration: 'As agreed', doneWhen: 'The agreed work is finished.' };
@@ -74,6 +75,13 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
   });
   const ownChat = (listed?.chats || [])[0];
   const groups = listed?.groups || [];
+
+  useEffect(() => {
+    if (groupId) return;
+    if (ownChat?.needsJobChat && ownChat?.jobChatId) {
+      router.replace(`/job-chats/${ownChat.jobChatId}` as any);
+    }
+  }, [groupId, ownChat?.needsJobChat, ownChat?.jobChatId, router]);
   const { data: opened, isLoading: conversationLoading, refetch } = useQuery({
     queryKey: ['contractor-chat', projectId, ownChat?.id],
     queryFn: () => projectChatService.open(projectId, ownChat.id),
@@ -291,9 +299,17 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
 
   if (projectLoading || chatsLoading || (ownChat?.id && conversationLoading)) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#0A1628', alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color="#C6F432" />
-        <Text style={{ color: '#CBD5E1', marginTop: 12, fontFamily: 'Poppins_400Regular' }}>Loading chat...</Text>
+      <View style={{ flex: 1, backgroundColor: '#0A1628' }}>
+        <ChatHeader
+          theme={THEME}
+          paddingTop={Math.max(insets.top, 12)}
+          name="Chat"
+          onBack={() => leaveScreen(router, '/contractor/chat')}
+        />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator size="large" color="#C6F432" />
+          <Text style={{ color: '#CBD5E1', marginTop: 12, fontFamily: 'Poppins_400Regular' }}>Loading chat...</Text>
+        </View>
       </View>
     );
   }
@@ -307,7 +323,7 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
           name={homeownerName}
           role={`Homeowner · ${(project as any)?.name || 'Project'}`}
           pictureUrl={picture}
-          onBack={() => (router.canGoBack() ? router.back() : router.replace('/contractor/chat'))}
+          onBack={() => leaveScreen(router, '/contractor/chat')}
           right={(
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <TalkIconButton theme={THEME} onPress={() => router.push(`/contractor/talk-to-buildmyhouse?projectId=${projectId}` as any)} />
@@ -362,6 +378,7 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
                     title={card.title || scope?.title}
                     body={card.body || scope?.scope}
                     stages={card.stages || scope?.stages}
+                    agreedVersion={Boolean(card.agreedVersion || scope?.agreedVersion)}
                   />,
                 );
               }

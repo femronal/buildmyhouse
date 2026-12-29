@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import {
   AttachSheet,
   ChatBubble,
@@ -21,6 +21,7 @@ import {
   dayLabel,
   type ChatTheme,
 } from './chat-chrome';
+import { Users } from 'lucide-react-native';
 
 export type GroupMember = { id: string; name?: string; role?: string; pictureUrl?: string | null };
 export type GroupChatMessage = {
@@ -41,6 +42,50 @@ export type GroupSwitcherChat = {
   kind?: string;
 };
 
+export function GroupRemovedScreen({
+  theme = 'light',
+  paddingTop,
+  name,
+  projectName,
+  onBack,
+  onTalk,
+}: {
+  theme?: ChatTheme;
+  paddingTop: number;
+  name: string;
+  projectName?: string;
+  onBack: () => void;
+  onTalk: () => void;
+}) {
+  const dark = theme === 'dark';
+  return (
+    <View style={{ flex: 1, backgroundColor: dark ? '#0A1628' : '#fff' }}>
+      <ChatHeader
+        theme={theme}
+        paddingTop={paddingTop}
+        name={name}
+        role={`Group${projectName ? ` · ${projectName}` : ''}`}
+        group
+        onBack={onBack}
+      />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 }}>
+        <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: dark ? '#1E3A5F' : '#F3F4F6', alignItems: 'center', justifyContent: 'center', marginBottom: 20 }}>
+          <Users size={32} color={dark ? '#C6F432' : '#111'} />
+        </View>
+        <Text style={{ color: dark ? '#fff' : '#111', fontSize: 24, fontFamily: 'Poppins_700Bold', textAlign: 'center', marginBottom: 12 }}>
+          You are no longer in this group
+        </Text>
+        <Text style={{ color: dark ? '#CBD5E1' : '#525252', fontSize: 15, lineHeight: 22, fontFamily: 'Poppins_400Regular', textAlign: 'center', marginBottom: 24 }}>
+          BuildMyHouse removed you from {name}. Your private chat with the homeowner is still open.
+        </Text>
+        <Pressable onPress={onTalk} style={{ backgroundColor: '#C6F432', borderRadius: 999, minHeight: 48, paddingHorizontal: 28, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: '#111', fontFamily: 'Poppins_700Bold' }}>Talk to BuildMyHouse</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 export function GroupChatRoom({
   theme = 'light',
   paddingTop,
@@ -54,6 +99,7 @@ export function GroupChatRoom({
   currentUserId,
   contactsOpen,
   readOnly,
+  closed,
   draft,
   onDraft,
   onSend,
@@ -94,6 +140,7 @@ export function GroupChatRoom({
   currentUserId?: string;
   contactsOpen?: boolean;
   readOnly?: boolean;
+  closed?: boolean;
   draft: string;
   onDraft: (value: string) => void;
   onSend: () => void;
@@ -138,17 +185,23 @@ export function GroupChatRoom({
 
   if (loading) {
     return (
-      <View style={{ flex: 1, backgroundColor: dark ? '#0A1628' : '#fff', alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color={dark ? '#C6F432' : '#111'} />
-        <Text style={{ color: dark ? '#CBD5E1' : '#525252', marginTop: 12, fontFamily: 'Poppins_400Regular' }}>Loading group...</Text>
+      <View style={{ flex: 1, backgroundColor: dark ? '#0A1628' : '#fff' }}>
+        <ChatHeader theme={theme} paddingTop={paddingTop} name="Group" group onBack={onBack} />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator size="large" color={dark ? '#C6F432' : '#111'} />
+          <Text style={{ color: dark ? '#CBD5E1' : '#525252', marginTop: 12, fontFamily: 'Poppins_400Regular' }}>Loading group...</Text>
+        </View>
       </View>
     );
   }
 
   if (missing) {
     return (
-      <View style={{ flex: 1, backgroundColor: dark ? '#0A1628' : '#fff', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
-        <Text style={{ color: dark ? '#CBD5E1' : '#525252', textAlign: 'center', fontFamily: 'Poppins_400Regular' }}>{missing}</Text>
+      <View style={{ flex: 1, backgroundColor: dark ? '#0A1628' : '#fff' }}>
+        <ChatHeader theme={theme} paddingTop={paddingTop} name="Group" group onBack={onBack} />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
+          <Text style={{ color: dark ? '#CBD5E1' : '#525252', textAlign: 'center', fontFamily: 'Poppins_400Regular' }}>{missing}</Text>
+        </View>
       </View>
     );
   }
@@ -192,6 +245,13 @@ export function GroupChatRoom({
                 const senderName = person?.name || msg.sender?.fullName;
                 const senderRole = person?.role;
                 const body = (() => {
+                  if (msg.type === 'system' && msg.content.includes('while you were out')) {
+                    return (
+                      <View style={{ borderWidth: 1, borderStyle: 'dashed', borderColor: dark ? '#334155' : '#D1D5DB', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 }}>
+                        <Text style={{ textAlign: 'center', color: dark ? '#94A3B8' : '#737373', fontSize: 13, fontFamily: 'Poppins_400Regular' }}>{msg.content}</Text>
+                      </View>
+                    );
+                  }
                   if (msg.type === 'system') return <ChatSystem theme={theme} text={msg.content} />;
                   if (msg.type === 'image') return <ChatPhoto uri={resolveUrl(msg.content)} mine={mine} />;
                   if (msg.type === 'location') return <LocationCard theme={theme} payload={msg.payload as any} content={msg.content} mine={mine} directions={dark} />;
@@ -232,7 +292,7 @@ export function GroupChatRoom({
             ) : null}
             {readOnly ? (
               <Text style={{ color: dark ? '#CBD5E1' : '#525252', textAlign: 'center', padding: 16, fontFamily: 'Poppins_400Regular' }}>
-                You can read this group. Members send the messages.
+                {closed ? 'This group is closed.' : 'You can read this group. Members send the messages.'}
               </Text>
             ) : (
               <ChatComposer

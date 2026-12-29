@@ -134,7 +134,7 @@ const articleSeeds: (Omit<Article, 'content'> & { blocks: ArticleBlock[] })[] = 
     internalLinks: [
       { label: 'House Construction in Nigeria', href: '/construction/nigeria' },
       { label: 'House Construction in Lagos', href: '/construction/lagos' },
-      { label: 'Start a New Project', href: '/location?mode=explore' },
+      { label: 'Start a New Project', href: '/start' },
     ],
     blocks: [
       {
@@ -182,8 +182,8 @@ const articleSeeds: (Omit<Article, 'content'> & { blocks: ArticleBlock[] })[] = 
       {
         type: 'cta',
         label: 'Start your project budget plan',
-        href: '/location?mode=explore',
-        note: 'Share your location and project intent to get started.',
+        href: '/start',
+        note: 'Choose a repair, upgrade, renovation, or full build to get started.',
       },
     ],
   },
@@ -222,7 +222,7 @@ const articleSeeds: (Omit<Article, 'content'> & { blocks: ArticleBlock[] })[] = 
         label: 'Egbeda aluminium window repair case study',
         href: '/articles/aluminium-window-repair-egbeda-lagos-buildmyhouse-case-study',
       },
-      { label: 'Talk to BuildMyHouse', href: '/location?mode=explore' },
+      { label: 'Talk to BuildMyHouse', href: '/start' },
     ],
     blocks: [
       {
@@ -264,7 +264,7 @@ const articleSeeds: (Omit<Article, 'content'> & { blocks: ArticleBlock[] })[] = 
       {
         type: 'cta',
         label: 'Start your renovation project',
-        href: '/location?mode=explore',
+        href: '/start',
       },
     ],
   },
@@ -338,7 +338,7 @@ const articleSeeds: (Omit<Article, 'content'> & { blocks: ArticleBlock[] })[] = 
       {
         type: 'cta',
         label: 'Start a diaspora project in Nigeria',
-        href: '/location?mode=explore',
+        href: '/start',
       },
     ],
   },

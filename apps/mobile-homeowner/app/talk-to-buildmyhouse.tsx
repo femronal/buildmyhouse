@@ -19,12 +19,14 @@ import { getBackendAssetUrl } from '@/lib/image';
 import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 import { projectChatHref } from '@/lib/project-open';
+import { leaveScreen } from '@/lib/leave-screen';
 
 export default function TalkToBuildMyHouseScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
   const projectId = String(params.projectId || '');
+  const contractorId = typeof params.contractorId === 'string' ? params.contractorId : '';
   const [tab, setTab] = useState<'talk' | 'disputes'>('talk');
   const [text, setText] = useState('');
   const [sheet, setSheet] = useState(false);
@@ -86,7 +88,7 @@ export default function TalkToBuildMyHouseScreen() {
           paddingTop={Math.max(insets.top, 12)}
           name="Talk to BuildMyHouse"
           role="Only you and BuildMyHouse"
-          onBack={() => router.push(projectChatHref(projectId) as any)}
+          onBack={() => leaveScreen(router, projectChatHref(projectId, contractorId || undefined))}
         />
         <View style={{ flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
           <Pressable onPress={() => setTab('talk')} style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: tab === 'talk' ? '#111' : '#f3f4f6' }}>

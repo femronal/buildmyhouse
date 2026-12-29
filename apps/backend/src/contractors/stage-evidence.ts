@@ -41,7 +41,7 @@ export function storedEvidence(phase: any): string[] {
 
 export function reviewForStage(stage: { name?: string; doneWhen?: string; description?: string; evidence?: string[]; evidenceToReview?: string[] }, phase?: any): { objective: string; checks: string[] } {
   const name = String(phase?.name || stage?.name || '').trim();
-  const objective = String(phase?.doneWhen || phase?.description || stage?.doneWhen || stage?.description || '').replace(/\s+/g, ' ').trim()
+  const objective = String(stage?.doneWhen || phase?.doneWhen || phase?.description || stage?.description || '').replace(/\s+/g, ' ').trim()
     || `This stage is done when ${name || 'the work'} matches the signed quote.`;
   const stored = storedEvidence(phase).length >= 2 ? storedEvidence(phase) : storedEvidence(stage);
   return {

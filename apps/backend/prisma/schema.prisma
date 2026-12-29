@@ -393,6 +393,7 @@ model User {
   projectContractors              ProjectContractor[]       @relation("ProjectContractorUser")
   projectAdminThreads             ProjectAdminThread[]
   groupMemberships                ConversationGroupMember[]
+  groupAbsences                   ConversationGroupAbsence[]
   createdGroupChats               Conversation[]            @relation("GroupCreatedBy")
 
   @@index([signupSource])
@@ -595,6 +596,7 @@ model Stage {
   depositDue             Float?
   actualCost             Float?
   estimatedDuration      String
+  doneWhen               String?   @db.Text
   startDate              DateTime?
   completionDate         DateTime?
   submittedForApprovalAt DateTime?
@@ -715,6 +717,7 @@ model Conversation {
   kind      String   @default("direct")
   title     String?
   createdByAdminId String?
+  closedAt  DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -726,6 +729,7 @@ model Conversation {
   adminThread       ProjectAdminThread?
   createdByAdmin    User?               @relation("GroupCreatedBy", fields: [createdByAdminId], references: [id], onDelete: SetNull)
   groupMembers      ConversationGroupMember[]
+  groupAbsences     ConversationGroupAbsence[]
 
   @@index([kind])
   @@index([createdByAdminId])
@@ -746,6 +750,21 @@ model ConversationGroupMember {
   @@unique([conversationId, userId])
   @@index([userId])
   @@map("conversation_group_members")
+}
+
+model ConversationGroupAbsence {
+  id                    String    @id @default(uuid())
+  conversationId        String
+  userId                String
+  removedAt             DateTime  @default(now())
+  readmittedAt          DateTime?
+  hideMessagesWhileOut  Boolean   @default(false)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, userId])
+  @@map("conversation_group_absences")
 }
 
 model Message {
@@ -798,7 +817,8 @@ model JobChat {
   fundingDeclaredAt     DateTime?
   fundingConfirmedAt    DateTime?
   fundingAmount         Float?
-  projectId             String?   @unique
+  projectId             String?
+  projectContractorId   String?   @unique
   closedAt              DateTime?
   createdByAdminId      String?
   createdAt             DateTime  @default(now())
@@ -815,6 +835,7 @@ model JobChat {
   @@index([status, updatedAt])
   @@index([homeownerUserId])
   @@index([activeProviderUserId])
+  @@index([projectId])
   @@map("job_chats")
 }
 
@@ -5878,6 +5899,7 @@ model ProjectContractor {
   scopeStatus          String?
   scopeVersion         Int       @default(0)
   contractorAmount     Float?
+  agreedScopeSnapshot  Json?
   homeownerApprovedAt  DateTime?
   contractorApprovedAt DateTime?
   createdAt            DateTime  @default(now())

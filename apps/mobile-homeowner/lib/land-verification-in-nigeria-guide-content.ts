@@ -18,11 +18,11 @@ export const landVerificationInNigeriaGuideContent = {
       'The practical land-verification recipe for Nigerians abroad: the exact documents to demand, government websites to check, professionals to verify, offices to contact, searches to run, and evidence to receive before you send money.',
     primaryCta: {
       label: 'Start a Tracked Project',
-      href: '/location?mode=explore',
+      href: '/start',
     },
     secondaryCta: {
       label: 'Join Land Checker Waitlist',
-      href: '/location?mode=explore',
+      href: '#land-checker-waitlist',
     },
   },
 
@@ -52,7 +52,7 @@ export const landVerificationInNigeriaGuideContent = {
       'Join the waiting list to be notified when the checker launches. It will help you spot missing or inconsistent land-document information and understand the next official verification step — without pretending a PDF alone certifies ownership.',
     primaryCta: {
       label: 'Join the Waiting List',
-      href: '/location?mode=explore',
+      href: '#land-checker-waitlist',
     },
     secondaryCta: {
       label: 'Read the diaspora build pillar',

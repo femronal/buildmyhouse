@@ -14,7 +14,7 @@ export const diasporaRenovateNigeriaFromAbroadPageContent = {
       "Whether you are upgrading your own property, renovating an inherited family house, or improving your parents’ home while living abroad, BuildMyHouse helps you manage renovation in Nigeria with more structure, clearer stage control, and better visibility into what is actually happening.",
     primaryCta: {
       label: "Start Your Renovation Project",
-      href: "/projects/new?type=renovation",
+      href: "/start",
     },
     secondaryCta: {
       label: "See How Renovation Tracking Works",
@@ -223,7 +223,7 @@ export const diasporaRenovateNigeriaFromAbroadPageContent = {
     },
     secondaryCta: {
       label: "Start Your Renovation Project",
-      href: "/projects/new?type=renovation",
+      href: "/start",
     },
   },
 
@@ -289,7 +289,7 @@ export const diasporaRenovateNigeriaFromAbroadPageContent = {
     },
     secondaryCta: {
       label: "Start Your Renovation Project",
-      href: "/projects/new?type=renovation",
+      href: "/start",
     },
   },
 
@@ -329,7 +329,7 @@ export const diasporaRenovateNigeriaFromAbroadPageContent = {
       "If you want to renovate in Nigeria without the usual confusion, weak supervision, and uncontrolled spending, use BuildMyHouse to manage the workflow with more structure and more confidence.",
     primary: {
       label: "Start Your Renovation Project",
-      href: "/projects/new?type=renovation",
+      href: "/start",
     },
     secondary: {
       label: "Download the Free Scope Worksheet",

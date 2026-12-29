@@ -87,6 +87,7 @@ type Thread = {
   fundingDeclaredAt?: string | null;
   fundingConfirmedAt?: string | null;
   projectId?: string | null;
+  projectContractorId?: string | null;
   paymentAccount?: { bankName: string; accountNumber: string; accountName: string } | null;
   paymentCode?: string | null;
   providerBrief?: string | null;
@@ -201,13 +202,14 @@ const STARTER_STAGES: StageDraft[] = [
   { name: 'The work and handover', amount: '', duration: 'As agreed', doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
 ];
 
-export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify, onMoreWork }: {
+export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify, onMoreWork, onBack }: {
   jobId: string;
   client: JobChatClient;
-  projectPath?: (projectId: string) => string;
+  projectPath?: (projectId: string, contractorId?: string | null) => string;
   onUpload?: (kind: 'image' | 'video' | 'file') => Promise<{ url: string; type: string; name?: string } | null>;
   onVerify?: () => void;
   onMoreWork?: () => void;
+  onBack?: () => void;
 }) {
   const scrollRef = useRef<ScrollView>(null);
   const [thread, setThread] = useState<Thread | null>(null);
@@ -363,9 +365,30 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   };
 
   if (error && !thread) {
-    return <View style={styles.page}><Text style={styles.title}>Could not open this job chat</Text><Text style={styles.body}>{error}</Text></View>;
+    return (
+      <View style={styles.page}>
+        {onBack ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
+            <Text style={styles.backText}>‹</Text>
+          </Pressable>
+        ) : null}
+        <Text style={styles.title}>Could not open this job chat</Text>
+        <Text style={styles.body}>{error}</Text>
+      </View>
+    );
   }
-  if (!thread) return <View style={styles.page}><Text style={styles.body}>Opening your job chat...</Text></View>;
+  if (!thread) {
+    return (
+      <View style={styles.page}>
+        {onBack ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
+            <Text style={styles.backText}>‹</Text>
+          </Pressable>
+        ) : null}
+        <Text style={styles.body}>Opening your job chat...</Text>
+      </View>
+    );
+  }
   if (thread.ended) {
     return <View style={styles.page}><Text style={styles.title}>This job chat is no longer yours</Text><Text style={styles.body}>{thread.line}</Text></View>;
   }
@@ -503,6 +526,11 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
       {composerFocused ? null : (
       <View>
       <View style={styles.header}>
+        {onBack ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.back}>
+            <Text style={styles.backText}>‹</Text>
+          </Pressable>
+        ) : null}
         <Text style={styles.headerTitle} numberOfLines={1}>{otherName} · {roleLabel}{thread.area ? ` · ${thread.area}` : ''}</Text>
       </View>
       <Pressable style={styles.job} onPress={() => setJobOpen((open) => !open)}>
@@ -652,7 +680,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
         onApprove={() => act(async () => { if (agreement) await client.post(`/job-chats/${jobId}/agreements/${agreement.id}/approve`, {}); }, 'The quote was not approved.')}
         onEdit={openQuote}
         onFund={() => { setSheetError(''); setSheet('fund'); }}
-        onOpenProject={() => { if (thread.projectId && projectPath) Linking.openURL(projectPath(thread.projectId)); }}
+        onOpenProject={() => { if (thread.projectId && projectPath) Linking.openURL(projectPath(thread.projectId, thread.projectContractorId)); }}
         onMoreWork={onMoreWork}
         onVerify={onVerify}
         onDirections={() => {
@@ -1247,7 +1275,9 @@ function Sheet({ title, hint, action, children, onClose, onSubmit }: {
 const styles = {
   screen: { flex: 1, backgroundColor: '#fff', position: 'relative' as const },
   page: { flex: 1, backgroundColor: '#fff', padding: 24, gap: 8 },
-  header: { paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#eee' },
+  header: { paddingHorizontal: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#eee', flexDirection: 'row' as const, alignItems: 'center' as const, gap: 4 },
+  back: { width: 36, height: 36, borderRadius: 18, alignItems: 'center' as const, justifyContent: 'center' as const },
+  backText: { fontSize: 28, lineHeight: 30, color: '#111' },
   job: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#eee' },
   expanded: { maxHeight: 180, overflow: 'scroll' as const, backgroundColor: '#f3f4f6', paddingHorizontal: 16, paddingVertical: 10, gap: 6 },
   messages: { flex: 1, minHeight: 0 },
@@ -1264,7 +1294,7 @@ const styles = {
   sheetScroll: { maxHeight: 520 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#eee', alignItems: 'center' as const, justifyContent: 'center' as const },
   avatarText: { fontWeight: '700' as const },
-  headerTitle: { fontSize: 16, fontWeight: '700' as const },
+  headerTitle: { flex: 1, fontSize: 16, fontWeight: '700' as const },
   pinCard: { margin: 12, padding: 12, borderWidth: 1, borderColor: '#eee', borderRadius: 16 },
   pinTitle: { fontSize: 16, fontWeight: '700' as const },
   muted: { color: '#525252', marginTop: 2 },

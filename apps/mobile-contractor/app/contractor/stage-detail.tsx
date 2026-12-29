@@ -1089,6 +1089,11 @@ export default function GCStageDetailScreen() {
             <PenLine size={18} color="#60A5FA" strokeWidth={2.2} />
           </TouchableOpacity>
         </View>
+        {stage?.doneWhen ? (
+          <Text className="text-gray-300 text-sm mb-2" style={{ fontFamily: 'Poppins_400Regular', lineHeight: 20 }}>
+            Done when: {stage.doneWhen}
+          </Text>
+        ) : null}
         <View className={`rounded-full px-3 py-1 self-start ${isComplete ? 'bg-green-600' : isWaiting ? 'bg-gray-500' : 'bg-blue-600'}`}>
           <Text 
             className="text-xs text-white"

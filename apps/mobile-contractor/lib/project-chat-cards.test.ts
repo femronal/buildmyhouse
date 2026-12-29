@@ -47,6 +47,25 @@ describe('contractor project chat cards', () => {
     expect(inbox).toContain('/contractor/chat?projectId=${contractor.projectId}');
   });
 
+  it('returns from Talk to BuildMyHouse without stacking another chat', () => {
+    const talk = read('app/contractor/talk-to-buildmyhouse.tsx');
+    const chat = read('components/project-chat/ContractorProjectChat.tsx');
+    const job = read('components/job-chat/JobChatRoom.tsx');
+    expect(talk).toContain('leaveScreen');
+    expect(talk).not.toContain('router.push(`/contractor/chat?projectId=${projectId}`');
+    expect(chat).toContain('leaveScreen');
+    expect(job).toContain("leaveScreen(router, '/job-chats')");
+  });
+
+  it('opens the job chat when a joined contractor still needs inspection', () => {
+    const chat = read('components/project-chat/ContractorProjectChat.tsx');
+    const invite = read('app/p/[token].tsx');
+    expect(chat).toContain('needsJobChat');
+    expect(chat).toContain('/job-chats/${ownChat.jobChatId}');
+    expect(invite).toContain('body.jobChatId');
+    expect(invite).toContain('/job-chats/${body.jobChatId}');
+  });
+
   it('shows group rows in Messages and opens that group', () => {
     const inbox = read('app/contractor/chat.tsx');
     const chat = read('components/project-chat/ContractorProjectChat.tsx');

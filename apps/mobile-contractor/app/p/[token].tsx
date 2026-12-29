@@ -50,7 +50,7 @@ export default function ProjectInviteScreen() {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.message || 'Could not open the chat.');
       await storeAuthToken(body.token);
-      router.replace(`/contractor/chat?projectId=${body.projectId}` as any);
+      router.replace((body.jobChatId ? `/job-chats/${body.jobChatId}` : `/contractor/chat?projectId=${body.projectId}`) as any);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not continue.');
     } finally {

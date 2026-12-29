@@ -56,6 +56,35 @@ export class ProjectChatAdminController {
     return this.chats.openGroup(req.user.sub, req.user.role, projectId, groupId);
   }
 
+  @Post(':projectId/groups/:groupId/remove')
+  removeFromGroup(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('projectId') projectId: string,
+    @Param('groupId') groupId: string,
+    @Body() body: { userId: string; reason?: string },
+  ) {
+    return this.chats.removeFromGroup(req.user.sub, req.user.role, projectId, groupId, body.userId, body.reason);
+  }
+
+  @Post(':projectId/groups/:groupId/readmit')
+  readmitToGroup(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('projectId') projectId: string,
+    @Param('groupId') groupId: string,
+    @Body() body: { userId: string; hideMessagesWhileOut?: boolean },
+  ) {
+    return this.chats.readmitToGroup(req.user.sub, req.user.role, projectId, groupId, body.userId, Boolean(body.hideMessagesWhileOut));
+  }
+
+  @Post(':projectId/groups/:groupId/close')
+  closeGroup(
+    @Req() req: { user: { sub: string; role: string } },
+    @Param('projectId') projectId: string,
+    @Param('groupId') groupId: string,
+  ) {
+    return this.chats.closeGroup(req.user.sub, req.user.role, projectId, groupId);
+  }
+
   @Post(':projectId/contractors')
   add(
     @Req() req: { user: { sub: string; role: string } },

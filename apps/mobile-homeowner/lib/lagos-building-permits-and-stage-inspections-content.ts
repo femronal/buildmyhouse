@@ -18,7 +18,7 @@ export const lagosBuildingPermitsAndStageInspectionsPageContent = {
     },
     secondaryCta: {
       label: "Start a Tracked Project",
-      href: "/projects/new",
+      href: "/start",
     },
   },
 
@@ -200,7 +200,7 @@ export const lagosBuildingPermitsAndStageInspectionsPageContent = {
     },
     secondaryCta: {
       label: "Start a Tracked Project",
-      href: "/projects/new",
+      href: "/start",
     },
   },
 
@@ -271,7 +271,7 @@ export const lagosBuildingPermitsAndStageInspectionsPageContent = {
     },
     secondaryCta: {
       label: "Start a Tracked Project",
-      href: "/projects/new",
+      href: "/start",
     },
   },
 
@@ -307,7 +307,7 @@ export const lagosBuildingPermitsAndStageInspectionsPageContent = {
       "If you are abroad and want your Lagos project to move with more structure, more clarity, and less guesswork, use BuildMyHouse to manage the workflow more safely from stage to stage.",
     primary: {
       label: "Start a Tracked Project",
-      href: "/projects/new",
+      href: "/start",
     },
     secondary: {
       label: "Download the Free PDF Compliance Guide",

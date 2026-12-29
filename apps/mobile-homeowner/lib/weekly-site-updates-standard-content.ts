@@ -206,7 +206,7 @@ export const weeklySiteUpdatesStandardPageContent = {
     },
     secondaryCta: {
       label: "Start a Tracked Project",
-      href: "/projects/new",
+      href: "/start",
     },
   },
 
@@ -285,7 +285,7 @@ export const weeklySiteUpdatesStandardPageContent = {
       "If you want your project updates, stage communication, and payment decisions to feel more structured while you are abroad, start your project with BuildMyHouse.",
     primary: {
       label: "Start a Tracked Project",
-      href: "/projects/new",
+      href: "/start",
     },
     secondary: {
       label: "Download the Weekly Update Checklist",

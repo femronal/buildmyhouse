@@ -55,6 +55,7 @@ export async function hydrateCardMessage(prisma: any, message: any, viewer: { us
         body: row?.scopeBody || '',
         stages,
         status: row?.scopeStatus || null,
+        agreedVersion: Boolean(row?.agreedScopeSnapshot) && row?.scopeStatus !== 'accepted',
         removed: !row || (!row.scopeTitle && !row.scopeBody && !stages.length),
       },
     };

@@ -11,16 +11,14 @@ import { cardShadowStyle } from '@/lib/card-styles';
 import { useWebSeo } from '@/lib/seo';
 import { trackWebEvent } from '@/lib/analytics';
 import { buildInNigeriaFromUsPageContent as content } from '@/lib/build-in-nigeria-from-us-content';
+import { resolveStartProjectHref } from '@/lib/start-project-href';
 
 function cleanCitationTokens(text: string) {
   return text.replace(/\s*:contentReference\[[^\]]+\]\{[^}]+\}/g, '').trim();
 }
 
 function resolveInternalHref(href: string) {
-  if (href.startsWith('/projects/new')) {
-    return '/location?mode=explore';
-  }
-  return href;
+  return resolveStartProjectHref(href);
 }
 
 function openLink(href: string, router: ReturnType<typeof useRouter>) {

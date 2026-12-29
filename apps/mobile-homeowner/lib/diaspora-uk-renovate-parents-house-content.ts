@@ -14,7 +14,7 @@ export const ukRenovateParentsHousePageContent = {
       "If you live in London, Manchester, Birmingham, Leeds, or anywhere else in the UK, BuildMyHouse helps you manage your parents’ home renovation in Nigeria with clearer stage control, contractor accountability, and better visibility into what is actually happening.",
     primaryCta: {
       label: "Start Your Renovation Project",
-      href: "/projects/new?type=renovation",
+      href: "/start",
     },
     secondaryCta: {
       label: "See How Renovation Tracking Works",
@@ -210,7 +210,7 @@ export const ukRenovateParentsHousePageContent = {
     },
     secondaryCta: {
       label: "Start Your Renovation Project",
-      href: "/projects/new?type=renovation",
+      href: "/start",
     },
   },
 
@@ -281,7 +281,7 @@ export const ukRenovateParentsHousePageContent = {
       "If you want to manage your parents’ home renovation in Nigeria with clearer scope, better stage control, and stronger visibility from abroad, start your project with BuildMyHouse.",
     primary: {
       label: "Start Your Renovation Project",
-      href: "/projects/new?type=renovation",
+      href: "/start",
     },
     secondary: {
       label: "Download the Worksheet",

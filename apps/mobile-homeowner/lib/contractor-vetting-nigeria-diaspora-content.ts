@@ -18,7 +18,7 @@ export const contractorVettingNigeriaDiasporaPageContent = {
     },
     secondaryCta: {
       label: "Start a Tracked Project",
-      href: "/projects/new",
+      href: "/start",
     },
   },
 
@@ -351,7 +351,7 @@ export const contractorVettingNigeriaDiasporaPageContent = {
       "If you want a clearer way to manage contractors, stages, payments, and project communication in Nigeria while living abroad, start your project with BuildMyHouse.",
     primary: {
       label: "Start a Tracked Project",
-      href: "/projects/new",
+      href: "/start",
     },
     secondary: {
       label: "Build a Payment Schedule",

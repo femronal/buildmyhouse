@@ -29,7 +29,7 @@ export default function ArchitectureSeoPage({ pageKey }: Props) {
       faqs={page.faqs}
       internalLinks={page.internalLinks}
       ctaLabel={page.ctaLabel || 'Start your project'}
-      ctaHref={page.ctaHref || '/location?mode=explore'}
+      ctaHref={page.ctaHref || '/start'}
     />
   );
 }

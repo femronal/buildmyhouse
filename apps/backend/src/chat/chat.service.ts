@@ -12,7 +12,9 @@ import { scopeFirstStageFunded, stagesForScope } from '../project-chat/scope-fun
 import { hydrateConversationCards } from './card-messages';
 import {
   GROUP_CONTACT_LINE,
+  filterGroupMessagesForMember,
   groupContactsOpen,
+  groupIsClosed,
   groupUnreadCount,
   isActiveGroupMember,
   markGroupRead,
@@ -42,6 +44,9 @@ export class ChatService {
       select: { kind: true, projectId: true },
     });
     if (conversationKind?.kind === 'group') {
+      if (await groupIsClosed(this.prisma, conversationId)) {
+        throw new ForbiddenException('This group is closed.');
+      }
       if (role === 'admin' && !(await isActiveGroupMember(this.prisma, conversationId, senderId))) {
         throw new ForbiddenException('Admin can read this group. Members send the messages.');
       }
@@ -231,8 +236,9 @@ export class ChatService {
     });
     const hydrated = await hydrateConversationCards(this.prisma, messages, { userId, role });
     if (conversation?.kind !== 'group') return hydrated;
+    const visible = await filterGroupMessagesForMember(this.prisma, conversationId, userId, role, hydrated);
     const hideEmail = role !== 'admin' && !(await groupContactsOpen(this.prisma, { id: conversationId, projectId: conversation.projectId }));
-    return hydrated.map((message) => stripGroupSender(message, hideEmail));
+    return visible.map((message) => stripGroupSender(message, hideEmail));
   }
 
   /**

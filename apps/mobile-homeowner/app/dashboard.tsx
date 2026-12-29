@@ -16,6 +16,7 @@ import { cardShadowStyle } from "@/lib/card-styles";
 import { paidPayoutsFromStages } from "@/lib/job-payouts";
 import MoneyBreakdownCard from "@/components/money/MoneyBreakdownCard";
 import { projectChatHref } from "@/lib/project-open";
+import { leaveScreen } from "@/lib/leave-screen";
 import { projectChatService } from "@/services/projectChatService";
 
 export default function DashboardScreen() {
@@ -59,6 +60,12 @@ export default function DashboardScreen() {
     queryFn: () => projectChatService.list(projectId),
     enabled: !!projectId,
   });
+  const dashboardScopeId = contractorId || (listedChats?.chats || []).find((chat: any) => chat.isPrimary)?.id;
+  const { data: scopeDash } = useQuery({
+    queryKey: ['scope-dashboard', projectId, dashboardScopeId],
+    queryFn: () => projectChatService.dashboard(projectId, dashboardScopeId as string),
+    enabled: !!projectId && !!dashboardScopeId,
+  });
   // Get GC info for chat
   const gcId = (project as any)?.generalContractorId || (project as any)?.generalContractor?.id;
   
@@ -86,7 +93,7 @@ export default function DashboardScreen() {
           No project selected
         </Text>
         <TouchableOpacity
-          onPress={() => router.push('/(tabs)/home')}
+          onPress={() => router.replace('/(tabs)/home')}
           className="bg-black rounded-full py-4 px-8"
         >
           <Text className="text-white" style={{ fontFamily: 'Poppins_600SemiBold' }}>
@@ -124,7 +131,7 @@ export default function DashboardScreen() {
                   Project paused
                 </Text>
                 <TouchableOpacity
-                  onPress={() => router.push('/(tabs)/home')}
+                  onPress={() => router.replace('/(tabs)/home')}
                   className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center"
                 >
                   <X size={18} color="#000000" weight="bold" />
@@ -166,7 +173,7 @@ export default function DashboardScreen() {
               </View>
 
               <TouchableOpacity
-                onPress={() => router.push('/(tabs)/home')}
+                onPress={() => router.replace('/(tabs)/home')}
                 className="bg-black rounded-2xl py-4 items-center mt-5"
               >
                 <Text className="text-white text-base" style={{ fontFamily: 'Poppins_700Bold' }}>
@@ -187,7 +194,7 @@ export default function DashboardScreen() {
           Failed to load project
         </Text>
         <TouchableOpacity
-          onPress={() => router.push('/(tabs)/home')}
+          onPress={() => router.replace('/(tabs)/home')}
           className="bg-black rounded-full py-4 px-8"
         >
           <Text className="text-white" style={{ fontFamily: 'Poppins_600SemiBold' }}>
@@ -342,13 +349,13 @@ export default function DashboardScreen() {
           <View className="flex-row items-start gap-3">
             <View className="flex-row items-center pt-0.5">
               <TouchableOpacity
-                onPress={() => router.push(projectChatHref(projectId, contractorId) as any)}
+                onPress={() => leaveScreen(router, projectChatHref(projectId, contractorId))}
                 className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center mr-2"
               >
                 <ArrowLeft size={20} color="#000000" weight="bold" />
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => router.push('/(tabs)/home')}
+                onPress={() => router.replace('/(tabs)/home')}
                 className="w-10 h-10 bg-black rounded-full items-center justify-center"
               >
                 <House size={18} color="#FFFFFF" weight="bold" />
@@ -367,7 +374,7 @@ export default function DashboardScreen() {
               >
                 {project.name}
               </Text>
-              <TouchableOpacity onPress={() => router.push(projectChatHref(projectId, contractorId) as any)}>
+              <TouchableOpacity onPress={() => leaveScreen(router, projectChatHref(projectId, contractorId))}>
                 <Text className="text-xs text-gray-500 mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>Back to chat</Text>
               </TouchableOpacity>
               <View className="flex-row items-center mt-1">
@@ -387,13 +394,13 @@ export default function DashboardScreen() {
           <>
             <View className="flex-row items-center mb-4">
               <TouchableOpacity
-                onPress={() => router.push(projectChatHref(projectId, contractorId) as any)}
+                onPress={() => leaveScreen(router, projectChatHref(projectId, contractorId))}
                 className="w-10 h-10 bg-gray-100 rounded-full items-center justify-center mr-3"
               >
                 <ArrowLeft size={22} color="#000000" weight="bold" />
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => router.push('/(tabs)/home')}
+                onPress={() => router.replace('/(tabs)/home')}
                 className="w-10 h-10 bg-black rounded-full items-center justify-center"
               >
                 <House size={20} color="#FFFFFF" weight="bold" />
@@ -411,9 +418,12 @@ export default function DashboardScreen() {
             >
               {project.name}
             </Text>
-            <TouchableOpacity onPress={() => router.push(projectChatHref(projectId, contractorId) as any)} className="mb-2">
+            <TouchableOpacity onPress={() => leaveScreen(router, projectChatHref(projectId, contractorId))} className="mb-2">
               <Text className="text-sm text-gray-500" style={{ fontFamily: 'Poppins_600SemiBold' }}>Back to chat</Text>
             </TouchableOpacity>
+            {(scopeDash as any)?.agreedVersion ? (
+              <Text className="text-sm text-gray-500 mb-2" style={{ fontFamily: 'Poppins_400Regular' }}>Agreed version</Text>
+            ) : null}
             <View className="flex-row items-center">
               <MapPin size={14} color="#737373" weight="regular" />
               <Text

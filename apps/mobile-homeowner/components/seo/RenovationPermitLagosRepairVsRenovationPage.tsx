@@ -11,13 +11,10 @@ import { cardShadowStyle } from '@/lib/card-styles';
 import { useWebSeo } from '@/lib/seo';
 import { trackWebEvent } from '@/lib/analytics';
 import { renovationPermitLagosRepairVsRenovationPageContent as content } from '@/lib/renovation-permit-lagos-repair-vs-renovation-content';
+import { resolveStartProjectHref } from '@/lib/start-project-href';
 
 function resolveInternalHref(href: string) {
-  if (href.startsWith('/projects/new')) {
-    const query = href.includes('?') ? `&${href.split('?')[1]}` : '';
-    return `/location?mode=explore${query}`;
-  }
-  return href;
+  return resolveStartProjectHref(href);
 }
 
 function openLink(href: string, router: ReturnType<typeof useRouter>) {

@@ -19,7 +19,7 @@ export const renovationPermitLagosRepairVsRenovationPageContent = {
     },
     secondaryCta: {
       label: "Start Your Renovation Project",
-      href: "/projects/new?type=renovation",
+      href: "/start",
     },
   },
 
@@ -213,7 +213,7 @@ export const renovationPermitLagosRepairVsRenovationPageContent = {
     },
     secondaryCta: {
       label: "Start Your Renovation Project",
-      href: "/projects/new?type=renovation",
+      href: "/start",
     },
   },
 
@@ -316,7 +316,7 @@ export const renovationPermitLagosRepairVsRenovationPageContent = {
       "If you want your renovation in Lagos to move with more clarity, better stage control, and stronger visibility from abroad, start your project with BuildMyHouse.",
     primary: {
       label: "Start Your Renovation Project",
-      href: "/projects/new?type=renovation",
+      href: "/start",
     },
     secondary: {
       label: "Download the Permit Checklist",

@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ProjectChatService } from './project-chat.service';
 import { ChatService } from '../chat/chat.service';
-import { groupContactsOpen, groupUnreadCount, markGroupRead } from '../chat/group-chat';
+import { filterGroupMessagesForMember, groupContactsOpen, groupUnreadCount, markGroupRead } from '../chat/group-chat';
 
 function chatsWith(prisma: any) {
   return new ProjectChatService(
@@ -10,6 +10,7 @@ function chatsWith(prisma: any) {
     { send: async () => true } as any,
     { draftJobAgreementFromChat: async () => null, transcribeJobAudio: async () => null, suggestJobQuote: async () => null } as any,
     { emitNewMessage: () => undefined, sendNotification: async () => undefined } as any,
+    { createForProjectContractor: async () => ({ id: 'job1', providerLink: null, status: 'awaiting_participant' }), attachJoinedProvider: async () => null } as any,
   );
 }
 
@@ -31,6 +32,7 @@ function basePrisma(overrides: any = {}) {
   const members: any[] = [];
   const conversations: any[] = [];
   const storedMessages: any[] = [];
+  const absences: any[] = [];
   const prisma: any = {
     project: { findUnique: async () => project },
     user: {
@@ -61,7 +63,10 @@ function basePrisma(overrides: any = {}) {
       },
       findUnique: async () => conversations[0] || null,
       findMany: async () => conversations,
-      update: async () => ({}),
+      update: async ({ data }: any) => {
+        if (conversations[0]) Object.assign(conversations[0], data);
+        return conversations[0] || {};
+      },
     },
     conversationGroupMember: {
       findMany: async ({ where }: any) => members.filter((row) => row.conversationId === where.conversationId && (where.removedAt === null ? !row.removedAt : true)),
@@ -71,6 +76,20 @@ function basePrisma(overrides: any = {}) {
           if (row.conversationId === where.conversationId && row.userId === where.userId) Object.assign(row, data);
         });
         return { count: 1 };
+      },
+    },
+    conversationGroupAbsence: {
+      create: async ({ data }: any) => {
+        const row = { id: `a${absences.length + 1}`, readmittedAt: null, ...data };
+        absences.push(row);
+        return row;
+      },
+      findMany: async ({ where }: any) => absences.filter((row) => row.conversationId === where.conversationId && (where.userId ? row.userId === where.userId : true) && (where.hideMessagesWhileOut ? row.hideMessagesWhileOut : true)),
+      findFirst: async ({ where }: any) => absences.find((row) => row.conversationId === where.conversationId && row.userId === where.userId && (where.readmittedAt === null ? !row.readmittedAt : true)) || null,
+      update: async ({ where, data }: any) => {
+        const row = absences.find((item) => item.id === where.id);
+        if (row) Object.assign(row, data);
+        return row;
       },
     },
     message: {
@@ -139,6 +158,60 @@ describe('admin group chats', () => {
       payments: [{ stageId: 's1', status: 'completed' }, { stageId: 's2', status: 'completed' }],
     });
     expect(await groupContactsOpen(prisma, { id: 'g1', projectId: 'p1' })).toBe(true);
+  });
+
+  it('lets admin remove a contractor and lets that contractor see the removed state', async () => {
+    const prisma = basePrisma();
+    const chats = chatsWith(prisma);
+    await chats.createGroup('admin1', 'admin', 'p1', { name: 'Site coordination', contractorIds: ['c1', 'c2'] });
+    await expect(chats.removeFromGroup('admin1', 'admin', 'p1', 'g1', 'home')).rejects.toBeInstanceOf(BadRequestException);
+    const opened = await chats.removeFromGroup('admin1', 'admin', 'p1', 'g1', 'gc2');
+    expect(opened.members.map((member: any) => member.id).sort()).toEqual(['gc1', 'home']);
+    expect((opened as any).removedMembers.map((member: any) => member.id)).toEqual(['gc2']);
+    const removed = await chats.openGroup('gc2', 'general_contractor', 'p1', 'g1');
+    expect(removed.removed).toBe(true);
+    expect(removed.messages).toEqual([]);
+  });
+
+  it('readmits a contractor and can hide the messages sent while they were out', async () => {
+    const prisma = basePrisma();
+    const chats = chatsWith(prisma);
+    await chats.createGroup('admin1', 'admin', 'p1', { name: 'Site coordination', contractorIds: ['c1', 'c2'] });
+    await chats.removeFromGroup('admin1', 'admin', 'p1', 'g1', 'gc2');
+    const opened = await chats.readmitToGroup('admin1', 'admin', 'p1', 'g1', 'gc2', true);
+    expect(opened.members.map((member: any) => member.id).sort()).toEqual(['gc1', 'gc2', 'home']);
+    expect((opened as any).removedMembers).toEqual([]);
+  });
+
+  it('hides messages sent while a readmitted member was out', async () => {
+    const prisma: any = {
+      conversationGroupAbsence: {
+        findMany: async () => [{
+          removedAt: '2026-12-27T09:00:00.000Z',
+          readmittedAt: '2026-12-28T09:00:00.000Z',
+          hideMessagesWhileOut: true,
+        }],
+      },
+    };
+    const visible = await filterGroupMessagesForMember(prisma, 'g1', 'gc2', 'general_contractor', [
+      { id: '1', createdAt: '2026-12-26T11:00:00.000Z', content: 'Before', type: 'text' },
+      { id: '2', createdAt: '2026-12-27T14:00:00.000Z', content: 'While out', type: 'text' },
+      { id: '3', createdAt: '2026-12-28T10:00:00.000Z', content: 'After', type: 'text' },
+    ]);
+    expect(visible.map((message) => message.content)).toEqual([
+      'Before',
+      'Messages sent while you were out of this group are not shown.',
+      'After',
+    ]);
+  });
+
+  it('closes a group so members can still read it', async () => {
+    const prisma = basePrisma();
+    const chats = chatsWith(prisma);
+    await chats.createGroup('admin1', 'admin', 'p1', { name: 'Site coordination', contractorIds: ['c1', 'c2'] });
+    const closed = await chats.closeGroup('admin1', 'admin', 'p1', 'g1');
+    expect((closed as any).closed).toBe(true);
+    expect((closed as any).readOnly).toBe(true);
   });
 
   it('keeps unread separate for each member', async () => {

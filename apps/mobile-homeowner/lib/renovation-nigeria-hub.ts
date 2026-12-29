@@ -203,7 +203,7 @@ export const renovationNigeriaPageContent = {
       'If you are abroad and want to upgrade your parents’ house in Nigeria without the usual stress, confusion, and uncontrolled spending, use BuildMyHouse to manage the renovation more safely and more clearly.',
     primary: {
       label: 'Start Your Renovation Project',
-      href: '/location?mode=explore',
+      href: '/start',
     },
     secondary: {
       label: 'See How Renovation Tracking Works',

@@ -34,6 +34,7 @@ import { getBackendAssetUrl } from '@/lib/image';
 import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 import { projectChatHref, projectDashboardHref, projectGroupChatHref, talkToBuildMyHouseHref } from '@/lib/project-open';
+import { leaveScreen } from '@/lib/leave-screen';
 import HomeownerGroupChat from '@/components/project-chat/HomeownerGroupChat';
 
 export default function ChatScreenPage() {
@@ -71,9 +72,13 @@ export default function ChatScreenPage() {
 
   useEffect(() => {
     if (groupId) return;
+    if (selected?.needsJobChat && selected?.jobChatId) {
+      router.replace(`/job-chats/${selected.jobChatId}` as any);
+      return;
+    }
     if (!projectId || !selected?.id || contractorId === selected.id) return;
     router.replace(projectChatHref(projectId, selected.id) as any);
-  }, [projectId, selected?.id, contractorId, groupId, router]);
+  }, [projectId, selected?.id, selected?.needsJobChat, selected?.jobChatId, contractorId, groupId, router]);
 
   const { data: opened, isLoading: conversationLoading, refetch: refetchOpened } = useQuery({
     queryKey: ['contractor-chat', projectId, selected?.id],
@@ -211,17 +216,31 @@ export default function ChatScreenPage() {
 
   if (projectLoading || chatsLoading || (selected?.id && conversationLoading)) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color="#111" />
-        <Text style={{ color: '#525252', marginTop: 12, fontFamily: 'Poppins_400Regular' }}>Loading chat...</Text>
+      <View style={{ flex: 1, backgroundColor: '#fff' }}>
+        <ChatHeader
+          paddingTop={Math.max(insets.top, 12)}
+          name="Chat"
+          onBack={() => leaveScreen(router, '/(tabs)/home')}
+        />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator size="large" color="#111" />
+          <Text style={{ color: '#525252', marginTop: 12, fontFamily: 'Poppins_400Regular' }}>Loading chat...</Text>
+        </View>
       </View>
     );
   }
 
   if (!projectId) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
-        <Text style={{ color: '#525252', textAlign: 'center', fontFamily: 'Poppins_400Regular' }}>Open a project to see the chat.</Text>
+      <View style={{ flex: 1, backgroundColor: '#fff' }}>
+        <ChatHeader
+          paddingTop={Math.max(insets.top, 12)}
+          name="Chat"
+          onBack={() => leaveScreen(router, '/(tabs)/home')}
+        />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
+          <Text style={{ color: '#525252', textAlign: 'center', fontFamily: 'Poppins_400Regular' }}>Open a project to see the chat.</Text>
+        </View>
       </View>
     );
   }
@@ -236,10 +255,10 @@ export default function ChatScreenPage() {
           name={name}
           role={selected?.role || 'GC'}
           pictureUrl={picture}
-          onBack={() => (router.canGoBack() ? router.back() : router.push('/(tabs)/home'))}
+          onBack={() => leaveScreen(router, '/(tabs)/home')}
           right={(
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <TalkIconButton onPress={() => router.push(talkToBuildMyHouseHref(projectId) as any)} />
+              <TalkIconButton onPress={() => router.push(talkToBuildMyHouseHref(projectId || '', selected?.id) as any)} />
               {selected?.dashboardReady ? (
                 <DashboardIconButton
                   progress={(project as any)?.progress}
@@ -274,6 +293,7 @@ export default function ChatScreenPage() {
                           title={card.title || scope?.title}
                           body={card.body || scope?.scope}
                           stages={card.stages || scope?.stages}
+                          agreedVersion={Boolean(card.agreedVersion || scope?.agreedVersion)}
                           showActions={written && (card.status || scope?.status) !== 'accepted'}
                           onApprove={approveScope}
                           onChanges={askScopeChanges}

@@ -23,6 +23,7 @@ import { useConversationUnreadCount } from "@/hooks/useChat";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useGCEarnings } from "@/hooks/useGC";
 import { getBackendAssetUrl } from "@/lib/image";
+import { leaveScreen } from "@/lib/leave-screen";
 import { api } from "@/lib/api";
 import { useResponsivePadding } from "@/lib/responsive-layout";
 import { contractorProfit, fundedJobPrice, paymentChoiceLabel } from "@/lib/job-profit";
@@ -91,6 +92,11 @@ export default function GCProjectDetailScreen() {
     enabled: !!projectId && !!currentUser?.id,
   });
   const ownScopeId = (ownChats?.chats || [])[0]?.id;
+  const { data: scopeDash } = useQuery({
+    queryKey: ['scope-dashboard', projectId, ownScopeId],
+    queryFn: () => projectChatService.dashboard(projectId, ownScopeId as string),
+    enabled: !!projectId && !!ownScopeId,
+  });
   
   // Get homeowner info for chat
   const homeownerId = (project as any)?.homeownerId || (project as any)?.homeowner?.id;
@@ -423,13 +429,13 @@ export default function GCProjectDetailScreen() {
       <View className="pb-4" style={{ paddingTop: headerPaddingTop, paddingHorizontal: horizontalPad }}>
         <View className="flex-row items-center mb-4 flex-wrap gap-2">
           <TouchableOpacity
-            onPress={() => router.canGoBack() ? router.back() : router.push('/contractor/gc-dashboard')}
+            onPress={() => leaveScreen(router, '/contractor/gc-dashboard')}
             className="w-10 h-10 bg-black/50 rounded-full items-center justify-center mr-3"
           >
             <ArrowLeft size={22} color="#FFFFFF" strokeWidth={2} />
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => router.push('/contractor/gc-dashboard')}
+            onPress={() => router.replace('/contractor/gc-dashboard')}
             className="w-10 h-10 bg-black/50 rounded-full items-center justify-center"
           >
             <Home size={20} color="#FFFFFF" strokeWidth={2} />
@@ -452,9 +458,12 @@ export default function GCProjectDetailScreen() {
         <Text className="text-white mb-2" style={{ fontFamily: 'Poppins_800ExtraBold', fontSize: 24, lineHeight: 32 }}>
           {project.name}
         </Text>
-        <TouchableOpacity onPress={() => router.push(`/contractor/chat?projectId=${project.id}` as any)} className="mb-2">
+        <TouchableOpacity onPress={() => leaveScreen(router, `/contractor/chat?projectId=${project.id}`)} className="mb-2">
           <Text className="text-[#C6F432] text-sm" style={{ fontFamily: 'Poppins_600SemiBold' }}>Back to chat</Text>
         </TouchableOpacity>
+        {(scopeDash as any)?.agreedVersion ? (
+          <Text className="text-sm mb-2" style={{ fontFamily: 'Poppins_400Regular', color: '#CBD5E1' }}>Agreed version</Text>
+        ) : null}
         <View className="flex-row items-center">
           <MapPin size={16} color="#CBD5E1" strokeWidth={2} />
           <Text className="ml-2 flex-1" style={{ fontFamily: 'Poppins_400Regular', fontSize: 16, color: '#CBD5E1' }}>

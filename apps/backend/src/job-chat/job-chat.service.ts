@@ -246,6 +246,130 @@ export class JobChatService {
     };
   }
 
+  async createForProjectContractor(adminId: string | null, input: {
+    projectId: string;
+    projectContractorId: string;
+    title: string;
+    serviceCategory: string;
+    city: string;
+    state: string;
+    homeownerUserId: string;
+    homeownerName?: string | null;
+    homeownerEmail?: string | null;
+    providerName: string;
+    providerEmail: string;
+    providerUserId?: string | null;
+    alreadyJoined?: boolean;
+  }) {
+    this.assertEnabled();
+    const existing = await this.prisma.jobChat.findUnique({ where: { projectContractorId: input.projectContractorId } });
+    if (existing) {
+      if (input.alreadyJoined && input.providerUserId) await this.attachJoinedProvider(existing.id, input.providerUserId);
+      return { id: existing.id, providerLink: null as string | null, status: existing.status };
+    }
+    const title = String(input.title || '').trim();
+    const city = String(input.city || '').trim();
+    if (!title || !city) throw new BadRequestException('The job and the city are required.');
+    const providerInvite = await this.issueToken();
+    const reference = await this.reference();
+    const now = new Date();
+    const created = await this.prisma.conversation.create({
+      data: {
+        kind: 'job',
+        jobChat: {
+          create: {
+            reference,
+            title,
+            serviceCategory: (input.serviceCategory || 'General').trim(),
+            state: (input.state || '').trim(),
+            city,
+            urgency: 'soon',
+            status: input.alreadyJoined && input.providerUserId ? 'negotiating' : 'awaiting_participant',
+            homeownerUserId: input.homeownerUserId,
+            activeProviderUserId: input.alreadyJoined && input.providerUserId ? input.providerUserId : null,
+            projectContractorId: input.projectContractorId,
+            createdByAdminId: adminId,
+            participants: {
+              create: [
+                { userId: input.homeownerUserId, role: 'homeowner', visibleFrom: now },
+                ...(input.alreadyJoined && input.providerUserId
+                  ? [{ userId: input.providerUserId, role: 'provider', visibleFrom: new Date(0) }]
+                  : []),
+              ],
+            },
+            invitations: {
+              create: {
+                role: 'provider',
+                tokenHash: providerInvite.hash,
+                email: input.providerEmail.trim().toLowerCase(),
+                name: input.providerName.trim() || null,
+                expiresAt: this.expiry(INVITE_DAYS),
+              },
+            },
+            events: { create: { type: 'conversation_created', actorId: adminId } },
+          },
+        },
+      },
+      include: { jobChat: true },
+    });
+    const job = created.jobChat!;
+    const providerLink = this.link(providerInvite.token, 'provider');
+    await this.system(
+      job.id,
+      job.conversationId,
+      adminId || input.homeownerUserId,
+      'Arrange the inspection, then send a quote. After the first stage is paid, send the material scope.',
+      'system',
+      { kind: 'project_join' },
+    );
+    if (input.homeownerEmail) {
+      await this.mail(
+        input.homeownerEmail,
+        'Your BuildMyHouse job chat',
+        `A contractor was added to ${title}. Open Job chats in BuildMyHouse to arrange the inspection and review the quote.`,
+      );
+    }
+    await this.mailArtisanInvite({
+      email: input.providerEmail,
+      name: input.providerName || 'there',
+      trade: input.serviceCategory || 'artisan',
+      title,
+      area: formatArea(city, input.state || ''),
+      homeownerWords: '',
+      photoCount: 0,
+      link: providerLink,
+    });
+    return { id: job.id, providerLink, status: job.status };
+  }
+
+  async attachJoinedProvider(jobId: string, userId: string) {
+    const job = await this.prisma.jobChat.findUnique({ where: { id: jobId } });
+    if (!job || job.status === 'project_active' || job.status === 'closed') return job;
+    await this.ensureParticipant(jobId, userId, 'provider', false);
+    if (!job.activeProviderUserId || job.activeProviderUserId === userId) {
+      await this.prisma.jobChat.update({
+        where: { id: jobId },
+        data: { activeProviderUserId: userId, status: job.status === 'awaiting_participant' ? 'negotiating' : job.status },
+      });
+    }
+    if (job.projectContractorId) {
+      const row = await this.prisma.projectContractor.findUnique({ where: { id: job.projectContractorId } });
+      if (row && !row.contractorUserId) {
+        await this.prisma.projectContractor.update({
+          where: { id: row.id },
+          data: { contractorUserId: userId, status: 'joined' },
+        });
+      }
+      if (row?.conversationId) {
+        await this.prisma.conversation.update({
+          where: { id: row.conversationId },
+          data: { participants: { connect: { id: userId } } },
+        });
+      }
+    }
+    return this.prisma.jobChat.findUnique({ where: { id: jobId } });
+  }
+
   async createFromStart(input: {
     title: string;
     serviceCategory: string;
@@ -721,6 +845,9 @@ export class JobChatService {
     if (invite.role === 'homeowner') {
       await this.prisma.jobChat.update({ where: { id: invite.jobChatId }, data: { homeownerUserId: user.id } });
     }
+    if (invite.role === 'provider' && invite.jobChat.projectContractorId) {
+      await this.attachJoinedProvider(invite.jobChatId, user.id);
+    }
     const accessToken = await this.jwt.generateToken(user.id, user.email, user.role, '30d');
     await this.prisma.jobChatEvent.create({ data: { jobChatId: invite.jobChatId, type: 'participant_joined', actorId: user.id, payload: { role: invite.role } } });
     return { token: accessToken, jobChatId: invite.jobChatId, role: invite.role };
@@ -1171,7 +1298,11 @@ export class JobChatService {
       await this.prisma.jobAgreement.update({ where: { id: agreementId }, data: { status: 'accepted' } });
       const verified = await this.providerVerified(job.activeProviderUserId);
       let projectId = job.projectId;
-      if (verified && !projectId) projectId = await this.createDraftProject(job, agreement);
+      if (verified && !projectId) {
+        projectId = job.projectContractorId
+          ? await this.attachHostProject(job, agreement)
+          : await this.createDraftProject(job, agreement);
+      }
       await this.prisma.jobChat.update({
         where: { id: jobId },
         data: { status: verified ? 'funding_pending' : 'verification_pending', projectId },
@@ -1274,6 +1405,9 @@ export class JobChatService {
       await tx.$queryRaw`SELECT id FROM job_chats WHERE id = ${jobId} FOR UPDATE`;
       const current = await tx.jobChat.findUnique({ where: { id: jobId } });
       if (current?.fundingConfirmedAt && current.projectId) return current.projectId;
+      if (current?.projectContractorId) {
+        return this.confirmHostContractorFunding(tx, job, current, agreement, breakdown, adminId);
+      }
       if (current?.projectId) {
         await tx.project.update({
           where: { id: current.projectId },
@@ -1327,6 +1461,7 @@ export class JobChatService {
               estimatedCost: stage.amount,
               depositDue: stage.depositDue,
               estimatedDuration: stage.duration,
+              doneWhen: stage.doneWhen,
             })),
           },
         },
@@ -1500,6 +1635,7 @@ export class JobChatService {
           ? this.whatsappTo(null, `Hello BuildMyHouse, I need help with ${job.title} in ${job.city}.`)
           : null,
       projectId: job.projectId,
+      projectContractorId: job.projectContractorId || null,
       closed: Boolean(job.closedAt),
       viewerRole: viewer.role,
       providerVerified,
@@ -2080,6 +2216,127 @@ export class JobChatService {
     return { ok: true };
   }
 
+  private async attachHostProject(job: { id: string; conversationId: string; projectContractorId: string | null }, agreement: any) {
+    if (!job.projectContractorId) throw new BadRequestException('This job chat is not attached to a project contractor.');
+    const row = await this.prisma.projectContractor.findUnique({ where: { id: job.projectContractorId } });
+    if (!row) throw new NotFoundException('This contractor is not on the project.');
+    await this.writeHostStages(row, agreement);
+    await this.prisma.conversation.update({ where: { id: job.conversationId }, data: { projectId: row.projectId } });
+    return row.projectId;
+  }
+
+  private async writeHostStages(
+    row: { id: string; projectId: string },
+    agreement: { contractorAmount: number; stages: unknown },
+  ) {
+    const existing = await this.prisma.stage.count({ where: { projectContractorId: row.id } });
+    if (existing) return;
+    const breakdown = priceBreakdown(agreement.contractorAmount, agreement.stages as any);
+    const last = await this.prisma.stage.findFirst({ where: { projectId: row.projectId }, orderBy: { order: 'desc' } });
+    let order = (last?.order || 0) + 1;
+    for (const stage of breakdown.stages) {
+      await this.prisma.stage.create({
+        data: {
+          projectId: row.projectId,
+          projectContractorId: row.id,
+          name: stage.name,
+          order,
+          status: 'not_started',
+          estimatedCost: stage.amount,
+          depositDue: stage.depositDue,
+          estimatedDuration: stage.duration,
+          doneWhen: stage.doneWhen,
+        },
+      });
+      order += 1;
+    }
+  }
+
+  private async confirmHostContractorFunding(
+    tx: any,
+    job: { id: string; conversationId: string; homeownerUserId: string | null; fundingDeclaredAt: Date | null },
+    current: { projectContractorId: string | null },
+    agreement: any,
+    breakdown: { firstStageDue: number },
+    adminId: string,
+  ) {
+    if (!current.projectContractorId) throw new BadRequestException('This job chat is not attached to a project contractor.');
+    const row = await tx.projectContractor.findUnique({ where: { id: current.projectContractorId } });
+    if (!row) throw new NotFoundException('This contractor is not on the project.');
+    const existing = await tx.stage.count({ where: { projectContractorId: row.id } });
+    if (!existing) {
+      const priced = priceBreakdown(agreement.contractorAmount, agreement.stages as any);
+      const last = await tx.stage.findFirst({ where: { projectId: row.projectId }, orderBy: { order: 'desc' } });
+      let order = (last?.order || 0) + 1;
+      for (const stage of priced.stages) {
+        await tx.stage.create({
+          data: {
+            projectId: row.projectId,
+            projectContractorId: row.id,
+            name: stage.name,
+            order,
+            status: 'not_started',
+            estimatedCost: stage.amount,
+            depositDue: stage.depositDue,
+            estimatedDuration: stage.duration,
+            doneWhen: stage.doneWhen,
+          },
+        });
+        order += 1;
+      }
+    }
+    const stages = await tx.stage.findMany({ where: { projectContractorId: row.id }, orderBy: { order: 'asc' } });
+    const first = stages[0];
+    const paid = first
+      ? await tx.payment.findFirst({ where: { stageId: first.id, status: 'completed' } })
+      : null;
+    if (!paid) {
+      await tx.payment.create({
+        data: {
+          projectId: row.projectId,
+          stageId: first?.id,
+          homeownerId: job.homeownerUserId,
+          amount: breakdown.firstStageDue,
+          status: 'completed',
+          method: 'declared',
+          confirmedById: adminId,
+        },
+      });
+    }
+    if (first) {
+      await tx.stage.update({ where: { id: first.id }, data: { status: 'in_progress' } });
+    }
+    await tx.projectContractor.update({
+      where: { id: row.id },
+      data: {
+        scopeTitle: agreement.title,
+        scopeBody: agreement.scope,
+        scopeExclusions: agreement.exclusions || null,
+        scopeMaterialsBy: agreement.materialsBy || null,
+        scopeStages: agreement.stages,
+        scopeStatus: 'accepted',
+        contractorAmount: agreement.contractorAmount,
+        homeownerApprovedAt: new Date(),
+        contractorApprovedAt: new Date(),
+        status: 'scoped',
+      },
+    });
+    await tx.conversation.update({ where: { id: job.conversationId }, data: { projectId: row.projectId } });
+    await tx.jobChat.update({
+      where: { id: job.id },
+      data: {
+        projectId: row.projectId,
+        status: 'project_active',
+        fundingConfirmedAt: new Date(),
+        fundingAmount: breakdown.firstStageDue,
+      },
+    });
+    await tx.jobChatEvent.create({
+      data: { jobChatId: job.id, type: 'project_activated', actorId: adminId, payload: { projectId: row.projectId, projectContractorId: row.id } },
+    });
+    return row.projectId;
+  }
+
   private async createDraftProject(job: any, agreement: any) {
     const breakdown = priceBreakdown(agreement.contractorAmount, agreement.stages as any);
     const project = await this.prisma.project.create({
@@ -2104,6 +2361,7 @@ export class JobChatService {
             estimatedCost: stage.amount,
             depositDue: stage.depositDue,
             estimatedDuration: stage.duration,
+            doneWhen: stage.doneWhen,
           })),
         },
       },

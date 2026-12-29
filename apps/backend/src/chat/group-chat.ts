@@ -71,6 +71,54 @@ export async function groupUnreadCount(prisma: any, conversationId: string, user
   });
 }
 
+export async function groupIsClosed(prisma: any, conversationId: string) {
+  const conversation = await prisma.conversation.findUnique({
+    where: { id: conversationId },
+    select: { closedAt: true },
+  });
+  return Boolean(conversation?.closedAt);
+}
+
+export async function filterGroupMessagesForMember<T extends { id: string; createdAt: Date | string; type?: string; content?: string }>(
+  prisma: any,
+  conversationId: string,
+  userId: string,
+  role: string | undefined,
+  messages: T[],
+) {
+  if (role === 'admin' || !prisma.conversationGroupAbsence?.findMany) return messages;
+  const absences = await prisma.conversationGroupAbsence.findMany({
+    where: { conversationId, userId, hideMessagesWhileOut: true },
+    orderBy: { removedAt: 'asc' },
+  });
+  if (!absences.length) return messages;
+  const hidden: Array<{ start: number; end: number }> = absences.map((row: { removedAt: Date | string; readmittedAt?: Date | string | null }) => ({
+    start: new Date(row.removedAt).getTime(),
+    end: row.readmittedAt ? new Date(row.readmittedAt).getTime() : Date.now(),
+  }));
+  const kept: T[] = [];
+  const notes = new Set<number>();
+  for (const message of messages) {
+    const at = new Date(message.createdAt).getTime();
+    const window = hidden.find((item) => at > item.start && at < item.end);
+    if (!window) {
+      kept.push(message);
+      continue;
+    }
+    if (!notes.has(window.start)) {
+      notes.add(window.start);
+      kept.push({
+        id: `hidden-${window.start}`,
+        senderId: '',
+        content: 'Messages sent while you were out of this group are not shown.',
+        type: 'system',
+        createdAt: new Date(window.start + 1).toISOString(),
+      } as unknown as T);
+    }
+  }
+  return kept;
+}
+
 export async function markGroupRead(prisma: any, conversationId: string, userId: string) {
   await prisma.conversationGroupMember.updateMany({
     where: { conversationId, userId, removedAt: null },

@@ -51,11 +51,24 @@ type GroupSummary = {
   lastMessage?: string;
 };
 
-type OpenGroup = GroupSummary & {
+type GroupPerson = { id: string; name: string; role: string; homeowner?: boolean; removedAt?: string | null };
+
+type OpenGroup = Omit<GroupSummary, 'members'> & {
   readOnly?: boolean;
   contactsOpen?: boolean;
+  closed?: boolean;
+  members: GroupPerson[];
+  removedMembers?: GroupPerson[];
+  history?: Array<{ text: string; at?: string; by?: string }>;
   messages: Array<{ id: string; senderId: string; content: string; type?: string; createdAt: string; sender?: { fullName?: string } }>;
 };
+
+function whenLabel(value?: string | null) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
 
 export default function TalkThreads() {
   const [threads, setThreads] = useState<Thread[]>([]);
@@ -73,6 +86,9 @@ export default function TalkThreads() {
   const [openGroup, setOpenGroup] = useState<OpenGroup | null>(null);
   const [groupNotice, setGroupNotice] = useState('');
   const [creating, setCreating] = useState(false);
+  const [readmitUser, setReadmitUser] = useState<GroupPerson | null>(null);
+  const [hideOut, setHideOut] = useState(false);
+  const [groupBusy, setGroupBusy] = useState(false);
   const [threadQuery, setThreadQuery] = useState('');
   const [hits, setHits] = useState<ContractorHit[]>([]);
   const [lookingUp, setLookingUp] = useState(false);
@@ -168,7 +184,7 @@ export default function TalkThreads() {
     setNotice('');
     try {
       await api.post(`/admin/talk/${selected.projectId}/contractors`, { role, name, email });
-      setNotice('Invite sent. A private chat with the homeowner is open.');
+      setNotice('Invite sent. The job chat is open for the inspection and quote.');
       setName('');
       setEmail('');
       setFilledFrom('');
@@ -216,6 +232,57 @@ export default function TalkThreads() {
     setOpenGroup(group);
   };
 
+  const refreshGroup = async (group: OpenGroup) => {
+    setOpenGroup(group);
+    if (selected) await loadGroups(selected.projectId);
+  };
+
+  const removeMember = async (userId: string) => {
+    if (!selected || !openGroup) return;
+    setGroupBusy(true);
+    setGroupNotice('');
+    try {
+      const group = await api.post<OpenGroup>(`/admin/talk/${selected.projectId}/groups/${openGroup.id}/remove`, { userId });
+      await refreshGroup(group);
+    } catch (error: any) {
+      setGroupNotice(error?.message || 'This person was not removed.');
+    } finally {
+      setGroupBusy(false);
+    }
+  };
+
+  const readmitMember = async () => {
+    if (!selected || !openGroup || !readmitUser) return;
+    setGroupBusy(true);
+    setGroupNotice('');
+    try {
+      const group = await api.post<OpenGroup>(`/admin/talk/${selected.projectId}/groups/${openGroup.id}/readmit`, {
+        userId: readmitUser.id,
+        hideMessagesWhileOut: hideOut,
+      });
+      setReadmitUser(null);
+      await refreshGroup(group);
+    } catch (error: any) {
+      setGroupNotice(error?.message || 'This person was not readmitted.');
+    } finally {
+      setGroupBusy(false);
+    }
+  };
+
+  const closeOpenGroup = async () => {
+    if (!selected || !openGroup) return;
+    setGroupBusy(true);
+    setGroupNotice('');
+    try {
+      const group = await api.post<OpenGroup>(`/admin/talk/${selected.projectId}/groups/${openGroup.id}/close`, {});
+      await refreshGroup(group);
+    } catch (error: any) {
+      setGroupNotice(error?.message || 'The group was not closed.');
+    } finally {
+      setGroupBusy(false);
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
       <div className="bg-white rounded-xl shadow">
@@ -258,7 +325,7 @@ export default function TalkThreads() {
             <div className="p-4 border-b flex items-start justify-between gap-3">
               <div>
                 <p className="font-semibold">{openGroup.name}</p>
-                <p className="text-sm text-gray-500">{selected?.projectName} · group · read only</p>
+                <p className="text-sm text-gray-500">{selected?.projectName} · group · read only{openGroup.closed ? ' · closed' : ''}</p>
               </div>
               <button type="button" onClick={() => setOpenGroup(null)} className="text-sm text-gray-500">Back to thread</button>
             </div>
@@ -315,6 +382,73 @@ export default function TalkThreads() {
       </div>
 
       <div className="space-y-6">
+        {openGroup ? (
+          <div className="bg-white rounded-xl shadow p-4">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-lg font-semibold">Group members</h2>
+              <span className="text-xs text-gray-400">Site coordination</span>
+            </div>
+            <p className="text-sm text-gray-500 mt-2">The homeowner always stays in the group. A removed contractor loses access straight away. Their private chat with the homeowner does not change.</p>
+            <div className="mt-4 space-y-2">
+              {(openGroup.members || []).map((member) => (
+                <div key={member.id} className="flex items-center justify-between rounded-xl border px-3 py-3">
+                  <div>
+                    <p className="font-medium">{member.name}</p>
+                    <p className="text-xs text-gray-500">{member.homeowner || member.role === 'Homeowner' ? 'Homeowner · always included' : member.role}</p>
+                  </div>
+                  {member.homeowner || member.role === 'Homeowner' || openGroup.closed ? null : (
+                    <button type="button" disabled={groupBusy} onClick={() => void removeMember(member.id)} className="text-sm rounded-full border px-3 py-1">
+                      Remove
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <p className="text-sm font-semibold mt-5">Removed</p>
+            {(openGroup.removedMembers || []).length === 0 ? (
+              <p className="text-sm text-gray-500 mt-2">No one has been removed from this group.</p>
+            ) : (
+              <div className="mt-2 space-y-2">
+                {(openGroup.removedMembers || []).map((member) => (
+                  <div key={member.id} className="flex items-center justify-between rounded-xl border px-3 py-3">
+                    <div>
+                      <p className="font-medium">{member.name}</p>
+                      <p className="text-xs text-gray-500">{member.role}{member.removedAt ? ` · removed ${whenLabel(member.removedAt)}` : ''}</p>
+                    </div>
+                    {openGroup.closed ? null : (
+                      <button
+                        type="button"
+                        disabled={groupBusy}
+                        onClick={() => { setHideOut(false); setReadmitUser(member); }}
+                        className="text-sm rounded-full bg-[#C6F432] px-3 py-1 font-semibold"
+                      >
+                        Readmit
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-sm font-semibold mt-5">History</p>
+            <div className="mt-2 space-y-3">
+              {(openGroup.history || []).map((item, index) => (
+                <div key={`${item.text}-${index}`}>
+                  <p className="text-sm">{item.text}</p>
+                  <p className="text-xs text-gray-400">{item.by || 'Admin'}{item.at ? ` · ${whenLabel(item.at)}` : ''}</p>
+                </div>
+              ))}
+            </div>
+            {openGroup.closed ? (
+              <p className="text-sm text-gray-500 mt-4">This group is closed.</p>
+            ) : (
+              <button type="button" disabled={groupBusy} onClick={() => void closeOpenGroup()} className="mt-5 w-full rounded-full border py-3 font-semibold">
+                Close group
+              </button>
+            )}
+            {groupNotice ? <p className="text-sm text-gray-600 mt-3">{groupNotice}</p> : null}
+          </div>
+        ) : (
+        <>
         <div className="bg-white rounded-xl shadow p-4">
           <h2 className="text-lg font-semibold">Add a contractor</h2>
           <p className="text-sm text-gray-500 mt-1">Adds this person to the project and opens a new private chat. The invite goes by email with a code.</p>
@@ -435,7 +569,37 @@ export default function TalkThreads() {
             </>
           )}
         </div>
+        </>
+        )}
       </div>
+      {readmitUser ? (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md">
+            <h2 className="text-xl font-semibold">Readmit {readmitUser.name}</h2>
+            <p className="text-sm text-gray-600 mt-2">{readmitUser.name} will always see the messages from before they were removed. Choose what they see from the time they were out.</p>
+            <button
+              type="button"
+              onClick={() => setHideOut(false)}
+              className={`mt-4 w-full text-left rounded-xl border px-4 py-3 ${hideOut ? '' : 'border-black'}`}
+            >
+              <p className="font-medium">Show messages sent while they were out</p>
+              <p className="text-sm text-gray-500">They see the full group history.</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setHideOut(true)}
+              className={`mt-2 w-full text-left rounded-xl border px-4 py-3 ${hideOut ? 'border-black' : ''}`}
+            >
+              <p className="font-medium">Hide messages sent while they were out</p>
+              <p className="text-sm text-gray-500">They see a short note where those messages were.</p>
+            </button>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setReadmitUser(null)} className="rounded-full border px-4 py-2">Cancel</button>
+              <button type="button" disabled={groupBusy} onClick={() => void readmitMember()} className="rounded-full bg-[#C6F432] px-4 py-2 font-semibold">Readmit</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

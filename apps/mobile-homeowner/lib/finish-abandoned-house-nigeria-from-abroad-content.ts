@@ -14,7 +14,7 @@ export const finishAbandonedHouseNigeriaFromAbroadPageContent = {
       "If you have an uncompleted or abandoned house in Nigeria, this guide shows you how to restart the project safely, assess what is already there, control what happens next, and avoid throwing more money into confusion.",
     primaryCta: {
       label: "Start a Tracked Project",
-      href: "/projects/new",
+      href: "/start",
     },
     secondaryCta: {
       label: "Build a Payment Schedule",
@@ -216,7 +216,7 @@ export const finishAbandonedHouseNigeriaFromAbroadPageContent = {
     },
     secondaryCta: {
       label: "Start a Tracked Project",
-      href: "/projects/new",
+      href: "/start",
     },
   },
 
@@ -311,7 +311,7 @@ export const finishAbandonedHouseNigeriaFromAbroadPageContent = {
       "If you want to finish an abandoned house in Nigeria without repeating old mistakes, start again with clearer stages, better visibility, and stronger payment discipline through BuildMyHouse.",
     primary: {
       label: "Start a Tracked Project",
-      href: "/projects/new",
+      href: "/start",
     },
     secondary: {
       label: "Download the Restart Checklist",

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { api } from '@/lib/api';
 import { getAuthToken } from '@/lib/auth';
+import { leaveScreen } from '@/lib/leave-screen';
 
 type Row = { id: string; title: string; city: string; status: string; role: string };
 
@@ -61,7 +62,7 @@ export default function JobChatsScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 24, gap: 12, backgroundColor: '#fff', flexGrow: 1 }}>
-      <Pressable onPress={() => router.back()}><Text style={{ color: '#16A34A' }}>Back</Text></Pressable>
+      <Pressable onPress={() => leaveScreen(router, '/contractor/gc-dashboard')}><Text style={{ color: '#16A34A' }}>Back</Text></Pressable>
       <Text style={{ fontSize: 28, fontWeight: '700' }}>Job chats</Text>
       {!signedOut ? (
         <View style={{ borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 16, padding: 14, gap: 8 }}>

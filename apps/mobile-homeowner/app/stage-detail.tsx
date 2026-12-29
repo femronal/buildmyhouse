@@ -426,6 +426,11 @@ export default function StageDetailScreen() {
         >
           {name}
         </Text>
+        {stageReview.objective ? (
+          <Text className="text-gray-600 text-sm mb-2" style={{ fontFamily: 'Poppins_400Regular', lineHeight: 20 }}>
+            Done when: {stageReview.objective}
+          </Text>
+        ) : null}
         <View className={`rounded-full px-3 py-1 self-start ${isComplete ? 'bg-black' : isInProgress ? 'bg-green-100 border border-green-600' : 'bg-gray-100 border border-black'}`}>
           <Text 
             className={`text-xs ${isComplete ? 'text-white' : isInProgress ? 'text-green-700' : 'text-black'}`}
@@ -526,7 +531,7 @@ export default function StageDetailScreen() {
             {evidenceOpen ? (
               <View className="mt-3">
                 <Text className="text-gray-500 text-xs mb-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>
-                  Done means
+                  Done when
                 </Text>
                 <Text className="text-black text-sm mb-3" style={{ fontFamily: 'Poppins_400Regular', lineHeight: 20 }}>
                   {stageReview.objective}
@@ -1001,6 +1006,11 @@ export default function StageDetailScreen() {
             <Text className="text-black text-base mt-3" style={{ fontFamily: 'Poppins_400Regular' }}>
               You are confirming that the work and evidence for {stage?.name || name} are acceptable.
             </Text>
+            {stageReview.objective ? (
+              <Text className="text-black text-base mt-3" style={{ fontFamily: 'Poppins_400Regular' }}>
+                Done when: {stageReview.objective}
+              </Text>
+            ) : null}
             <TouchableOpacity
               onPress={() => approveStageMutation.mutate()}
               className="bg-black rounded-full py-4 mt-6"

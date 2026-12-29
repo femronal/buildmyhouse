@@ -18,6 +18,7 @@ import { projectChatService } from '@/services/projectChatService';
 import { getBackendAssetUrl } from '@/lib/image';
 import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
+import { leaveScreen } from '@/lib/leave-screen';
 
 export default function ContractorTalkScreen() {
   const router = useRouter();
@@ -79,7 +80,7 @@ export default function ContractorTalkScreen() {
           paddingTop={Math.max(insets.top, 12)}
           name="Talk to BuildMyHouse"
           role="Only you and BuildMyHouse"
-          onBack={() => router.push(`/contractor/chat?projectId=${projectId}` as any)}
+          onBack={() => leaveScreen(router, `/contractor/chat?projectId=${projectId}`)}
         />
         <View style={{ flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
           <Pressable onPress={() => setTab('talk')} style={{ borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: tab === 'talk' ? '#111' : '#f3f4f6' }}>

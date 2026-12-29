@@ -14,7 +14,7 @@ export const buildInNigeriaFromUsPageContent = {
       "If you live in New York, Houston, Atlanta, Dallas, Chicago, Maryland, New Jersey, California, or anywhere else in the United States, BuildMyHouse helps you manage your building project in Nigeria with clearer stages, verified contractor workflows, better payment discipline, and stronger visibility from abroad.",
     primaryCta: {
       label: "Start Your Project",
-      href: "/projects/new",
+      href: "/start",
     },
     secondaryCta: {
       label: "See How Project Tracking Works",
@@ -301,7 +301,7 @@ export const buildInNigeriaFromUsPageContent = {
       "Start with a structured workflow so your project is easier to plan, track, verify, and manage from America.",
     primary: {
       label: "Start Your Project",
-      href: "/projects/new",
+      href: "/start",
     },
     secondary: {
       label: "See How Tracking Works",

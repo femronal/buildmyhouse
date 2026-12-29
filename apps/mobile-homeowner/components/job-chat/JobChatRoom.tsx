@@ -1,8 +1,10 @@
 import { Platform } from 'react-native';
+import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { api } from '@/lib/api';
 import { prepareImageForUpload } from '@/lib/image-upload';
+import { leaveScreen } from '@/lib/leave-screen';
 import SharedRoom, { type JobChatClient } from '@buildmyhouse/shared-ui/src/job-chat/JobChatRoom';
 
 async function upload(kind: 'image' | 'video' | 'file') {
@@ -50,12 +52,16 @@ async function upload(kind: 'image' | 'video' | 'file') {
 const client: JobChatClient = api;
 
 export default function JobChatRoom({ jobId }: { jobId: string }) {
+  const router = useRouter();
   return (
     <SharedRoom
       jobId={jobId}
       client={client}
-      projectPath={(id) => `https://buildmyhouse.app/chat?projectId=${id}`}
+      projectPath={(id, contractorId) => contractorId
+        ? `https://buildmyhouse.app/chat?projectId=${id}&contractorId=${encodeURIComponent(contractorId)}`
+        : `https://buildmyhouse.app/chat?projectId=${id}`}
       onUpload={upload}
+      onBack={() => leaveScreen(router, '/job-chats')}
     />
   );
 }

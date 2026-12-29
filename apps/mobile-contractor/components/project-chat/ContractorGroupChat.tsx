@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { GroupChatRoom } from '@buildmyhouse/shared-ui/src/job-chat/group-chat-room';
+import { GroupChatRoom, GroupRemovedScreen } from '@buildmyhouse/shared-ui/src/job-chat/group-chat-room';
 import { chatService } from '@/services/chatService';
 import { projectChatService } from '@/services/projectChatService';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
@@ -10,6 +10,7 @@ import { useProject } from '@/hooks/useProjects';
 import { getBackendAssetUrl } from '@/lib/image';
 import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
+import { leaveScreen } from '@/lib/leave-screen';
 
 const THEME = 'dark' as const;
 
@@ -118,6 +119,19 @@ export default function ContractorGroupChat({
     queryClient.invalidateQueries({ queryKey: ['accepted-contractors'] });
   }, [opened?.conversationId, opened?.messages, opened?.messages?.length, projectId, queryClient]);
 
+  if (opened?.removed) {
+    return (
+      <GroupRemovedScreen
+        theme={THEME}
+        paddingTop={Math.max(insets.top, 12)}
+        name={opened?.name || 'Site coordination'}
+        projectName={listed?.projectName || (project as any)?.name}
+        onBack={() => leaveScreen(router, '/contractor/chat')}
+        onTalk={() => router.push(`/contractor/talk-to-buildmyhouse?projectId=${projectId}` as any)}
+      />
+    );
+  }
+
   return (
     <GroupChatRoom
       theme={THEME}
@@ -131,6 +145,8 @@ export default function ContractorGroupChat({
       messages={opened?.messages || []}
       currentUserId={currentUser?.id}
       contactsOpen={opened?.contactsOpen}
+      readOnly={Boolean(opened?.closed)}
+      closed={Boolean(opened?.closed)}
       draft={draft}
       onDraft={setDraft}
       onSend={() => { void sendText(); }}
@@ -138,7 +154,7 @@ export default function ContractorGroupChat({
       blocked={blocked}
       onEditBlocked={() => setBlocked('')}
       notice={notice}
-      onBack={() => (router.canGoBack() ? router.back() : router.replace('/contractor/chat'))}
+      onBack={() => leaveScreen(router, '/contractor/chat')}
       onTalk={() => router.push(`/contractor/talk-to-buildmyhouse?projectId=${projectId}` as any)}
       switcherChats={switcherChats}
       selectedSwitcherId={`group:${groupId}`}
@@ -164,7 +180,7 @@ export default function ContractorGroupChat({
           .finally(() => setSending(false));
       }}
       resolveUrl={(url) => getBackendAssetUrl(url) || url}
-      footerNote="Material, team and file cards stay in your private chat with the homeowner."
+      footerNote={opened?.closed ? 'This group is closed.' : 'Material, team and file cards stay in your private chat with the homeowner.'}
       messageId={messageId}
     />
   );

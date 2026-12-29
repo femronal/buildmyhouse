@@ -243,7 +243,7 @@ export default function RenovationNigeriaHub() {
               cta_label: c.cta.primary.label,
               cta_href: c.cta.primary.href,
             });
-            router.push('/location?mode=explore' as any);
+            router.push('/start' as any);
           }}
           className="bg-blue-600 rounded-full py-4 px-5 mb-3"
         >

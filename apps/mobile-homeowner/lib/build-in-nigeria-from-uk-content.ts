@@ -14,7 +14,7 @@ export const buildInNigeriaFromUkPageContent = {
       "If you live in London, Manchester, Birmingham, Leeds, Glasgow, or anywhere else in the UK, BuildMyHouse helps you manage your building project in Lagos, Nigeria with clearer stages, better contractor accountability, stronger payment discipline, and more visible progress from abroad.",
     primaryCta: {
       label: "Start Your Project",
-      href: "/projects/new",
+      href: "/start",
     },
     secondaryCta: {
       label: "See How Project Tracking Works",
@@ -222,7 +222,7 @@ export const buildInNigeriaFromUkPageContent = {
       "Start with a structured workflow so your build in Lagos, Nigeria is executed with clearer accountability, stage control, and visibility from day one.",
     primary: {
       label: "Start your project",
-      href: "/projects/new",
+      href: "/start",
     },
     secondary: {
       label: "See how tracking works",

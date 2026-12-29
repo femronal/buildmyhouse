@@ -17,6 +17,7 @@ export function projectDashboardHref(projectId: string, contractorId?: string) {
   return `/dashboard?projectId=${id}`;
 }
 
-export function talkToBuildMyHouseHref(projectId: string) {
-  return `/talk-to-buildmyhouse?projectId=${encodeURIComponent(projectId)}`;
+export function talkToBuildMyHouseHref(projectId: string, contractorId?: string) {
+  const chat = `/talk-to-buildmyhouse?projectId=${encodeURIComponent(projectId)}`;
+  return contractorId ? `${chat}&contractorId=${encodeURIComponent(contractorId)}` : chat;
 }
