@@ -1,9 +1,9 @@
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Modal, Linking } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { Bell, Briefcase, Clock, Users, ChevronRight, MessageCircle, FileText, User, AlertCircle, X, Trash2, Lock, DollarSign, Camera, Eye, Check } from "lucide-react-native";
-import { useState, useMemo, useEffect } from "react";
-import { usePendingRequests, useGCEarnings } from "../../hooks/useGC";
-import { useActiveProjects, useUnpaidProjects, useDeleteProject } from "../../hooks/useProjects";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { Bell, Briefcase, Clock, Users, ChevronRight, ChevronDown, ChevronUp, MessageCircle, FileText, User, AlertCircle, X, Trash2, DollarSign, Check, Home, Landmark, Package, Camera } from "lucide-react-native";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { usePendingRequests, useGCEarnings, useContractorHomeNextSteps } from "../../hooks/useGC";
+import { useUnpaidProjects, useDeleteProject } from "../../hooks/useProjects";
 import { useUnreadCount } from "@/hooks/useNotifications";
 import { useUserConversations } from "../../hooks/useChat";
 import { useAppAlert } from "../../components/AppAlertProvider";
@@ -15,6 +15,21 @@ import { needsContractorIntroOnboarding } from "@/lib/onboarding";
 import { api } from "@/lib/api";
 import { InviteClientSheet } from "@/components/InviteClientSheet";
 import { buildGcWhatsAppSupportUrl } from "@/lib/whatsapp-support";
+import {
+  actionLabel,
+  finishedLabel,
+  hasLimeAction,
+  homeLoadState,
+  jobChatChip,
+  moneyLine,
+  quietLink,
+  showsBankCard,
+  stageLabel,
+  stageSegments,
+  stepText,
+  type HomeJob,
+  type StageSegment,
+} from "@/lib/gc-home";
 
 const shortName = (fullName?: string | null) => {
   const full = String(fullName || '').trim();
@@ -23,11 +38,39 @@ const shortName = (fullName?: string | null) => {
   return last ? `${first} ${last[0]}.` : first;
 };
 
-const acceptedQuoteRequest = (project: any) =>
-  (project?.projectRequests || []).find((item: any) => item?.status === 'accepted' && !item?.stageId);
+const SEGMENT_COLOR: Record<StageSegment, string> = {
+  complete: '#CBD5E1',
+  action: '#C6F432',
+  other: '#64748B',
+  paused: '#F59E0B',
+  later: '#0A1628',
+};
+
+function HouseMark({ size = 14, color = '#C6F432' }: { size?: number; color?: string }) {
+  return <Home size={size} color={color} strokeWidth={2.2} />;
+}
+
+function EmptyHouse() {
+  return (
+    <View style={{ width: 92, height: 78, alignItems: 'center', justifyContent: 'flex-end', marginBottom: 16 }}>
+      <View style={{ width: 0, height: 0, borderLeftWidth: 34, borderRightWidth: 34, borderBottomWidth: 26, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: '#C6F432' }} />
+      <View style={{ width: 52, height: 40, borderWidth: 3, borderColor: '#E2E8F0', borderTopWidth: 0, alignItems: 'center', justifyContent: 'center' }}>
+        <Check size={22} color="#C6F432" strokeWidth={3} />
+      </View>
+    </View>
+  );
+}
+
+function ActionIcon({ job }: { job: HomeJob }) {
+  const label = actionLabel(job) || '';
+  if (/bank/i.test(label)) return <Landmark size={18} color="#0A1628" strokeWidth={2.2} />;
+  if (/material/i.test(label)) return <Package size={18} color="#0A1628" strokeWidth={2.2} />;
+  if (/proof|photo/i.test(label)) return <Camera size={18} color="#0A1628" strokeWidth={2.2} />;
+  if (/team/i.test(label)) return <Users size={18} color="#0A1628" strokeWidth={2.2} />;
+  return <FileText size={18} color="#0A1628" strokeWidth={2.2} />;
+}
 
 export default function GCDashboardScreen() {
-  const DASHBOARD_COMPLETED_VISIBILITY_HOURS = 48;
   const router = useRouter();
   const introParams = useLocalSearchParams<{ listingIntro?: string | string[] }>();
   const listingIntro = (Array.isArray(introParams.listingIntro) ? introParams.listingIntro[0] : introParams.listingIntro) === '1';
@@ -49,6 +92,7 @@ export default function GCDashboardScreen() {
   const [showPausedModal, setShowPausedModal] = useState(false);
   const [selectedPausedProject, setSelectedPausedProject] = useState<any | null>(null);
   const [showAuthPromptModal, setShowAuthPromptModal] = useState(false);
+  const [finishedOpen, setFinishedOpen] = useState(false);
   const deleteProjectMutation = useDeleteProject();
 
   useEffect(() => {
@@ -92,15 +136,25 @@ export default function GCDashboardScreen() {
     if (openListings) router.push('/contractor/listings' as any);
   };
   
-  // Fetch real pending requests
   const { data: pendingRequests = [] } = usePendingRequests();
-
-  // Fetch real projects
-  const { data: activeProjects = [], isLoading: loadingActive } = useActiveProjects();
-  const { data: unpaidProjects = [], isLoading: loadingUnpaid } = useUnpaidProjects();
+  const { data: unpaidProjects = [] } = useUnpaidProjects();
   const { data: earnings = [], isLoading: loadingEarnings } = useGCEarnings();
+  const {
+    data: homeData,
+    isLoading: loadingHome,
+    isError: homeError,
+    refetch: refetchHome,
+  } = useContractorHomeNextSteps(isAuthenticated);
+  const homeJobs = homeData?.jobs || [];
+  const finishedJobs = homeData?.finished || [];
+  const loadState = homeLoadState({ loading: loadingHome, error: homeError, jobs: homeJobs });
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isAuthenticated) void refetchHome();
+    }, [isAuthenticated, refetchHome]),
+  );
   
-  // Fetch conversations with unread counts
   const { data: conversations = [] } = useUserConversations(isAuthenticated);
   const totalUnreadCount = useMemo(() => {
     return conversations.reduce((sum: number, conv: any) => sum + (conv.unreadCount || 0), 0);
@@ -137,6 +191,7 @@ export default function GCDashboardScreen() {
               await deleteProjectMutation.mutateAsync(selectedUnpaidProject.id);
               showAlert('Deleted', 'Project deleted successfully.', [{ text: 'OK' }]);
               handleCloseModal();
+              void refetchHome();
             } catch (error: any) {
               showAlert('Delete Failed', error?.message || 'Failed to delete project. Please try again.', [
                 { text: 'OK' },
@@ -147,26 +202,6 @@ export default function GCDashboardScreen() {
       ],
     );
   };
-
-  const isCompletedProject = (project: any) =>
-    project?.status === 'completed' || Number(project?.progress || 0) >= 100;
-
-  const isWithinCompletedDashboardWindow = (project: any) => {
-    if (!isCompletedProject(project)) return true;
-    const referenceDate =
-      project?.completionDate || project?.updatedAt || project?.respondedAt;
-    if (!referenceDate) return false;
-    const completedAt = new Date(referenceDate).getTime();
-    if (!Number.isFinite(completedAt) || completedAt <= 0) return false;
-    const elapsedMs = Date.now() - completedAt;
-    return (
-      elapsedMs <= DASHBOARD_COMPLETED_VISIBILITY_HOURS * 60 * 60 * 1000
-    );
-  };
-
-  const dashboardProjects = activeProjects.filter((project: any) =>
-    isWithinCompletedDashboardWindow(project),
-  );
 
   const greeting = useMemo(() => {
     const hour = new Date().getHours();
@@ -186,65 +221,50 @@ export default function GCDashboardScreen() {
     [earnings],
   );
 
-  const nextJobs = useMemo(() => {
-    const byId = new Map<string, any>();
-    for (const project of unpaidProjects) byId.set(project.id, project);
-    for (const project of dashboardProjects) byId.set(project.id, project);
-    return Array.from(byId.values())
-      .map((project) => {
-        const progress = Math.max(0, Math.min(100, Math.round(Number(project?.progress || 0))));
-        const status = String(project?.status || '');
-        const quote = acceptedQuoteRequest(project);
-        let line = 'Homeowner confirms the next step';
-        let button = 'See job';
-        let action: 'price' | 'photos' | 'paused' | 'unpaid' | 'job' = 'unpaid';
-        let priority = 3;
-        if (status === 'paused') {
-          line = 'Job paused. Talk to BMH';
-          button = 'See why';
-          action = 'paused';
-          priority = 2;
-        } else if (status === 'completed' || progress >= 100) {
-          line = 'Job finished';
-          button = 'See job';
-          action = 'job';
-          priority = 4;
-        } else if (status === 'inspection' && quote?.id) {
-          line = 'Visit the site and send your price';
-          button = 'Send your price';
-          action = 'price';
-          priority = 0;
-        } else if (status === 'pending_payment') {
-          line = 'Homeowner funds this stage before it starts';
-          button = 'See job';
-          action = 'unpaid';
-          priority = 3;
-        } else if (status === 'active') {
-          line = "Send photos of today's work";
-          button = 'Take photos now';
-          action = 'photos';
-          priority = 1;
-        }
-        return { project, progress, line, button, action, priority, quoteId: quote?.id };
-      })
-      .sort((a, b) => a.priority - b.priority || String(a.project?.name || '').localeCompare(String(b.project?.name || '')));
-  }, [dashboardProjects, unpaidProjects]);
+  const unpaidProjectFor = (job: HomeJob) => {
+    const found = unpaidProjects.find((project: any) => project.id === job.projectId);
+    if (found) return found;
+    return {
+      id: job.projectId,
+      name: job.title,
+      status: job.projectStatus,
+      homeowner: { fullName: job.homeownerName },
+      budget: 0,
+      projectRequests: job.destination?.quoteId ? [{ id: job.destination.quoteId, status: 'accepted', stageId: null }] : [],
+    };
+  };
 
-  const openNextJob = (job: (typeof nextJobs)[number]) => {
-    const project = job.project;
-    if (job.action === 'paused') {
-      handlePausedProjectPress(project);
+  const openJobChatOrProject = (job: HomeJob) => {
+    if (job.destination?.path) {
+      router.push(job.destination.path as any);
       return;
     }
-    if (job.action === 'price' && job.quoteId) {
-      router.push(`/contractor/gc-request-detail?id=${job.quoteId}&step=quote&projectId=${project.id}` as any);
+    if (job.jobChatId) {
+      router.push(`/job-chats/${job.jobChatId}` as any);
       return;
     }
-    if (job.action === 'unpaid') {
-      handleUnpaidProjectPress(project);
+    if (job.projectId) router.push(`/contractor/chat?projectId=${job.projectId}` as any);
+  };
+
+  const openHomeJob = (job: HomeJob, fromQuietLink = false) => {
+    if (job.displayState === 'paused') {
+      handlePausedProjectPress({ id: job.projectId, name: job.title });
       return;
     }
-    router.push(`/contractor/chat?projectId=${project.id}`);
+    if (job.projectStatus === 'inspection' && job.destination?.quoteId) {
+      openJobChatOrProject(job);
+      return;
+    }
+    if (job.unpaid && job.projectId) {
+      const linkedChat = Boolean(job.jobChatId || job.type === 'job_chat');
+      if (fromQuietLink && linkedChat) {
+        openJobChatOrProject(job);
+        return;
+      }
+      handleUnpaidProjectPress(unpaidProjectFor(job));
+      return;
+    }
+    openJobChatOrProject(job);
   };
 
   const openWhatsAppHelp = () => {
@@ -254,7 +274,7 @@ export default function GCDashboardScreen() {
   if (loadingCurrentUser || !isAuthenticated) {
     return (
       <View className="flex-1 bg-[#0A1628] justify-center items-center">
-        <ActivityIndicator size="large" color="#3B82F6" />
+        <ActivityIndicator size="large" color="#C6F432" />
       </View>
     );
   }
@@ -273,7 +293,7 @@ export default function GCDashboardScreen() {
             {displayName}
           </Text>
           <TouchableOpacity onPress={() => router.push('/job-chats' as any)}>
-            <Text className="text-emerald-400 text-sm mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>Job chats</Text>
+            <Text className="text-[#C6F432] text-sm mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>Job chats</Text>
           </TouchableOpacity>
         </View>
         <View className="flex-row flex-shrink-0">
@@ -329,7 +349,7 @@ export default function GCDashboardScreen() {
           paddingHorizontal: horizontalPad,
         }}
       >
-        {(profileData?.verified || activeProjects.length > 0) && bankAccounts.length === 0 ? (
+        {(profileData?.verified || homeJobs.some((job) => job.type === 'project')) && bankAccounts.length === 0 && !showsBankCard(homeJobs) ? (
           <TouchableOpacity
             onPress={() => router.push('/contractor/gc-profile')}
             className="mb-4 bg-white rounded-2xl p-4 border border-black"
@@ -360,63 +380,157 @@ export default function GCDashboardScreen() {
           </TouchableOpacity>
         ) : null}
 
-        <Text className="text-white text-xl mb-3" style={{ fontFamily: 'Poppins_700Bold' }}>
-          Do this next
-        </Text>
-        {loadingActive || loadingUnpaid ? (
-          <View className="py-10 items-center mb-6">
-            <ActivityIndicator size="large" color="#3B82F6" />
+        <View className="flex-row items-end justify-between mb-3">
+          <View>
+            <Text className="text-white text-xl" style={{ fontFamily: 'Poppins_700Bold' }}>
+              Do this next
+            </Text>
+            <View style={{ width: 42, height: 3, backgroundColor: '#C6F432', borderRadius: 99, marginTop: 6 }} />
           </View>
-        ) : nextJobs.length === 0 ? (
-          <View className="bg-[#1E3A5F] rounded-2xl p-5 mb-6 border border-blue-900">
+          <View className="flex-row items-center">
+            <HouseMark />
+            <Text className="text-slate-300 text-sm ml-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>BuildMyHouse</Text>
+          </View>
+        </View>
+        {loadState === 'loading' ? (
+          <View className="py-10 items-center mb-6">
+            <ActivityIndicator size="large" color="#C6F432" />
+          </View>
+        ) : loadState === 'error' ? (
+          <View className="bg-[#1E3A5F] rounded-2xl p-5 mb-6">
             <Text className="text-white text-base" style={{ fontFamily: 'Poppins_600SemiBold' }}>
-              No jobs to do right now
+              Could not load your jobs.
             </Text>
-            <Text className="text-slate-300 text-base mt-1" style={{ fontFamily: 'Poppins_400Regular' }}>
-              New requests and jobs you are working on will show up here.
+            <TouchableOpacity
+              onPress={() => void refetchHome()}
+              accessibilityRole="button"
+              className="mt-4 bg-[#C6F432] rounded-2xl items-center justify-center"
+              style={{ minHeight: 52 }}
+            >
+              <Text className="text-[#0A1628] text-base" style={{ fontFamily: 'Poppins_700Bold' }}>Try again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : loadState === 'empty' ? (
+          <View className="bg-[#1E3A5F] rounded-2xl p-5 mb-6 items-center">
+            <EmptyHouse />
+            <Text className="text-white text-xl text-center" style={{ fontFamily: 'Poppins_700Bold' }}>
+              No jobs need you right now.
             </Text>
+            <Text className="text-slate-300 text-base mt-2 text-center" style={{ fontFamily: 'Poppins_400Regular' }}>
+              {finishedJobs.length
+                ? 'You can open your finished jobs below.'
+                : 'New jobs and job chats will show up here when you need to do something.'}
+            </Text>
+            <TouchableOpacity
+              onPress={() => router.push('/job-chats' as any)}
+              accessibilityRole="button"
+              className="mt-4 bg-[#C6F432] rounded-2xl px-4 flex-row items-center justify-center self-stretch"
+              style={{ minHeight: 52 }}
+            >
+              <MessageCircle size={18} color="#0A1628" strokeWidth={2.2} />
+              <Text className="text-[#0A1628] text-base ml-2" style={{ fontFamily: 'Poppins_700Bold' }}>See job chats</Text>
+            </TouchableOpacity>
           </View>
         ) : (
-          nextJobs.map((job) => {
-            const homeowner = shortName(job.project?.homeowner?.fullName) || 'the homeowner';
-            const urgent = job.action === 'photos' || job.action === 'price';
-            const StatusIcon = job.action === 'photos' ? Camera : job.action === 'price' ? DollarSign : job.action === 'paused' ? Lock : job.action === 'job' ? Check : Clock;
-            const ButtonIcon = job.action === 'photos' ? Camera : job.action === 'price' ? DollarSign : job.action === 'paused' ? Lock : Eye;
+          homeJobs.map((job) => {
+            const lime = hasLimeAction(job);
+            const link = quietLink(job);
+            const money = moneyLine(job.money);
+            const segments = stageSegments(job);
+            const chip = job.type === 'job_chat' ? jobChatChip(job) : stageLabel(job.stage);
             return (
-              <TouchableOpacity key={job.project.id} onPress={() => openNextJob(job)} accessibilityRole="button" className="bg-[#1E3A5F] rounded-2xl p-4 mb-4 border border-blue-900">
-                <Text className="text-white text-2xl" style={{ fontFamily: 'Poppins_700Bold' }}>
-                  {job.project.name}
-                </Text>
-                <Text className="text-slate-300 text-base mb-3" style={{ fontFamily: 'Poppins_500Medium' }}>
-                  For {homeowner}
-                </Text>
-                <View className="bg-[#0A1628] rounded-xl px-4 py-3 mb-3 flex-row items-center" style={{ minHeight: 56 }}>
-                  <StatusIcon size={20} color="#FFFFFF" strokeWidth={2} />
-                  <Text className="text-white text-base ml-3 flex-1" style={{ fontFamily: 'Poppins_500Medium' }}>
-                    {job.line}
+              <View key={job.id} className="bg-[#1E3A5F] rounded-2xl p-4 mb-4">
+                <TouchableOpacity onPress={() => openHomeJob(job)} accessibilityRole="button">
+                  <Text className="text-white" style={{ fontFamily: 'Poppins_700Bold', fontSize: 23 }}>
+                    {job.title}
                   </Text>
-                </View>
-                <TouchableOpacity
-                  onPress={() => openNextJob(job)}
-                  accessibilityRole="button"
-                  className={`${urgent ? 'bg-blue-600' : 'bg-[#0A1628] border border-blue-800'} rounded-2xl px-4 flex-row items-center justify-center`}
-                  style={{ minHeight: 64 }}
-                >
-                  <ButtonIcon size={20} color="#FFFFFF" strokeWidth={2.2} />
-                  <Text className="text-white text-base ml-2" style={{ fontFamily: 'Poppins_700Bold' }}>
-                    {job.button}
+                  <Text className="text-slate-300 text-base mb-3" style={{ fontFamily: 'Poppins_500Medium' }}>
+                    For {job.homeownerName || 'the homeowner'}
+                  </Text>
+                  {chip ? (
+                    <View className="self-start bg-[#0A1628] rounded-full px-3 py-1.5 mb-3 flex-row items-center">
+                      {job.type === 'job_chat' ? <MessageCircle size={13} color="#C6F432" strokeWidth={2.2} /> : <HouseMark size={13} />}
+                      <Text className="text-slate-200 text-sm ml-1.5" style={{ fontFamily: 'Poppins_500Medium' }}>{chip}</Text>
+                    </View>
+                  ) : null}
+                  {segments.length ? (
+                    <View className="flex-row mb-3" style={{ gap: 6 }}>
+                      {segments.map((segment, index) => (
+                        <View key={`${job.id}-seg-${index}`} className="flex-1 rounded-full" style={{ height: 6, backgroundColor: SEGMENT_COLOR[segment] }} />
+                      ))}
+                    </View>
+                  ) : null}
+                  <Text className="text-white mb-3" style={{ fontFamily: 'Poppins_500Medium', fontSize: 16, lineHeight: 24 }}>
+                    {stepText(job)}
                   </Text>
                 </TouchableOpacity>
-                <Text className="text-slate-300 text-base mt-3 mb-2" style={{ fontFamily: 'Poppins_500Medium' }}>
-                  Job {job.progress}% done
-                </Text>
-                <View className="h-3 bg-[#0A1628] rounded-full overflow-hidden">
-                  <View className="h-full bg-green-500 rounded-full" style={{ width: `${job.progress}%` }} />
-                </View>
-              </TouchableOpacity>
+                {lime ? (
+                  <TouchableOpacity
+                    onPress={() => openHomeJob(job, true)}
+                    accessibilityRole="button"
+                    className="bg-[#C6F432] rounded-2xl px-4 flex-row items-center justify-center"
+                    style={{ minHeight: 52 }}
+                  >
+                    <ActionIcon job={job} />
+                    <Text className="text-[#0A1628] text-base ml-2" style={{ fontFamily: 'Poppins_700Bold' }}>
+                      {actionLabel(job)}
+                    </Text>
+                  </TouchableOpacity>
+                ) : link ? (
+                  <TouchableOpacity
+                    onPress={() => openHomeJob(job, true)}
+                    accessibilityRole="button"
+                    className="self-end"
+                    style={{ minHeight: 32, justifyContent: 'center' }}
+                  >
+                    <Text className="text-slate-200 text-base" style={{ fontFamily: 'Poppins_600SemiBold' }}>{link} ›</Text>
+                  </TouchableOpacity>
+                ) : null}
+                {money ? (
+                  <Text className="text-slate-300 mt-3" style={{ fontFamily: 'Poppins_500Medium', fontSize: 14 }}>
+                    {money}
+                  </Text>
+                ) : null}
+              </View>
             );
           })
         )}
+
+        {finishedJobs.length ? (
+          <View className="mb-6">
+            <TouchableOpacity
+              onPress={() => setFinishedOpen((open) => !open)}
+              accessibilityRole="button"
+              className="bg-[#1E3A5F] rounded-2xl px-4 flex-row items-center justify-between"
+              style={{ minHeight: 52 }}
+            >
+              <View className="flex-row items-center">
+                <Check size={16} color="#C6F432" strokeWidth={2.5} />
+                <Text className="text-white text-base ml-2" style={{ fontFamily: 'Poppins_600SemiBold' }}>
+                  {finishedLabel(finishedJobs.length)}
+                </Text>
+              </View>
+              {finishedOpen ? <ChevronUp size={20} color="#E2E8F0" /> : <ChevronDown size={20} color="#E2E8F0" />}
+            </TouchableOpacity>
+            {finishedOpen ? finishedJobs.map((job) => (
+              <TouchableOpacity
+                key={job.id}
+                onPress={() => openJobChatOrProject(job)}
+                accessibilityRole="button"
+                className="bg-[#1E3A5F] rounded-2xl px-4 py-3 mt-2 flex-row items-center"
+              >
+                <View className="flex-1">
+                  <Text className="text-white text-base" style={{ fontFamily: 'Poppins_600SemiBold' }}>{job.title}</Text>
+                  <Text className="text-slate-300 text-sm mt-1" style={{ fontFamily: 'Poppins_400Regular' }}>For {job.homeownerName || 'the homeowner'}</Text>
+                  {moneyLine(job.money) ? (
+                    <Text className="text-slate-300 mt-1" style={{ fontFamily: 'Poppins_500Medium', fontSize: 14 }}>{moneyLine(job.money)}</Text>
+                  ) : null}
+                </View>
+                <ChevronRight size={18} color="#E2E8F0" />
+              </TouchableOpacity>
+            )) : null}
+          </View>
+        ) : null}
 
         <Text className="text-white text-xl mb-3" style={{ fontFamily: 'Poppins_700Bold' }}>
           Your money
@@ -426,7 +540,7 @@ export default function GCDashboardScreen() {
             onPress={() => router.push('/contractor/gc-earnings')}
             accessibilityRole="button"
             accessibilityLabel="Paid to you"
-            className="flex-1 bg-[#1E3A5F] rounded-2xl p-4 mr-2 border border-blue-900"
+            className="flex-1 bg-[#1E3A5F] rounded-2xl p-4 mr-2"
             style={{ minHeight: 112 }}
           >
             <View className="flex-row items-center mb-3">
@@ -447,7 +561,7 @@ export default function GCDashboardScreen() {
             onPress={() => router.push('/contractor/gc-earnings')}
             accessibilityRole="button"
             accessibilityLabel="Left on this job"
-            className="flex-1 bg-[#1E3A5F] rounded-2xl p-4 ml-2 border border-blue-900"
+            className="flex-1 bg-[#1E3A5F] rounded-2xl p-4 ml-2"
             style={{ minHeight: 112 }}
           >
             <View className="flex-row items-center mb-3">
@@ -480,7 +594,6 @@ export default function GCDashboardScreen() {
         </TouchableOpacity>
       </ScrollView>
 
-      {/* Unpaid Project Modal */}
       <Modal
         visible={showUnpaidModal}
         transparent={true}
@@ -489,7 +602,6 @@ export default function GCDashboardScreen() {
       >
         <View className="flex-1 bg-black/50 items-center justify-center" style={{ paddingHorizontal: horizontalPad }}>
           <View className="bg-[#1E3A5F] rounded-3xl p-6 w-full max-w-md border border-orange-600/50">
-            {/* Warning Icon */}
             <View className="items-center mb-4">
               <View className="w-16 h-16 bg-orange-600/20 rounded-full items-center justify-center mb-3">
                 <AlertCircle size={32} color="#F59E0B" strokeWidth={2} />
@@ -502,7 +614,6 @@ export default function GCDashboardScreen() {
               </Text>
             </View>
 
-            {/* Warning Message */}
             <View className="bg-orange-900/30 border border-orange-700/50 rounded-xl p-4 mb-6">
               <View className="flex-row items-start">
                 <View className="mr-2 mt-0.5">
@@ -518,7 +629,6 @@ export default function GCDashboardScreen() {
               </View>
             </View>
 
-            {/* Project Info */}
             {selectedUnpaidProject && (
               <View className="bg-[#0A1628] rounded-xl p-4 mb-6 border border-blue-900">
                 <Text className="text-gray-400 text-xs mb-2" style={{ fontFamily: 'Poppins_400Regular' }}>
@@ -541,7 +651,6 @@ export default function GCDashboardScreen() {
               </View>
             )}
 
-            {/* Action Buttons */}
             {selectedUnpaidProject?.status === 'inspection' ? (
               <TouchableOpacity
                 onPress={() => {
@@ -593,7 +702,6 @@ export default function GCDashboardScreen() {
         </View>
       </Modal>
 
-      {/* Paused Project Modal */}
       <Modal
         visible={showPausedModal}
         transparent={true}
@@ -697,7 +805,6 @@ export default function GCDashboardScreen() {
         </View>
       </Modal>
 
-      {/* Bottom Navigation - Bigger, Clearer */}
       <View
         className="flex-row bg-[#0A1628] border-t border-blue-900 py-4"
         style={{ paddingHorizontal: Math.max(horizontalPad - 4, 12) }}
@@ -706,20 +813,20 @@ export default function GCDashboardScreen() {
           onPress={() => router.push('/contractor/gc-dashboard')}
           className="flex-1 items-center active:opacity-70"
         >
-          <View className="p-3 rounded-2xl bg-blue-600/20 mb-1">
-            <Briefcase size={30} color="#3B82F6" strokeWidth={3} />
+          <View className="p-3 rounded-2xl mb-1" style={{ backgroundColor: '#C6F432' }}>
+            <Briefcase size={30} color="#0A1628" strokeWidth={3} />
           </View>
-          <Text className="text-blue-400 text-base mt-1" style={{ fontFamily: 'Poppins_700Bold' }}>Projects</Text>
+          <Text className="text-[#C6F432] text-base mt-1" style={{ fontFamily: 'Poppins_700Bold' }}>Projects</Text>
         </TouchableOpacity>
         <TouchableOpacity  
           onPress={() => router.push('/contractor/chat')}
           className="flex-1 items-center active:opacity-70"
         >
           <View className="p-3 rounded-2xl bg-[#1E3A5F] mb-1">
-            <Users size={30} color="#6B7280" strokeWidth={2.5} />
+            <Users size={30} color="#94A3B8" strokeWidth={2.5} />
           </View>
         
-          <Text className="text-gray-500 text-base mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>Clients</Text>
+          <Text className="text-slate-300 text-base mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>Clients</Text>
         </TouchableOpacity>
         <TouchableOpacity 
           onPress={() => {
@@ -728,13 +835,13 @@ export default function GCDashboardScreen() {
           className="flex-1 items-center active:opacity-70"
         >
           <View className="p-3 rounded-2xl bg-[#1E3A5F] mb-1 relative">
-            <Bell size={30} color="#6B7280" strokeWidth={2.5} />
+            <Bell size={30} color="#94A3B8" strokeWidth={2.5} />
             {pendingRequests.length > 0 && (
               <View className="absolute -top-1 -right-1 bg-red-500 rounded-full w-4 h-4 items-center justify-center border-2 border-[#0A1628]">
               </View>
             )}
           </View>
-          <Text className="text-gray-500 text-base mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>
+          <Text className="text-slate-300 text-base mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>
             Requests
           </Text>
         </TouchableOpacity>
@@ -743,18 +850,18 @@ export default function GCDashboardScreen() {
           className="flex-1 items-center active:opacity-70"
         >
           <View className="p-3 rounded-2xl bg-[#1E3A5F] mb-1">
-            <FileText size={30} color="#6B7280" strokeWidth={2.5} />
+            <FileText size={30} color="#94A3B8" strokeWidth={2.5} />
           </View>
-          <Text className="text-gray-500 text-base mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>Plans</Text>
+          <Text className="text-slate-300 text-base mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>Plans</Text>
         </TouchableOpacity>
         <TouchableOpacity 
           onPress={() => router.push('/contractor/gc-earnings')}
           className="flex-1 items-center active:opacity-70"
         >
           <View className="p-3 rounded-2xl bg-[#1E3A5F] mb-1">
-            <DollarSign size={30} color="#6B7280" strokeWidth={2.5} />
+            <DollarSign size={30} color="#94A3B8" strokeWidth={2.5} />
           </View>
-          <Text className="text-gray-500 text-base mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>Earnings</Text>
+          <Text className="text-slate-300 text-base mt-1" style={{ fontFamily: 'Poppins_600SemiBold' }}>Earnings</Text>
         </TouchableOpacity>
       </View>
       <InviteClientSheet visible={showInviteClient} onClose={() => setShowInviteClient(false)} />

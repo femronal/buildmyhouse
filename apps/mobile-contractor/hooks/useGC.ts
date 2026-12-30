@@ -61,5 +61,16 @@ export function useGCEarnings() {
   });
 }
 
+export function useContractorHomeNextSteps(enabled = true) {
+  return useQuery({
+    queryKey: ['contractor-home-next-steps'],
+    queryFn: gcService.getHomeNextSteps,
+    enabled,
+    staleTime: 0,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+  });
+}
+
 
 

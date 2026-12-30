@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import type { HomePayload } from '@/lib/gc-home';
 
 export interface PendingRequest {
   id: string;
@@ -74,6 +75,14 @@ export const gcService = {
   getEarnings: async (): Promise<GCEarningsProject[]> => {
     const response = await api.get('/contractors/earnings');
     return Array.isArray(response) ? response : [];
+  },
+
+  getHomeNextSteps: async (): Promise<HomePayload> => {
+    const response = await api.get('/contractor/home-next-steps');
+    return {
+      jobs: Array.isArray(response?.jobs) ? response.jobs : [],
+      finished: Array.isArray(response?.finished) ? response.finished : [],
+    };
   },
 };
 
