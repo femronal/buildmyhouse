@@ -54,14 +54,15 @@ describe('contractor project chat cards', () => {
     expect(talk).toContain('leaveScreen');
     expect(talk).not.toContain('router.push(`/contractor/chat?projectId=${projectId}`');
     expect(chat).toContain('leaveScreen');
-    expect(job).toContain("leaveScreen(router, '/job-chats')");
+    expect(job).toContain('leaveScreen');
+    expect(job).toContain("'/job-chats'");
   });
 
   it('opens the job chat when a joined contractor still needs inspection', () => {
     const chat = read('components/project-chat/ContractorProjectChat.tsx');
     const invite = read('app/p/[token].tsx');
     expect(chat).toContain('needsJobChat');
-    expect(chat).toContain('/job-chats/${ownChat.jobChatId}');
+    expect(chat).toContain('carryHomeAction(ownChat.jobChatId');
     expect(chat).toContain('nextStep');
     expect(chat).toContain('add_materials');
     expect(chat).toContain('team_and_files');
@@ -97,6 +98,22 @@ describe('contractor project chat cards', () => {
     expect(group).toContain("THEME = 'dark'");
     expect(notes).toContain('group_message');
     expect(notes).toContain('groupId=');
+  });
+
+  it('opens a home sheet once and never marks a stage ready from that link', () => {
+    const chat = read('components/project-chat/ContractorProjectChat.tsx');
+    expect(chat).toContain('handledHomeOpen');
+    expect(chat).toContain("requestedOpen === 'add_materials'");
+    expect(chat).toContain("requestedOpen === 'team_and_files'");
+    expect(chat).toContain("requestedOpen === 'stage_ready'");
+    expect(chat).toContain("requestedOpen === 'write_scope'");
+    expect(chat).toContain('carryHomeAction');
+    expect(chat).not.toMatch(/requestedOpen === 'stage_ready'[\s\S]{0,280}markStageReady/);
+    const room = fs.readFileSync(path.join(root, '../../packages/shared-ui/src/job-chat/JobChatRoom.tsx'), 'utf8');
+    expect(room).toContain('initialAction');
+    expect(room).toContain("open === 'payout_account'");
+    expect(room).toContain("open === 'photo_quote'");
+    expect(room).toContain("open === 'money_gc'");
   });
 
   it('keeps banned waiting copy off the stage screens', () => {

@@ -1,9 +1,10 @@
 import { Linking, Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { api } from '@/lib/api';
 import { leaveScreen } from '@/lib/leave-screen';
+import { firstParam, knownOpenAction } from '@/lib/gc-home-links';
 import SharedRoom, { type JobChatClient } from '@buildmyhouse/shared-ui/src/job-chat/JobChatRoom';
 
 async function upload(kind: 'image' | 'video' | 'file') {
@@ -44,13 +45,16 @@ const client: JobChatClient = api;
 
 export default function JobChatRoom({ jobId }: { jobId: string }) {
   const router = useRouter();
+  const params = useLocalSearchParams<{ open?: string; cardId?: string; from?: string }>();
+  const fromHome = firstParam(params.from) === 'home';
+  const open = knownOpenAction(params.open);
   return (
     <SharedRoom
       jobId={jobId}
       client={client}
       projectPath={(id) => `https://gc.buildmyhouse.app/contractor/chat?projectId=${id}`}
       onUpload={upload}
-      onBack={() => leaveScreen(router, '/job-chats')}
+      onBack={() => leaveScreen(router, fromHome ? '/contractor/gc-dashboard' : '/job-chats')}
       onVerify={() => {
         if (Platform.OS === 'web') window.location.assign('/contractor/verification');
         else Linking.openURL('https://gc.buildmyhouse.app/contractor/verification');
@@ -60,6 +64,10 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
         else Linking.openURL('https://gc.buildmyhouse.app/job-chats');
       }}
       theme="dark"
+      initialAction={open ? { open, cardId: firstParam(params.cardId) || null } : undefined}
+      onInitialActionHandled={() => {
+        router.setParams({ open: '', cardId: '' } as any);
+      }}
     />
   );
 }

@@ -41,6 +41,7 @@ import ContractorGroupChat from '@/components/project-chat/ContractorGroupChat';
 import { leaveScreen } from '@/lib/leave-screen';
 import { api } from '@/lib/api';
 import { projectService } from '@/services/projectService';
+import { carryHomeAction, firstParam, knownOpenAction, projectActionStillValid } from '@/lib/gc-home-links';
 
 async function apiPost(projectId: string, cardId: string, action: string) {
   return api.post(`/projects/${projectId}/next-step/${cardId}`, { action });
@@ -58,6 +59,14 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
   const params = useLocalSearchParams();
   const messageId = typeof params.messageId === 'string' ? params.messageId : '';
   const groupId = typeof params.groupId === 'string' ? params.groupId : '';
+  const fromHome = firstParam(params.from as string | string[] | undefined) === 'home';
+  const requestedOpen = knownOpenAction(params.open as string | string[] | undefined);
+  const requestedCardId = firstParam(params.cardId as string | string[] | undefined);
+  const requestedStageId = firstParam(params.stageId as string | string[] | undefined);
+  const handledHomeOpen = useRef(false);
+  const tappedHomeCard = useRef(false);
+  const nextStepY = useRef(0);
+  const [sheetStageId, setSheetStageId] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const { data: currentUser } = useCurrentUser();
   const queryClient = useQueryClient();
@@ -91,9 +100,14 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
   useEffect(() => {
     if (groupId) return;
     if (ownChat?.needsJobChat && ownChat?.jobChatId) {
-      router.replace(`/job-chats/${ownChat.jobChatId}` as any);
+      router.replace(carryHomeAction(ownChat.jobChatId, {
+        open: requestedOpen,
+        cardId: requestedCardId,
+        stageId: requestedStageId,
+        from: fromHome ? 'home' : '',
+      }) as any);
     }
-  }, [groupId, ownChat?.needsJobChat, ownChat?.jobChatId, router]);
+  }, [groupId, ownChat?.needsJobChat, ownChat?.jobChatId, router, requestedOpen, requestedCardId, requestedStageId, fromHome]);
   const { data: opened, isLoading: conversationLoading, refetch } = useQuery({
     queryKey: ['contractor-chat', projectId, ownChat?.id],
     queryFn: () => projectChatService.open(projectId, ownChat.id),
@@ -111,6 +125,56 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
   const stagesReady = ownStages.length > 0 && (ownChat?.scopeStatus === 'accepted' || Boolean(ownChat?.dashboardReady));
   const inProgress = ownStages.find((stage) => stage.status === 'in_progress');
   const nextStep = opened?.nextStep as { id: string; cardKey: string; label?: string; title: string; body: string; action: string; secondary?: string | null; showHow?: boolean; dismissLabel?: string | null; payload?: { hasPhoto?: boolean; hasVideo?: boolean } | null } | null;
+  const backHref = fromHome ? '/contractor/gc-dashboard' : '/contractor/chat';
+
+  useEffect(() => {
+    if (handledHomeOpen.current || !requestedOpen) return;
+    if (projectLoading || chatsLoading || (ownChat?.id && conversationLoading)) return;
+    if (ownChat?.needsJobChat) return;
+    handledHomeOpen.current = true;
+    router.setParams({ open: '', cardId: '', stageId: '' } as any);
+    const valid = projectActionStillValid({
+      open: requestedOpen,
+      stagesReady,
+      inProgressId: inProgress?.id,
+      requestedStageId: requestedStageId || null,
+      needsScope,
+    });
+    if (requestedCardId && !tappedHomeCard.current) {
+      tappedHomeCard.current = true;
+      void apiPost(projectId, requestedCardId, 'tapped').catch(() => undefined);
+    }
+    if (!valid) {
+      if (requestedStageId && inProgress?.id && requestedStageId !== inProgress.id) {
+        setNotice('You can add items only to the stage in progress.');
+      } else if (!stagesReady) {
+        setNotice('You can add materials, team and files once the scope is approved.');
+      }
+      return;
+    }
+    if (requestedOpen === 'write_scope') {
+      setScopeOpen(true);
+      return;
+    }
+    if (requestedOpen === 'team_and_files') {
+      setAttachOpen(true);
+      return;
+    }
+    if (requestedOpen === 'add_materials') {
+      setSheetStageId(requestedStageId || inProgress?.id || null);
+      setItemKind('material');
+      return;
+    }
+    if (requestedOpen === 'stage_ready') {
+      const hasProof = Boolean(nextStep?.payload?.hasPhoto && nextStep?.payload?.hasVideo);
+      if (hasProof) {
+        setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, nextStepY.current - 24), animated: true }), 80);
+        return;
+      }
+      setSheetStageId(requestedStageId || inProgress?.id || null);
+      setItemKind('file');
+    }
+  }, [requestedOpen, requestedCardId, requestedStageId, projectLoading, chatsLoading, conversationLoading, ownChat?.id, ownChat?.needsJobChat, stagesReady, inProgress?.id, needsScope, nextStep?.payload?.hasPhoto, nextStep?.payload?.hasVideo, projectId, router]);
 
   useEffect(() => {
     if (groupId) return;
@@ -317,7 +381,7 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
           theme={THEME}
           paddingTop={Math.max(insets.top, 12)}
           name="Chat"
-          onBack={() => leaveScreen(router, '/contractor/chat')}
+          onBack={() => leaveScreen(router, backHref)}
         />
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <ActivityIndicator size="large" color="#C6F432" />
@@ -336,7 +400,7 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
           name={homeownerName}
           role={`Homeowner · ${(project as any)?.name || 'Project'}`}
           pictureUrl={picture}
-          onBack={() => leaveScreen(router, '/contractor/chat')}
+          onBack={() => leaveScreen(router, backHref)}
           right={(
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <TalkIconButton theme={THEME} onPress={() => router.push(`/contractor/talk-to-buildmyhouse?projectId=${projectId}` as any)} />
@@ -437,6 +501,7 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
             onPress={() => setScopeOpen(true)}
           />
         ) : nextStep ? (
+          <View onLayout={(event) => { nextStepY.current = event.nativeEvent.layout.y; }}>
           <NextStepCard
             theme={THEME}
             label={nextStep.label}
@@ -469,6 +534,7 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
               }
             }}
           />
+          </View>
         ) : null}
         <ChatComposer
           theme={THEME}
@@ -501,13 +567,15 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
             kind={itemKind}
             projectId={projectId}
             stages={ownStages}
-            initialStageId={inProgress?.id}
+            initialStageId={sheetStageId || inProgress?.id}
             showStagePicker
-            onClose={() => setItemKind(null)}
+            onClose={() => { setItemKind(null); setSheetStageId(null); }}
             onSaved={() => {
               setItemKind(null);
+              setSheetStageId(null);
               void refetch();
               queryClient.invalidateQueries({ queryKey: ['gc-projects', projectId] });
+              queryClient.invalidateQueries({ queryKey: ['contractor-home-next-steps'] });
             }}
           />
         ) : null}

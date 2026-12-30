@@ -225,7 +225,7 @@ const STARTER_STAGES: StageDraft[] = [
   { name: 'The work and handover', amount: '', duration: 'As agreed', doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
 ];
 
-export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify, onMoreWork, onBack, theme = 'light' }: {
+export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify, onMoreWork, onBack, theme = 'light', initialAction, onInitialActionHandled }: {
   jobId: string;
   client: JobChatClient;
   projectPath?: (projectId: string, contractorId?: string | null) => string;
@@ -234,6 +234,8 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   onMoreWork?: () => void;
   onBack?: () => void;
   theme?: ChatTheme;
+  initialAction?: { open?: string | null; cardId?: string | null };
+  onInitialActionHandled?: () => void;
 }) {
   const styles = useMemo(() => roomStyles(theme), [theme]);
   const scrollRef = useRef<ScrollView>(null);
@@ -267,6 +269,8 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   const sendingRef = useRef(false);
   const messageKey = useRef('');
   const recorder = useRef<any>(null);
+  const handledInitialAction = useRef(false);
+  const tappedInitialCard = useRef(false);
   const [sendError, setSendError] = useState('');
   const [sheetError, setSheetError] = useState('');
   const [jobOpen, setJobOpen] = useState(false);
@@ -284,6 +288,50 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   useEffect(() => {
     load().catch((err) => setError(err.message || 'Could not open the job chat.'));
   }, [jobId]);
+
+  useEffect(() => {
+    if (!thread || handledInitialAction.current || !initialAction?.open) return;
+    handledInitialAction.current = true;
+    onInitialActionHandled?.();
+    const open = initialAction.open;
+    const cardId = initialAction.cardId;
+    const cardKey = thread.nextStep?.cardKey || null;
+    if (cardId && open !== 'money_gc' && !tappedInitialCard.current) {
+      tappedInitialCard.current = true;
+      void client.post(`/job-chats/${jobId}/next-step/${cardId}`, { action: 'tapped' }).catch(() => undefined);
+    }
+    if (open === 'verification') {
+      onVerify?.();
+      return;
+    }
+    if (open === 'payout_account' && (!cardKey || cardKey === 'payout_account')) {
+      setSheet('bank');
+      return;
+    }
+    if (open === 'photo_quote' && (!cardKey || cardKey === 'photo_quote')) {
+      setSheet('quote');
+      setQuoteStep('review');
+      void suggestFromChat({ imageMessageId: thread.nextStep?.payload?.imageMessageId });
+      return;
+    }
+    if (open === 'voice_quote' && (!cardKey || cardKey === 'voice_quote')) {
+      setSheet('quote');
+      void suggestFromChat({ audioMessageId: thread.nextStep?.payload?.audioMessageId });
+      return;
+    }
+    if (open === 'unclear_photo' && (!cardKey || cardKey === 'unclear_photo')) {
+      setSheet('attach');
+      return;
+    }
+    if (open === 'inspection_done' || open === 'quote') {
+      if (thread.agreement && !thread.agreement.approvedByMe) setSheet('quoteView');
+      else openQuote();
+      return;
+    }
+    if (open === 'money_gc') {
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
+    }
+  }, [thread, initialAction?.open, initialAction?.cardId, jobId]);
 
   useEffect(() => {
     if (!thread?.id || thread.ended) return;

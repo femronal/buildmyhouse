@@ -30,6 +30,7 @@ import {
   type HomeJob,
   type StageSegment,
 } from "@/lib/gc-home";
+import { homeChatHref } from "@/lib/gc-home-links";
 
 const shortName = (fullName?: string | null) => {
   const full = String(fullName || '').trim();
@@ -235,15 +236,7 @@ export default function GCDashboardScreen() {
   };
 
   const openJobChatOrProject = (job: HomeJob) => {
-    if (job.destination?.path) {
-      router.push(job.destination.path as any);
-      return;
-    }
-    if (job.jobChatId) {
-      router.push(`/job-chats/${job.jobChatId}` as any);
-      return;
-    }
-    if (job.projectId) router.push(`/contractor/chat?projectId=${job.projectId}` as any);
+    router.push(homeChatHref(job) as any);
   };
 
   const openHomeJob = (job: HomeJob, fromQuietLink = false) => {
