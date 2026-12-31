@@ -33,7 +33,7 @@ export function renderArtisanJobEmail(params: {
     </div>
     <div style="padding:8px 24px 28px 24px;">
       <h1 style="margin:16px 0 0 0;font-size:28px;line-height:34px;">Hello ${escapeHtml(first)}, a homeowner near you needs a ${escapeHtml(trade)}</h1>
-      <p style="margin:16px 0 0 0;font-size:15px;line-height:22px;color:#333333;">BuildMyHouse has a job for you. Open the job chat to see the details and talk to the homeowner.</p>
+      <p style="margin:16px 0 0 0;font-size:15px;line-height:22px;color:#333333;">BuildMyHouse has a job for you. Open this link and enter the code we send you.</p>
       <div style="margin-top:20px;padding:16px;border:1px solid #ececec;border-radius:16px;background:#fafafa;">
         <p style="margin:0;font-size:11px;letter-spacing:0.08em;color:#737373;font-weight:700;">THE JOB</p>
         <p style="margin:8px 0 0 0;font-size:18px;font-weight:700;">${escapeHtml(params.title)}</p>
@@ -44,8 +44,8 @@ export function renderArtisanJobEmail(params: {
       <p style="margin:24px 0 0 0;">
         <a href="${escapeHtml(params.link)}" style="display:inline-block;background:#111111;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:15px;font-weight:700;">Open the job chat</a>
       </p>
-      <p style="margin:20px 0 0 0;font-size:14px;line-height:20px;color:#333333;">Tap the button to open your job chat. This link is only for you, so please do not forward it.</p>
-      <p style="margin:8px 0 0 0;font-size:14px;line-height:20px;color:#333333;">Open it within 7 days. Keep using the same browser to come back to this chat.</p>
+      <p style="margin:20px 0 0 0;font-size:14px;line-height:20px;color:#333333;">Open this link and enter the code we send you. This link is only for you, so please do not forward it.</p>
+      <p style="margin:8px 0 0 0;font-size:14px;line-height:20px;color:#333333;">Open it within 7 days. The same browser stays signed in for 30 days.</p>
     </div>
   </div>
 </body>
@@ -53,7 +53,7 @@ export function renderArtisanJobEmail(params: {
   const text = [
     `Hello ${first}, a homeowner near you needs a ${trade}.`,
     '',
-    'BuildMyHouse has a job for you. Open the job chat to see the details and talk to the homeowner.',
+    'BuildMyHouse has a job for you. Open this link and enter the code we send you.',
     '',
     params.title,
     params.area,
@@ -62,8 +62,8 @@ export function renderArtisanJobEmail(params: {
     '',
     `Open the job chat: ${params.link}`,
     '',
-    'Tap the button to open your job chat. This link is only for you, so please do not forward it.',
-    'Open it within 7 days. Keep using the same browser to come back to this chat.',
+    'Open this link and enter the code we send you. This link is only for you, so please do not forward it.',
+    'Open it within 7 days. The same browser stays signed in for 30 days.',
   ]
     .filter((line) => line !== '')
     .join('\n');

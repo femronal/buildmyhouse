@@ -48,6 +48,10 @@ export default function EmailLoginScreen() {
     void getPostAuthReturnPath().then(setPendingReturnPath);
   }, []);
 
+  useEffect(() => {
+    if (accessToken) router.replace(`/access/${accessToken}` as never);
+  }, [accessToken, router]);
+
   const clearError = () => setFormError(null);
 
   const toggleMode = () => {
@@ -119,6 +123,15 @@ export default function EmailLoginScreen() {
   };
 
   const isSignup = mode === 'signup';
+
+  if (accessToken) {
+    return (
+      <View style={{ flex: 1, backgroundColor: PAGE_BG, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color="#C6F432" />
+        <Text style={{ color: '#fff', marginTop: 12 }}>Opening your project</Text>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView

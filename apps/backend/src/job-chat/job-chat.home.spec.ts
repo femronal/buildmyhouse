@@ -141,7 +141,7 @@ describe('signed-in home job chat', () => {
     });
   });
 
-  it('leaves signed-in Home starts unchanged while chat codes are not enforced', () => {
-    expect(CHAT_CODE_ENFORCED).toBe(false);
+  it('leaves signed-in Home starts unchanged after chat codes are enforced', () => {
+    expect(CHAT_CODE_ENFORCED).toBe(true);
   });
 });

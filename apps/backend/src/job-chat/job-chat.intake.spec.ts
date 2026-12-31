@@ -61,8 +61,9 @@ describe('job chat intake', () => {
     });
 
     expect(prisma.user.create).toHaveBeenCalled();
-    expect(result.token).toBe('session-token');
-    expect(result.needsVerification).toBe(false);
+    expect(result.token).toBeNull();
+    expect(result.needsVerification).toBe(true);
+    expect(result.inviteToken).toEqual(expect.any(String));
     expect(prisma.message.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ content: 'Plumbing. Within a month. Abuja FCT.', type: 'text' }) }),
     );
@@ -124,7 +125,12 @@ describe('job chat intake', () => {
     prisma.jobChatEvent.create.mockResolvedValue({});
     jwt.generateToken.mockResolvedValue('artisan-token');
 
-    const result = await service.claimInvitation(token, 'b'.repeat(64));
+    await expect(service.claimInvitation(token, 'b'.repeat(64))).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'CODE_REQUIRED' }),
+    });
+    expect(prisma.user.create).not.toHaveBeenCalled();
+
+    const result = await service.claimInvitation(token, 'b'.repeat(64), undefined, true);
 
     expect(prisma.user.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -163,7 +169,10 @@ describe('job chat intake', () => {
     prisma.jobInvitation.updateMany.mockResolvedValue({ count: 1 });
     jwt.generateToken.mockResolvedValue('home-token');
 
-    const result = await service.claimInvitation(token, 'd'.repeat(64));
+    await expect(service.claimInvitation(token, 'd'.repeat(64))).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'CODE_REQUIRED' }),
+    });
+    const result = await service.claimInvitation(token, 'd'.repeat(64), undefined, true);
     expect(prisma.user.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ email: 'managed.inv-2@participants.buildmyhouse.invalid' }),
     }));
@@ -187,7 +196,43 @@ describe('job chat intake', () => {
       jobChat: { id: 'job-1', homeownerUserId: 'home-1', activeProviderUserId: null },
     });
     prisma.jobInviteDevice.findFirst.mockResolvedValue(null);
-    await expect(service.claimInvitation(token, 'f'.repeat(64))).rejects.toThrow(/already open on another phone/);
+    await expect(service.claimInvitation(token, 'f'.repeat(64))).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'CODE_REQUIRED' }),
+    });
+  });
+
+  it('lets another browser in after a correct code', async () => {
+    const token = 'e'.repeat(64);
+    prisma.jobInvitation.findUnique.mockResolvedValue({
+      id: 'inv-1',
+      jobChatId: 'job-1',
+      role: 'homeowner',
+      email: 'james@example.com',
+      revokedAt: null,
+      declinedAt: null,
+      consumedAt: new Date(),
+      claimedAt: new Date(),
+      claimedUserId: 'user-1',
+      emailLinkOnly: false,
+      expiresAt: new Date(Date.now() + 86400000),
+      tokenHash: require('crypto').createHash('sha256').update(token).digest('hex'),
+      jobChat: { id: 'job-1', homeownerUserId: 'user-1', activeProviderUserId: null },
+    });
+    prisma.jobInviteDevice.findFirst.mockResolvedValue(null);
+    prisma.jobInviteDevice.create.mockResolvedValue({ sessionId: 'sess-2', userId: 'user-1' });
+    prisma.user.findUnique.mockResolvedValue({ id: 'user-1', email: 'james@example.com', role: 'homeowner' });
+    prisma.jobChat.findUnique.mockResolvedValue({
+      id: 'job-1',
+      homeownerUserId: 'user-1',
+      participants: [{ userId: 'user-1', role: 'homeowner', leftAt: null }],
+      invitations: [],
+      agreements: [],
+      flags: [],
+      events: [],
+    });
+    jwt.generateToken.mockResolvedValue('second-browser');
+    const result = await service.claimInvitation(token, 'g'.repeat(64), undefined, true);
+    expect(result).toMatchObject({ token: 'second-browser', jobChatId: 'job-1' });
   });
 
   it('lets the same browser reopen after the login expires', async () => {
@@ -206,7 +251,7 @@ describe('job chat intake', () => {
       tokenHash: require('crypto').createHash('sha256').update(token).digest('hex'),
       jobChat: { id: 'job-1' },
     });
-    prisma.jobInviteDevice.findFirst.mockResolvedValue({ userId: 'user-1', sessionId: 'sess-1' });
+    prisma.jobInviteDevice.findFirst.mockResolvedValue({ userId: 'user-1', sessionId: 'sess-1', codeVerifiedAt: new Date(), codeExpiresAt: new Date(Date.now() + 86400000) });
     prisma.user.findUnique.mockResolvedValue({ id: 'user-1', email: 'james@example.com', role: 'homeowner' });
     prisma.jobChat.findUnique.mockResolvedValue({
       id: 'job-1',
@@ -349,8 +394,8 @@ describe('job chat intake', () => {
     expect(CONTACT_BLOCKED_LINE).toContain('cannot be sent in a job chat yet');
   });
 
-  it('keeps the current invite claim path while chat codes are not enforced', async () => {
-    expect(CHAT_CODE_ENFORCED).toBe(false);
+  it('refuses a direct claim until the code is correct', async () => {
+    expect(CHAT_CODE_ENFORCED).toBe(true);
     const token = 'd'.repeat(64);
     prisma.jobInvitation.findUnique.mockResolvedValue({
       id: 'inv-keep',
@@ -377,7 +422,10 @@ describe('job chat intake', () => {
     prisma.jobInviteDevice.create.mockResolvedValue({ sessionId: 'sess-keep' });
     jwt.generateToken.mockResolvedValue('keep-token');
 
-    const result = await service.claimInvitation(token, 'e'.repeat(64));
+    await expect(service.claimInvitation(token, 'e'.repeat(64))).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'CODE_REQUIRED' }),
+    });
+    const result = await service.claimInvitation(token, 'e'.repeat(64), undefined, true);
     expect(result).toMatchObject({ token: 'keep-token', jobChatId: 'job-1' });
   });
 });

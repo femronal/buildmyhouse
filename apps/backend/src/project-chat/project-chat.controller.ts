@@ -54,14 +54,46 @@ export class ProjectChatController {
     return this.chats.verifyInviteAndEnter(token, body.deviceSecret, body.challengeId, body.code);
   }
 
+  @Post('project-invites/:token/reopen')
+  reopenInvite(@Param('token') token: string, @Body() body: { deviceSecret: string }) {
+    return this.chats.reopenInvite(token, body.deviceSecret);
+  }
+
   @Post('project-invites/:token/sign-in')
   requestSignIn(@Param('token') token: string) {
     return this.chats.requestInviteSignIn(token);
   }
 
   @Post('project-invites/sign-in/:token')
-  consumeSignIn(@Param('token') token: string) {
-    return this.chats.consumeInviteSignIn(token);
+  consumeSignIn(@Param('token') token: string, @Body() body: { deviceSecret?: string }) {
+    return this.chats.consumeInviteSignIn(token, body?.deviceSecret);
+  }
+
+  @Post('project-invites/sign-in/:token/verification/options')
+  inviteSignInOptions(@Param('token') token: string) {
+    return this.chats.inviteSignInVerificationOptions(token);
+  }
+
+  @Post('project-invites/sign-in/:token/verification/send')
+  sendInviteSignIn(
+    @Param('token') token: string,
+    @Body() body: { deviceSecret: string; channel: CodeChannel; phone?: string },
+    @Req() req: { ip?: string },
+  ) {
+    return this.chats.sendInviteSignInVerification(token, body.deviceSecret, body.channel, clientIp(req), body.phone);
+  }
+
+  @Get('project-invites/sign-in/:token/verification/status')
+  inviteSignInStatus(@Param('token') token: string, @Query('deviceSecret') deviceSecret: string, @Query('challengeId') challengeId: string) {
+    return this.chats.inviteSignInVerificationStatus(token, deviceSecret, challengeId);
+  }
+
+  @Post('project-invites/sign-in/:token/verification/verify')
+  verifyInviteSignIn(
+    @Param('token') token: string,
+    @Body() body: { deviceSecret: string; challengeId: string; code: string },
+  ) {
+    return this.chats.verifyInviteSignInAndEnter(token, body.deviceSecret, body.challengeId, body.code);
   }
 
   @Post('project-invites/sign-in/:token/again')

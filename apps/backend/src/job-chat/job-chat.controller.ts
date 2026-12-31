@@ -39,10 +39,10 @@ export class JobChatController {
   @Throttle({ short: { limit: 8, ttl: 60000 } })
   sendVerification(
     @Param('token') token: string,
-    @Body() body: { deviceSecret: string; channel: CodeChannel; phone?: string },
+    @Body() body: { deviceSecret: string; channel: CodeChannel; phone?: string; name?: string },
     @Req() req: { ip?: string },
   ) {
-    return this.jobs.sendVerification(token, body.deviceSecret, body.channel, clientIp(req), body.phone);
+    return this.jobs.sendVerification(token, body.deviceSecret, body.channel, clientIp(req), body.phone, body.name);
   }
 
   @Get('invitations/:token/verification/status')
@@ -73,10 +73,19 @@ export class JobChatController {
   @Post('sign-in/:token/verification/send')
   sendSignInVerification(
     @Param('token') token: string,
-    @Body() body: { deviceSecret: string; channel: CodeChannel; phone?: string },
+    @Body() body: { deviceSecret: string; channel: CodeChannel; phone?: string; name?: string },
     @Req() req: { ip?: string },
   ) {
-    return this.jobs.sendSignInVerification(token, body.deviceSecret, body.channel, clientIp(req), body.phone);
+    return this.jobs.sendSignInVerification(token, body.deviceSecret, body.channel, clientIp(req), body.phone, body.name);
+  }
+
+  @Get('sign-in/:token/verification/status')
+  signInStatus(
+    @Param('token') token: string,
+    @Query('deviceSecret') deviceSecret: string,
+    @Query('challengeId') challengeId: string,
+  ) {
+    return this.jobs.signInVerificationStatus(token, deviceSecret, challengeId);
   }
 
   @Post('sign-in/:token/verification/verify')

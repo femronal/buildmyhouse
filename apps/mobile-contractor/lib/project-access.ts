@@ -13,16 +13,18 @@ async function parseError(response: Response, fallback: string) {
 
 export type AccessPreview = {
   role: 'homeowner' | 'general_contractor';
-  contactEmail: string;
+  contactEmail?: string;
   contactName?: string | null;
+  maskedEmail?: string | null;
+  maskedPhone?: string | null;
   project: {
-    id: string;
+    id?: string;
     name: string;
-    address: string;
-    status: string;
+    address?: string;
+    status?: string;
     projectType?: string | null;
-    budget: number;
-    progress: number;
+    budget?: number;
+    progress?: number;
   };
   requiresVerification: boolean;
 };
@@ -86,6 +88,52 @@ export async function verifyAccessCode(
   if (!response.ok) {
     throw new Error(await parseError(response, 'Verification failed.'));
   }
+  return response.json();
+}
+
+export async function reopenAccess(token: string, deviceSecret: string) {
+  const response = await fetch(`${API_BASE_URL}/project-access/link/${encodeURIComponent(token)}/reopen`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceSecret }),
+  });
+  if (!response.ok) throw new Error(await parseError(response, 'Enter the code we send you to open this project.'));
+  return response.json();
+}
+
+export async function accessVerificationOptions(token: string, deviceSecret: string) {
+  const response = await fetch(`${API_BASE_URL}/project-access/link/${encodeURIComponent(token)}/verification/options`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceSecret }),
+  });
+  if (!response.ok) throw new Error(await parseError(response, 'Could not open this project link.'));
+  return response.json();
+}
+
+export async function sendAccessVerification(token: string, deviceSecret: string, channel: string, phone?: string) {
+  const response = await fetch(`${API_BASE_URL}/project-access/link/${encodeURIComponent(token)}/verification/send`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceSecret, channel, phone }),
+  });
+  if (!response.ok) throw new Error(await parseError(response, 'The code was not sent. Try again.'));
+  return response.json();
+}
+
+export async function accessVerificationStatus(token: string, deviceSecret: string, challengeId: string) {
+  const response = await fetch(`${API_BASE_URL}/project-access/link/${encodeURIComponent(token)}/verification/status?deviceSecret=${encodeURIComponent(deviceSecret)}&challengeId=${encodeURIComponent(challengeId)}`);
+  if (!response.ok) throw new Error(await parseError(response, 'Could not check the code.'));
+  return response.json();
+}
+
+export async function verifyAccessAndEnter(token: string, deviceSecret: string, challengeId: string, code: string, acceptTerms: boolean) {
+  const response = await fetch(`${API_BASE_URL}/project-access/link/${encodeURIComponent(token)}/verification/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceSecret, challengeId, code, acceptTerms }),
+  });
+  if (!response.ok) throw new Error(await parseError(response, 'That code is not right.'));
   return response.json();
 }
 

@@ -672,7 +672,7 @@ export class ProjectChatService {
       await this.mail(
         email,
         `BuildMyHouse added you to ${project.name}`,
-        `Hello ${name}, BuildMyHouse added you to ${project.name} as ${contractorRole}. Open the job chat, arrange the inspection, and send a quote: ${link}`,
+        `Hello ${name}, BuildMyHouse added you to ${project.name} as ${contractorRole}. Open this link and enter the code we send you: ${link}`,
       );
     }
     const thread = await this.ensureAdminThread(projectId, project.homeownerId);
@@ -728,8 +728,8 @@ export class ProjectChatService {
     const sent = await this.email.send({
       to: email,
       subject: 'Open my chat',
-      text: `Open my chat:\n\n${link}\n\nThis link works once and lasts 30 minutes.`,
-      html: `<p><a href="${link}" style="display:inline-block;background:#C6F432;color:#0A1628;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:15px;font-weight:700;">Open my chat</a></p><p>${link}</p><p>This link works once and lasts 30 minutes.</p>`,
+      text: `Open this link and enter the code we send you:\n\n${link}\n\nThis link works once and lasts 30 minutes.`,
+      html: `<p><a href="${link}" style="display:inline-block;background:#C6F432;color:#0A1628;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:15px;font-weight:700;">Open my chat</a></p><p>${link}</p><p>Open this link and enter the code we send you. This link works once and lasts 30 minutes.</p>`,
     }).catch(() => false);
     if (!sent) throw new BadRequestException('The sign-in email was not sent. Try again.');
     return { ok: true };
@@ -759,8 +759,8 @@ export class ProjectChatService {
     const sent = await this.email.send({
       to: stored.email,
       subject: 'Open my chat',
-      text: `Open my chat:\n\n${link}\n\nThis link works once and lasts 30 minutes.`,
-      html: `<p><a href="${link}" style="display:inline-block;background:#C6F432;color:#0A1628;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:15px;font-weight:700;">Open my chat</a></p><p>${link}</p><p>This link works once and lasts 30 minutes.</p>`,
+      text: `Open this link and enter the code we send you:\n\n${link}\n\nThis link works once and lasts 30 minutes.`,
+      html: `<p><a href="${link}" style="display:inline-block;background:#C6F432;color:#0A1628;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:15px;font-weight:700;">Open my chat</a></p><p>${link}</p><p>Open this link and enter the code we send you. This link works once and lasts 30 minutes.</p>`,
     }).catch(() => false);
     if (!sent) throw new BadRequestException('The sign-in email was not sent. Try again.');
     return { ok: true };
@@ -769,7 +769,7 @@ export class ProjectChatService {
   async inviteVerificationOptions(token: string) {
     if (!this.codes) throw new BadRequestException('Verification is not available.');
     const row = await this.invite(token);
-    return this.codes.options(await this.contactsForContractor(row), false);
+    return { ...this.codes.options(await this.contactsForContractor(row), false), name: row.name };
   }
 
   async sendInviteVerification(token: string, deviceSecret: string, channel: CodeChannel, ip: string | null, newPhone?: string) {
@@ -805,17 +805,89 @@ export class ProjectChatService {
     });
     const fresh = await this.prisma.projectContractor.findUnique({ where: { id: row.id } });
     if (!fresh) throw new NotFoundException('This link is not valid.');
-    return this.finishContractorJoin(fresh);
+    return this.finishContractorJoin(fresh, deviceSecret);
   }
 
-  async consumeInviteSignIn(signToken: string) {
-    if (CHAT_CODE_ENFORCED) {
-      const hash = sha256(signToken);
-      const stored = await this.prisma.projectSignInToken.findUnique({ where: { tokenHash: hash } });
-      if (!stored || stored.consumedAt || stored.expiresAt < new Date()) {
-        throw new ForbiddenException('This sign-in link is no longer valid');
-      }
+  async inviteSignInVerificationOptions(signToken: string) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    const stored = await this.loadInviteSignIn(signToken);
+    const row = await this.prisma.projectContractor.findUnique({ where: { id: stored.projectContractorId } });
+    if (!row) throw new NotFoundException('This link is not valid.');
+    return { ...this.codes.options(await this.contactsForContractor(row), false), name: row.name };
+  }
+
+  async sendInviteSignInVerification(signToken: string, deviceSecret: string, channel: CodeChannel, ip: string | null, newPhone?: string) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
+    const stored = await this.loadInviteSignIn(signToken);
+    const row = await this.prisma.projectContractor.findUnique({ where: { id: stored.projectContractorId } });
+    if (!row) throw new NotFoundException('This link is not valid.');
+    return this.codes.send({
+      linkKind: 'project_invite',
+      linkId: row.id,
+      deviceSecretHash: sha256(deviceSecret),
+      contacts: await this.contactsForContractor(row),
+      channel,
+      ip,
+      newPhone,
+    });
+  }
+
+  async inviteSignInVerificationStatus(signToken: string, deviceSecret: string, challengeId: string) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    await this.loadInviteSignIn(signToken);
+    return this.codes.status(challengeId, sha256(deviceSecret));
+  }
+
+  async verifyInviteSignInAndEnter(signToken: string, deviceSecret: string, challengeId: string, code: string) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    const stored = await this.loadInviteSignIn(signToken);
+    const row = await this.prisma.projectContractor.findUnique({ where: { id: stored.projectContractorId } });
+    if (!row) throw new NotFoundException('This link is not valid.');
+    await this.codes.verify({
+      challengeId,
+      deviceSecretHash: sha256(deviceSecret),
+      code,
+      linkKind: 'project_invite',
+      linkId: row.id,
+    });
+    return this.consumeInviteSignIn(signToken, deviceSecret, true);
+  }
+
+  async reopenInvite(token: string, deviceSecret: string) {
+    if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
+    const row = await this.invite(token);
+    const project = await this.loadProject(row.projectId);
+    const job = await this.ensureJobChatForContractor(project, row, false);
+    if (!job?.id) throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this chat.' });
+    const device = await this.prisma.jobInviteDevice.findFirst({
+      where: { jobChatId: job.id, secretHash: sha256(deviceSecret), revokedAt: null },
+    });
+    if (!device || (CHAT_CODE_ENFORCED && !(device.codeVerifiedAt && device.codeExpiresAt && device.codeExpiresAt > new Date()))) {
+      throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this chat.' });
+    }
+    const user = await this.prisma.user.findUnique({ where: { id: device.userId } });
+    if (!user) throw new ForbiddenException('This chat link is already open on another phone. Ask BuildMyHouse for a new link.');
+    const accessToken = await this.jwt.generateToken(user.id, user.email, user.role, '30d', undefined, device.sessionId);
+    return { token: accessToken, projectId: row.projectId, contractorId: row.id, conversationId: row.conversationId, jobChatId: job.id };
+  }
+
+  private async loadInviteSignIn(signToken: string) {
+    const hash = sha256(signToken);
+    const stored = await this.prisma.projectSignInToken.findUnique({ where: { tokenHash: hash } });
+    if (!stored || stored.consumedAt || stored.expiresAt < new Date()) {
+      throw new ForbiddenException('This sign-in link is no longer valid');
+    }
+    return stored;
+  }
+
+  async consumeInviteSignIn(signToken: string, deviceSecret?: string, codePassed = false) {
+    if (CHAT_CODE_ENFORCED && !codePassed) {
+      await this.loadInviteSignIn(signToken);
       return { needsVerification: true, signIn: true };
+    }
+    if (CHAT_CODE_ENFORCED && (!deviceSecret || deviceSecret.length < 32)) {
+      throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this chat.' });
     }
     const hash = sha256(signToken);
     const stored = await this.prisma.projectSignInToken.findUnique({ where: { tokenHash: hash } });
@@ -850,7 +922,11 @@ export class ProjectChatService {
     const project = await this.loadProject(row.projectId);
     const job = await this.ensureJobChatForContractor(project, { ...row, contractorUserId: user.id, status: 'joined' }, false);
     if (job?.id) await this.jobs.attachJoinedProvider(job.id, user.id);
-    const accessToken = await this.jwt.generateToken(user.id, user.email, user.role, '30d');
+    if (job?.id && deviceSecret) await this.jobs.bindVerifiedInviteDevice(job.id, user.id, deviceSecret);
+    const device = job?.id && deviceSecret
+      ? await this.prisma.jobInviteDevice.findFirst({ where: { jobChatId: job.id, secretHash: sha256(deviceSecret), revokedAt: null } })
+      : null;
+    const accessToken = await this.jwt.generateToken(user.id, user.email, user.role, '30d', undefined, device?.sessionId);
     return {
       token: accessToken,
       projectId: row.projectId,
@@ -1486,7 +1562,10 @@ export class ProjectChatService {
     };
   }
 
-  private async finishContractorJoin(row: { id: string; isPrimary: boolean; name: string; email: string; phone?: string | null; role: string; projectId: string; conversationId: string; contractorUserId: string | null; status: string; scopeStatus: string | null }) {
+  private async finishContractorJoin(row: { id: string; isPrimary: boolean; name: string; email: string; phone?: string | null; role: string; projectId: string; conversationId: string; contractorUserId: string | null; status: string; scopeStatus: string | null }, deviceSecret?: string) {
+    if (CHAT_CODE_ENFORCED && (!deviceSecret || deviceSecret.length < 32)) {
+      throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this chat.' });
+    }
     const email = realEmail(row.email) || `managed.${row.id}@participants.buildmyhouse.invalid`;
     const existing = realEmail(row.email) ? await this.prisma.user.findUnique({ where: { email } }) : (row.contractorUserId ? await this.prisma.user.findUnique({ where: { id: row.contractorUserId } }) : null);
     if (existing && existing.role !== 'admin' && !accountRoleFits('provider', existing.role)) {
@@ -1507,7 +1586,11 @@ export class ProjectChatService {
     const project = await this.loadProject(row.projectId);
     const job = await this.ensureJobChatForContractor(project, { ...row, contractorUserId: user.id, status: 'joined' }, false);
     if (job?.id) await this.jobs.attachJoinedProvider(job.id, user.id);
-    const accessToken = await this.jwt.generateToken(user.id, user.email, user.role, '30d');
+    if (job?.id && deviceSecret) await this.jobs.bindVerifiedInviteDevice(job.id, user.id, deviceSecret);
+    const device = job?.id && deviceSecret
+      ? await this.prisma.jobInviteDevice.findFirst({ where: { jobChatId: job.id, secretHash: sha256(deviceSecret), revokedAt: null } })
+      : null;
+    const accessToken = await this.jwt.generateToken(user.id, user.email, user.role, '30d', undefined, device?.sessionId);
     return {
       token: accessToken,
       projectId: row.projectId,

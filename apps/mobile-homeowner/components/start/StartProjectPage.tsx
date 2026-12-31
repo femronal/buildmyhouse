@@ -230,6 +230,12 @@ export default function StartProjectPage() {
   }, [pathname, path, router]);
 
   useEffect(() => {
+    if (Platform.OS !== 'web' || typeof sessionStorage === 'undefined') return;
+    const pending = sessionStorage.getItem('bmh.startInvite');
+    if (pending) router.replace(`/j/${pending}` as never);
+  }, [router]);
+
+  useEffect(() => {
     if (!path || isSent) return;
     if (stepParam && !step) openStartHref(router, stepHref(path.id, path.steps[0].id), true);
   }, [path, step, stepParam, isSent, router]);
@@ -967,6 +973,14 @@ function Review({
       setSending(false);
       router.replace(`/job-chats/${saved.jobChatId}` as never);
       clearStartDraft();
+      return;
+    }
+    if (saved.needsVerification && saved.inviteToken) {
+      if (Platform.OS === 'web' && typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem('bmh.startInvite', saved.inviteToken);
+      }
+      setSending(false);
+      router.replace(`/j/${saved.inviteToken}` as never);
       return;
     }
     if (saved.checkEmail || saved.needsVerification) {

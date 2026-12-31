@@ -75,11 +75,11 @@ describe('contractor project chat cards', () => {
     expect(room).toContain('composerFocused ? null');
     expect(room).toContain('Check your quote');
     expect(room).toContain('bank_blocked');
-    expect(invite).toContain('Email a sign-in link');
-    expect(invite).not.toContain('6 digit code');
+    expect(invite).toContain('Open this link and enter the code we send you');
+    expect(invite).toContain('VerificationCodeStep');
     expect(read('app/j/[token].tsx')).toContain('Opening your chat');
-    expect(read('app/j/[token].tsx')).toContain('/claim');
-    expect(read('app/j/[token].tsx')).not.toContain('6-digit');
+    expect(read('app/j/[token].tsx')).toContain('/reopen');
+    expect(read('app/j/[token].tsx')).not.toContain('/claim');
     expect(read('app/s/[token].tsx')).toContain('/job-chats/sign-in/');
     expect(read('app/s/[token].tsx')).toContain('Email a new sign-in link');
   });

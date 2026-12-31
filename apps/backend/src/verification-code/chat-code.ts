@@ -1,5 +1,5 @@
-/** Part A leaves this false so current screens keep working. Part B sets it to true. */
-export const CHAT_CODE_ENFORCED = false;
+/** Part B turns this on so every new browser needs a correct code. */
+export const CHAT_CODE_ENFORCED = true;
 
 export const CODE_TTL_MS = 10 * 60 * 1000;
 export const DEVICE_CODE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -20,4 +20,13 @@ export function remindersDisabled(): boolean {
 export function envInt(name: string, fallback: number): number {
   const raw = Number(process.env[name]);
   return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : fallback;
+}
+
+export function deviceSessionStillOpen(
+  session: { revokedAt: Date | null; userId: string; codeVerifiedAt?: Date | null; codeExpiresAt?: Date | null } | null,
+  userId: string,
+): boolean {
+  if (!session || session.revokedAt || session.userId !== userId) return false;
+  if (!CHAT_CODE_ENFORCED) return true;
+  return Boolean(session.codeVerifiedAt && session.codeExpiresAt && session.codeExpiresAt > new Date());
 }

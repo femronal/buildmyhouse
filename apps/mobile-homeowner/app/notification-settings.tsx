@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, TouchableOpacity, Switch, ActivityIndicator, Alert } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, Switch, ActivityIndicator, Alert, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import { ArrowLeft, RotateCcw } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
@@ -139,6 +139,9 @@ export default function NotificationSettingsScreen() {
         />
 
         <SectionTitle title="Delivery channels" subtitle="Choose where notifications are delivered." />
+        <Pressable onPress={() => router.push('/contact-preference' as never)} style={{ marginBottom: 16 }}>
+          <Text>How we contact you</Text>
+        </Pressable>
         <ToggleRow
           title="Push notifications"
           description="Recommended for important project updates."

@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { canUseConversation } from '../chat/conversation-access';
 import { groupContactsOpen, isActiveGroupMember } from '../chat/group-chat';
 import { blocksSplitNumbers, contactAction, detectContact } from '../job-chat/job-chat.policy';
+import { deviceSessionStillOpen } from '../verification-code/chat-code';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const websocketAllowedOrigins = (process.env.ALLOWED_ORIGINS || '')
@@ -68,7 +69,7 @@ export class WebSocketGateway
         const device = await this.prisma.jobInviteDevice.findUnique({ where: { sessionId: payload.sid } });
         const access = device ? null : await this.prisma.projectAccessDevice.findUnique({ where: { sessionId: payload.sid } });
         const session = device || access;
-        if (!session || session.revokedAt || session.userId !== payload.sub) {
+        if (!deviceSessionStillOpen(session, payload.sub)) {
           client.disconnect();
           return;
         }

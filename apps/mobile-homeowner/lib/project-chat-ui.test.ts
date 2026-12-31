@@ -185,16 +185,17 @@ describe('project chat as the first screen', () => {
     expect(read('app/chat.tsx')).toContain('fund_next_stage');
   });
 
-  it('opens a job chat link without an email code', () => {
+  it('opens a job chat link after a code on a new browser', () => {
     const invite = read('app/j/[token].tsx');
     const signIn = read('app/s/[token].tsx');
     expect(invite).toContain('Opening your chat');
-    expect(invite).toContain('/claim');
     expect(invite).toContain('/reopen');
+    expect(invite).toContain('VerificationCodeStep');
+    expect(invite).not.toContain('/claim');
     expect(invite).toContain('Ask for a new link');
-    expect(invite).not.toContain('6-digit');
     expect(invite).not.toContain('continueWithCode');
     expect(signIn).toContain('/job-chats/sign-in/');
+    expect(signIn).toContain('VerificationCodeStep');
     expect(signIn).toContain('This sign-in link is no longer valid');
     expect(signIn).toContain('Email a new sign-in link');
   });

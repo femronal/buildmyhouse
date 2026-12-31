@@ -4,8 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { api, API_BASE_URL } from '@/lib/api';
 import { getAuthToken, storeAuthToken } from '@/lib/auth';
-import { jobInviteDeviceSecret, rememberJobChatDevice, storedJobChatDeviceSecret } from '@/lib/job-invite-device';
+import { jobInviteDeviceSecret, rememberJobChatDevice, rememberJobChatLink, storedJobChatDeviceSecret } from '@/lib/job-invite-device';
 import JobChatRoom from '@/components/job-chat/JobChatRoom';
+import { VerificationCodeStep } from '@buildmyhouse/shared-ui';
+import {
+  isCodeRequired,
+  jobVerificationOptions,
+  jobVerificationStatus,
+  sendJobVerification,
+  verifyJobInvitation,
+} from '@/lib/chat-code';
 
 const OPEN_LINE = 'This chat link is already open on another phone. Ask BuildMyHouse for a new link.';
 
@@ -20,6 +28,7 @@ type Preview = {
   emailLinkOnly?: boolean;
   claimed?: boolean;
   hasEmail?: boolean;
+  name?: string | null;
 };
 
 export default function JobChatLinkScreen() {
@@ -37,6 +46,8 @@ export default function JobChatLinkScreen() {
   const [sessionChecked, setSessionChecked] = useState(false);
   const [askSwitch, setAskSwitch] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const [needCode, setNeedCode] = useState(false);
+  const [deviceSecret, setDeviceSecret] = useState('');
 
   useEffect(() => {
     if (!token) {
@@ -71,6 +82,7 @@ export default function JobChatLinkScreen() {
         const body = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(body.message || 'This link has expired. Ask BuildMyHouse for a new link.');
         setPreview(body);
+        if (body.jobChatId) void rememberJobChatLink(body.jobChatId, token);
       })
       .catch((err) => setError(err.message));
   }, [token]);
@@ -92,14 +104,9 @@ export default function JobChatLinkScreen() {
     });
     const reopenBody = await reopen.json().catch(() => ({}));
     if (reopen.ok) return reopenBody;
-    const claim = await fetch(`${API_BASE_URL}/job-chats/invitations/${token}/claim`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ deviceSecret }),
-    });
-    const claimBody = await claim.json().catch(() => ({}));
-    if (!claim.ok) throw new Error(claimBody.message || reopenBody.message || 'Could not open the chat.');
-    return claimBody;
+    const error = new Error(reopenBody.message || 'Could not open the chat.') as Error & { code?: string };
+    error.code = reopenBody.code;
+    throw error;
   };
 
   useEffect(() => {
@@ -117,39 +124,37 @@ export default function JobChatLinkScreen() {
     void (async () => {
       setBusy(true);
       try {
-        const deviceSecret = await jobInviteDeviceSecret(token);
-        if (preview.emailLinkOnly) {
-          try {
-            const body = await openWithSecret(deviceSecret);
-            if (cancelled) return;
-            await storeAuthToken(body.token);
-            if (body.jobChatId) await rememberJobChatDevice(body.jobChatId, deviceSecret);
-            setJobId(body.jobChatId);
-            setNeedsAccept(Boolean(body.needsAccept));
-            return;
-          } catch {
-            const response = await fetch(`${API_BASE_URL}/job-chats/invitations/${token}/sign-in`, { method: 'POST' });
-            const body = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(body.message || 'Open this chat from the email we sent you.');
-            if (!cancelled) setError('Check your email. Tap Open my chat.');
+        const secret = await jobInviteDeviceSecret(token);
+        setDeviceSecret(secret);
+        let body;
+        try {
+          body = await openWithSecret(secret);
+        } catch (err) {
+          const jobSecret = preview.jobChatId ? await storedJobChatDeviceSecret(preview.jobChatId) : null;
+          if (jobSecret && jobSecret !== secret) {
+            try {
+              body = await openWithSecret(jobSecret);
+            } catch {
+              if (!cancelled) setNeedCode(true);
+              return;
+            }
+          } else {
+            if (!cancelled) setNeedCode(true);
             return;
           }
         }
-        let body;
-        try {
-          body = await openWithSecret(deviceSecret);
-        } catch (err) {
-          const jobSecret = preview.jobChatId ? await storedJobChatDeviceSecret(preview.jobChatId) : null;
-          if (jobSecret && jobSecret !== deviceSecret) body = await openWithSecret(jobSecret);
-          else throw err;
-        }
         if (cancelled) return;
         await storeAuthToken(body.token);
-        if (body.jobChatId) await rememberJobChatDevice(body.jobChatId, deviceSecret);
+        if (body.jobChatId) {
+          await rememberJobChatDevice(body.jobChatId, secret);
+          await rememberJobChatLink(body.jobChatId, token);
+          if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(`bmh.codeAgain.${body.jobChatId}`);
+        }
         setJobId(body.jobChatId);
         setNeedsAccept(Boolean(body.needsAccept));
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not open the chat.');
+        if (!cancelled && isCodeRequired(err)) setNeedCode(true);
+        else if (!cancelled) setError(err instanceof Error ? err.message : 'Could not open the chat.');
       } finally {
         if (!cancelled) setBusy(false);
       }
@@ -200,7 +205,7 @@ export default function JobChatLinkScreen() {
 
   if (jobId && !needsAccept) return <JobChatRoom jobId={jobId} />;
 
-  const opening = !sessionChecked || (!preview && !error) || (preview && !jobId && !error && !askSwitch && (busy || !claimOnce.current));
+  const opening = !sessionChecked || (!preview && !error) || (preview && !jobId && !error && !askSwitch && !needCode && (busy || !claimOnce.current));
 
   return (
     <View style={styles.page}>
@@ -278,7 +283,30 @@ export default function JobChatLinkScreen() {
           ) : null}
         </ScrollView>
       ) : null}
-      {preview && !jobId && error && !askSwitch ? (
+      {needCode && preview && !jobId ? (
+        <VerificationCodeStep
+          tone="dark"
+          name={preview.name}
+          heading={typeof sessionStorage !== 'undefined' && preview.jobChatId && sessionStorage.getItem(`bmh.codeAgain.${preview.jobChatId}`) ? 'Enter a new code to open your chat' : undefined}
+          submitLabel="Open chat"
+          loadOptions={() => jobVerificationOptions(token, deviceSecret)}
+          send={(channel, phone, enteredName) => sendJobVerification(token, deviceSecret, channel, phone, enteredName)}
+          status={(challengeId) => jobVerificationStatus(token, deviceSecret, challengeId)}
+          verify={(challengeId, code) => verifyJobInvitation(token, deviceSecret, challengeId, code)}
+          onVerified={async (result: any) => {
+            await storeAuthToken(result.token);
+            if (result.jobChatId) {
+              await rememberJobChatDevice(result.jobChatId, deviceSecret);
+              await rememberJobChatLink(result.jobChatId, token);
+              if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(`bmh.codeAgain.${result.jobChatId}`);
+            }
+            setNeedCode(false);
+            setJobId(result.jobChatId);
+            setNeedsAccept(Boolean(result.needsAccept));
+          }}
+        />
+      ) : null}
+      {preview && !jobId && error && !askSwitch && !needCode ? (
         <>
           <Text style={styles.title}>{error === OPEN_LINE ? 'This chat is already open' : 'This chat did not open'}</Text>
           <Text style={styles.body}>{error}</Text>

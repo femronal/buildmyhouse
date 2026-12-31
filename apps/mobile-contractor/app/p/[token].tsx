@@ -1,19 +1,42 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import Head from 'expo-router/head';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text } from 'react-native';
 import { API_BASE_URL } from '@/lib/api';
+import { storeAuthToken } from '@/lib/auth';
+import { jobChatDeviceSecret, rememberJobChatDevice } from '@/lib/job-invite-device';
+import { VerificationCodeStep } from '@buildmyhouse/shared-ui';
+import { projectInviteOptions, projectInviteStatus, reopenProjectInvite, sendProjectInviteCode, verifyProjectInvite } from '@/lib/chat-code';
 
 export default function ProjectInviteScreen() {
   const params = useLocalSearchParams<{ token?: string }>();
   const token = String(params.token || '');
+  const router = useRouter();
   const [preview, setPreview] = useState<{ name: string; role: string; projectName: string; city?: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
+  const [deviceSecret, setDeviceSecret] = useState('');
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     if (!token) return;
+    void (async () => {
+      try {
+        const secret = await jobChatDeviceSecret(`project.${token.slice(0, 12)}`);
+        setDeviceSecret(secret);
+        try {
+          const opened = await reopenProjectInvite(token, secret);
+          await storeAuthToken(opened.token);
+          if (opened.jobChatId) await rememberJobChatDevice(opened.jobChatId, secret);
+          router.replace((opened.jobChatId ? `/job-chats/${opened.jobChatId}` : `/contractor/chat?projectId=${opened.projectId}`) as never);
+          return;
+        } catch {
+          // New browser needs a code.
+        }
+        setReady(true);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not open this invite.');
+      }
+    })();
     fetch(`${API_BASE_URL}/project-invites/${token}`)
       .then(async (response) => {
         const body = await response.json().catch(() => ({}));
@@ -23,48 +46,37 @@ export default function ProjectInviteScreen() {
       .catch((err) => setError(err.message));
   }, [token]);
 
-  const sendSignIn = async () => {
-    setError('');
-    setBusy(true);
-    try {
-      const response = await fetch(`${API_BASE_URL}/project-invites/${token}/sign-in`, { method: 'POST' });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || 'The sign-in email was not sent. Try again.');
-      setSent(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'The sign-in email was not sent. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: '#0A1628' }} contentContainerStyle={{ padding: 24, paddingTop: 80 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: '#0A1628' }} contentContainerStyle={{ paddingBottom: 40 }}>
       <Head>
         <meta name="referrer" content="no-referrer" />
       </Head>
-      <Text style={{ fontSize: 12, color: '#C6F432', fontFamily: 'Poppins_700Bold' }}>BUILDMYHOUSE</Text>
-      <Text style={{ fontSize: 32, color: '#fff', marginTop: 12, fontFamily: 'Poppins_700Bold' }}>
+      <Text style={{ fontSize: 12, color: '#C6F432', fontFamily: 'Poppins_700Bold', paddingHorizontal: 24, paddingTop: 48 }}>BUILDMYHOUSE</Text>
+      <Text style={{ fontSize: 32, color: '#fff', marginTop: 12, paddingHorizontal: 24, fontFamily: 'Poppins_700Bold' }}>
         {preview ? preview.projectName : 'Opening your invite'}
       </Text>
       {preview ? (
-        <Text style={{ color: '#CBD5E1', marginTop: 8, fontFamily: 'Poppins_400Regular' }}>
-          You were added as {preview.role}{preview.city ? ` in ${preview.city}` : ''}. We will email a sign-in link to the address on this invite.
+        <Text style={{ color: '#CBD5E1', marginTop: 8, paddingHorizontal: 24, fontFamily: 'Poppins_400Regular' }}>
+          You were added as {preview.role}{preview.city ? ` in ${preview.city}` : ''}. Open this link and enter the code we send you.
         </Text>
       ) : null}
-      {sent ? (
-        <Text style={{ color: '#fff', marginTop: 16, fontFamily: 'Poppins_400Regular' }}>
-          Check your email. Tap Open my chat.
-        </Text>
-      ) : null}
-      {error ? <Text style={{ color: '#FCA5A5', marginTop: 16, fontFamily: 'Poppins_400Regular' }}>{error}</Text> : null}
+      {error ? <Text style={{ color: '#FCA5A5', marginTop: 16, paddingHorizontal: 24 }}>{error}</Text> : null}
       {!preview && !error ? <ActivityIndicator color="#C6F432" style={{ marginTop: 24 }} /> : null}
-      {preview ? (
-        <Pressable onPress={() => { void sendSignIn(); }} disabled={busy} style={{ backgroundColor: '#C6F432', borderRadius: 999, paddingVertical: 16, alignItems: 'center', marginTop: 24 }}>
-          {busy ? <ActivityIndicator color="#0A1628" /> : (
-            <Text style={{ color: '#0A1628', fontFamily: 'Poppins_700Bold' }}>{sent ? 'Send the email again' : 'Email a sign-in link'}</Text>
-          )}
-        </Pressable>
+      {preview && deviceSecret && ready ? (
+        <VerificationCodeStep
+          tone="dark"
+          name={preview.name}
+          submitLabel="Open chat"
+          loadOptions={() => projectInviteOptions(token)}
+          send={(channel, phone) => sendProjectInviteCode(token, deviceSecret, channel, phone)}
+          status={(challengeId) => projectInviteStatus(token, deviceSecret, challengeId)}
+          verify={(challengeId, code) => verifyProjectInvite(token, deviceSecret, challengeId, code)}
+          onVerified={async (result: any) => {
+            await storeAuthToken(result.token);
+            if (result.jobChatId) await rememberJobChatDevice(result.jobChatId, deviceSecret);
+            router.replace((result.jobChatId ? `/job-chats/${result.jobChatId}` : `/contractor/chat?projectId=${result.projectId}`) as never);
+          }}
+        />
       ) : null}
     </ScrollView>
   );

@@ -6,6 +6,7 @@ import { useResponsivePadding } from "@/lib/responsive-layout";
 const menuItems = [
   { icon: User, label: "Personal Information", route: "/profile" },
   { icon: Bell, label: "Notification Settings", route: "/profile" },
+  { icon: User, label: "How we contact you", route: "/contact-preference" },
   { icon: CreditCard, label: "Billing & Payments", route: "/profile" },
   { icon: Crown, label: "Upgrade to Premium", route: "/profile", highlight: true },
   { icon: Shield, label: "Privacy & Security", route: "/profile" },

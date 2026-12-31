@@ -5,6 +5,17 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { API_BASE_URL } from '@/lib/api';
 import { getAuthToken, storeAuthToken } from '@/lib/auth';
 import { jobChatDeviceSecret, rememberJobChatDevice } from '@/lib/job-invite-device';
+import { VerificationCodeStep } from '@buildmyhouse/shared-ui';
+import {
+  projectInviteSignInOptions,
+  projectInviteSignInStatus,
+  sendProjectInviteSignInCode,
+  sendSignInVerification,
+  signInVerificationOptions,
+  signInVerificationStatus,
+  verifyProjectInviteSignIn,
+  verifySignIn,
+} from '@/lib/chat-code';
 
 export default function JobChatSignInScreen() {
   const params = useLocalSearchParams<{ token?: string }>();
@@ -16,6 +27,9 @@ export default function JobChatSignInScreen() {
   const [needsAccept, setNeedsAccept] = useState(false);
   const [jobId, setJobId] = useState('');
   const [resent, setResent] = useState(false);
+  const [needCode, setNeedCode] = useState(false);
+  const [projectSignIn, setProjectSignIn] = useState(false);
+  const [deviceSecret, setDeviceSecret] = useState('');
 
   useEffect(() => {
     if (!token || once.current) return;
@@ -25,15 +39,31 @@ export default function JobChatSignInScreen() {
       try {
         const existing = await getAuthToken();
         const deviceSecret = await jobChatDeviceSecret(`signin.${token.slice(0, 12)}`);
+        setDeviceSecret(deviceSecret);
         let response = await fetch(`${API_BASE_URL}/job-chats/sign-in/${token}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ deviceSecret }),
         });
         let body = await response.json().catch(() => ({}));
+        if (body?.needsVerification) {
+          if (!cancelled) setNeedCode(true);
+          return;
+        }
         if (!response.ok) {
-          response = await fetch(`${API_BASE_URL}/project-invites/sign-in/${token}`, { method: 'POST' });
+          response = await fetch(`${API_BASE_URL}/project-invites/sign-in/${token}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ deviceSecret }),
+          });
           body = await response.json().catch(() => ({}));
+          if (body?.needsVerification) {
+            if (!cancelled) {
+              setProjectSignIn(true);
+              setNeedCode(true);
+            }
+            return;
+          }
         }
         if (!response.ok) {
           if (existing) {
@@ -88,7 +118,21 @@ export default function JobChatSignInScreen() {
       <Head>
         <meta name="referrer" content="no-referrer" />
       </Head>
-      {busy ? (
+      {needCode ? (
+        <VerificationCodeStep
+          tone="dark"
+          submitLabel="Open chat"
+          loadOptions={() => (projectSignIn ? projectInviteSignInOptions(token) : signInVerificationOptions(token, deviceSecret))}
+          send={(channel, phone, enteredName) => (projectSignIn ? sendProjectInviteSignInCode(token, deviceSecret, channel, phone) : sendSignInVerification(token, deviceSecret, channel, phone, enteredName))}
+          status={(challengeId) => (projectSignIn ? projectInviteSignInStatus(token, deviceSecret, challengeId) : signInVerificationStatus(token, deviceSecret, challengeId))}
+          verify={(challengeId, code) => (projectSignIn ? verifyProjectInviteSignIn(token, deviceSecret, challengeId, code) : verifySignIn(token, deviceSecret, challengeId, code))}
+          onVerified={async (result: any) => {
+            await storeAuthToken(result.token);
+            if (result.jobChatId) await rememberJobChatDevice(result.jobChatId, deviceSecret);
+            router.replace((result.jobChatId ? `/job-chats/${result.jobChatId}` : `/contractor/chat?projectId=${result.projectId}`) as never);
+          }}
+        />
+      ) : busy ? (
         <>
           <ActivityIndicator style={{ marginTop: 80 }} color="#C6F432" />
           <Text style={{ fontSize: 16, color: '#CBD5E1' }}>Opening your chat</Text>

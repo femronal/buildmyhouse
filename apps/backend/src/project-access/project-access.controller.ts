@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nest
 import { clientIp } from '../verification-code/client-ip';
 import { CodeChannel } from '../verification-code/verification-code.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { RolesGuard, Roles } from '../auth/rbac.guard';
 import {
   CreateManagedProjectDto,
@@ -81,6 +82,11 @@ export class ProjectAccessController {
     return this.projectAccessService.verifyAccessAndEnter(token, body.deviceSecret, body.challengeId, body.code, body.acceptTerms);
   }
 
+  @Post('link/:token/reopen')
+  reopenAccess(@Param('token') token: string, @Body() body: { deviceSecret: string }) {
+    return this.projectAccessService.reopenAccess(token, body.deviceSecret);
+  }
+
   @Post('link/:token/request-code')
   requestCode(@Param('token') token: string, @Body() dto: RequestAccessCodeDto) {
     return this.projectAccessService.requestAccessCode(token, dto.email);
@@ -97,10 +103,12 @@ export class ProjectAccessController {
   }
 
   @Post('link/:token/claim')
+  @UseGuards(OptionalJwtAuthGuard)
   claimAccount(
     @Param('token') token: string,
     @Body()
-    body: { email: string; password: string; fullName: string; phone?: string },
+    body: { email: string; password: string; fullName: string; phone?: string; deviceSecret?: string },
+    @Req() req: { user?: { sid?: string } },
   ) {
     return this.projectAccessService.claimManagedAccount({
       accessToken: token,
@@ -108,6 +116,8 @@ export class ProjectAccessController {
       password: body.password,
       fullName: body.fullName,
       phone: body.phone,
+      sessionId: req.user?.sid,
+      deviceSecret: body.deviceSecret,
     });
   }
 }

@@ -404,6 +404,9 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
           right={(
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <TalkIconButton theme={THEME} onPress={() => router.push(`/contractor/talk-to-buildmyhouse?projectId=${projectId}` as any)} />
+              <Pressable accessibilityRole="button" accessibilityLabel="How we contact you" onPress={() => router.push('/contact-preference' as never)} style={{ minHeight: 36, justifyContent: 'center' }}>
+                <Text style={{ color: '#fff', fontFamily: 'Poppins_600SemiBold', fontSize: 13 }}>Contact</Text>
+              </Pressable>
               {ownChat?.dashboardReady ? (
                 <DashboardIconButton
                   theme={THEME}

@@ -1,6 +1,6 @@
 import { View, Text, TouchableOpacity, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, Alert } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { storeAuthToken } from "@/lib/auth";
 import { claimEndpoints, parseClaimKind } from '@/lib/claim-kind';
 import { useResponsivePadding } from "@/lib/responsive-layout";
@@ -48,6 +48,10 @@ export default function EmailLoginScreen() {
   const { horizontalPad, headerPaddingTop, scrollBottomPadding } =
     useResponsivePadding("stack");
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
+
+  useEffect(() => {
+    if (accessToken) router.replace(`/access/${accessToken}` as never);
+  }, [accessToken, router]);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -147,6 +151,15 @@ export default function EmailLoginScreen() {
       setLoading(false);
     }
   };
+
+  if (accessToken) {
+    return (
+      <View className="flex-1 bg-[#0A1628] items-center justify-center">
+        <ActivityIndicator color="#C6F432" />
+        <Text className="text-white mt-3">Opening your project</Text>
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView

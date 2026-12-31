@@ -606,6 +606,9 @@ export class ProjectAccessService implements OnModuleInit {
   }
 
   async requestAccessCode(rawToken: string, email: string) {
+    if (CHAT_CODE_ENFORCED) {
+      throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this project.' });
+    }
     const link = await this.findActiveLink(rawToken);
     const normalizedEmail = this.normalizeEmail(email);
     if (normalizedEmail !== link.contactEmail) {
@@ -640,6 +643,9 @@ export class ProjectAccessService implements OnModuleInit {
   }
 
   async verifyAccessCode(rawToken: string, email: string, code: string, acceptTerms?: boolean) {
+    if (CHAT_CODE_ENFORCED) {
+      throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this project.' });
+    }
     const link = await this.findActiveLink(rawToken);
     const normalizedEmail = this.normalizeEmail(email);
     if (normalizedEmail !== link.contactEmail) {
@@ -746,10 +752,27 @@ export class ProjectAccessService implements OnModuleInit {
     password: string;
     fullName: string;
     phone?: string;
+    sessionId?: string;
+    deviceSecret?: string;
   }) {
     const link = await this.findActiveLink(params.accessToken);
-    if (CHAT_CODE_ENFORCED && !(link.emailVerifiedAt || link.phoneVerifiedAt)) {
-      throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this project.' });
+    if (CHAT_CODE_ENFORCED) {
+      const device = params.sessionId
+        ? await this.prisma.projectAccessDevice.findUnique({ where: { sessionId: params.sessionId } })
+        : params.deviceSecret
+          ? await this.prisma.projectAccessDevice.findFirst({ where: { linkId: link.id, secretHash: this.hashToken(params.deviceSecret), revokedAt: null } })
+          : null;
+      const verified = Boolean(
+        device
+        && device.linkId === link.id
+        && !device.revokedAt
+        && device.codeVerifiedAt
+        && device.codeExpiresAt
+        && device.codeExpiresAt > new Date(),
+      );
+      if (!verified) {
+        throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this project.' });
+      }
     }
     const normalizedEmail = this.normalizeEmail(params.email);
     if (normalizedEmail !== link.contactEmail) {
@@ -849,7 +872,7 @@ export class ProjectAccessService implements OnModuleInit {
           <p>${intro}</p>
           <p><strong>${params.projectName}</strong></p>
           <p><a href="${params.accessUrl}" style="display:inline-block;background:#000;color:#fff;padding:12px 18px;border-radius:999px;text-decoration:none;font-weight:600;">Open project tracking</a></p>
-          <p>We will verify your email when you open the link.</p>
+          <p>Open this link and enter the code we send you.</p>
           <p>— BuildMyHouse</p>
         </div>
       `,
@@ -864,13 +887,49 @@ export class ProjectAccessService implements OnModuleInit {
       where: { linkId: link.id, secretHash: this.hashToken(deviceSecret), revokedAt: null },
     });
     const verified = Boolean(device?.codeVerifiedAt && device.codeExpiresAt && device.codeExpiresAt > new Date());
-    return this.codes.options({
-      phone: isNigerianMobile(link.contactPhone) ? toE164(link.contactPhone) : null,
-      email: realEmail(link.contactEmail),
-      userId: link.participantUserId,
-      preferredChannel: link.participantUser?.preferredChannel || null,
-      backupPhone: null,
-    }, verified);
+    return {
+      ...this.codes.options({
+        phone: isNigerianMobile(link.contactPhone) ? toE164(link.contactPhone) : null,
+        email: realEmail(link.contactEmail),
+        userId: link.participantUserId,
+        preferredChannel: link.participantUser?.preferredChannel || null,
+        backupPhone: null,
+      }, verified),
+      name: link.contactName,
+    };
+  }
+
+  async reopenAccess(rawToken: string, deviceSecret: string) {
+    if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
+    const link = await this.findActiveLink(rawToken);
+    const device = await this.prisma.projectAccessDevice.findFirst({
+      where: { linkId: link.id, secretHash: this.hashToken(deviceSecret), revokedAt: null },
+    });
+    if (!device || (CHAT_CODE_ENFORCED && !(device.codeVerifiedAt && device.codeExpiresAt && device.codeExpiresAt > new Date()))) {
+      throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this project.' });
+    }
+    const token = await this.jwtAuthService.generateToken(
+      link.participantUser.id,
+      link.participantUser.email,
+      link.participantUser.role,
+      '30d',
+      undefined,
+      device.sessionId,
+    );
+    return {
+      token,
+      user: {
+        id: link.participantUser.id,
+        email: link.participantUser.email,
+        fullName: link.participantUser.fullName,
+        role: link.participantUser.role,
+        verified: link.participantUser.verified,
+        managedParticipant: true,
+        profileSetupCompleted: true,
+      },
+      projectId: link.projectId,
+      redirectPath: buildPostAccessRedirect(link.role, link.projectId),
+    };
   }
 
   async sendAccessVerification(rawToken: string, deviceSecret: string, channel: CodeChannel, ip: string | null, newPhone?: string) {
@@ -939,7 +998,7 @@ export class ProjectAccessService implements OnModuleInit {
           codeExpiresAt: new Date(Date.now() + DEVICE_CODE_TTL_MS),
         },
       });
-    } else if (!device.codeVerifiedAt) {
+    } else if (!device.codeVerifiedAt || !device.codeExpiresAt || device.codeExpiresAt <= now) {
       device = await this.prisma.projectAccessDevice.update({
         where: { id: device.id },
         data: { codeVerifiedAt: now, codeExpiresAt: new Date(Date.now() + DEVICE_CODE_TTL_MS) },

@@ -59,6 +59,16 @@ describe('start my job chat', () => {
     expect(review).toContain('Tap Open my chat in the email we sent you.');
     expect(review).toContain('saved.checkEmail');
     expect(review).not.toContain('6-digit');
-    expect(review).not.toContain('inviteToken');
+  });
+
+  it('sends a new homeowner to the invite code screen and keeps the draft', () => {
+    const review = page.slice(page.indexOf('function Review'), page.indexOf('function Sent'));
+    const inviteAt = review.indexOf('saved.needsVerification && saved.inviteToken');
+    const emailAt = review.indexOf('saved.checkEmail || saved.needsVerification');
+    expect(inviteAt).toBeGreaterThan(-1);
+    expect(emailAt).toBeGreaterThan(inviteAt);
+    expect(review).toContain('/j/${saved.inviteToken}');
+    expect(review).toContain('bmh.startInvite');
+    expect(review.slice(inviteAt, emailAt)).not.toContain('clearStartDraft()');
   });
 });

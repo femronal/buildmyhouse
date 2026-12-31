@@ -124,7 +124,8 @@ export class VerificationCodeService {
       orderBy: { createdAt: 'desc' },
     });
     if (recent && recent.channel === channel && !(channel === 'sms' && recent.channel === 'whatsapp')) {
-      throw new BadRequestException('Wait a minute before asking for another code.');
+      const wait = Math.max(1, Math.ceil((RESEND_COOLDOWN_MS - (Date.now() - recent.createdAt.getTime())) / 1000));
+      throw new BadRequestException(`Send a new code in ${wait} seconds`);
     }
 
     await this.assertHourlyLimits(destinationPhone, destinationEmail, input.ip);
@@ -199,7 +200,7 @@ export class VerificationCodeService {
       throw new ForbiddenException('This code is not for this chat.');
     }
     if (challenge.cancelledAt || challenge.consumedAt) throw new BadRequestException('Ask for a new code.');
-    if (challenge.expiresAt < new Date()) throw new BadRequestException('That code has expired. Ask for a new one.');
+    if (challenge.expiresAt < new Date()) throw new BadRequestException('This code has expired. Send a new code.');
     if (challenge.lockedAt) throw new ForbiddenException('Too many wrong codes. Ask for a new one.');
 
     const bumped = await this.prisma.verificationChallenge.updateMany({
@@ -224,7 +225,8 @@ export class VerificationCodeService {
       if (current.attempts >= MAX_WRONG_PER_CHALLENGE) {
         await this.prisma.verificationChallenge.update({ where: { id: current.id }, data: { lockedAt: new Date() } });
       }
-      throw new BadRequestException('That code is not correct.');
+      const left = Math.max(0, MAX_WRONG_PER_CHALLENGE - current.attempts);
+      throw new BadRequestException(left === 1 ? 'That code is not right. You have 1 try left.' : `That code is not right. You have ${left} tries left.`);
     }
 
     const taken = await this.prisma.verificationChallenge.updateMany({
@@ -354,7 +356,7 @@ export class VerificationCodeService {
         channel,
         providerMessageId: result.messageId || null,
         status: result.ok ? 'sent' : 'failed',
-        error: result.ok ? null : (result.error || 'send_failed'),
+        error: result.ok ? null : String(result.error || 'send_failed').replace(/\d{6}/g, '******').slice(0, 180),
       },
     });
     if (result.ok) {

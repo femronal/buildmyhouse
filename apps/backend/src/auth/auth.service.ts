@@ -1142,6 +1142,19 @@ export class AuthService {
     if (!['whatsapp', 'sms', 'email'].includes(channel)) {
       throw new BadRequestException('Choose WhatsApp, SMS or email.');
     }
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new UnauthorizedException('User not found');
+    const hasPhone = Boolean(
+      (user.verifiedPhone && isNigerianMobile(user.verifiedPhone))
+      || (user.phone && isNigerianMobile(user.phone))
+      || (user.backupNigerianPhoneVerifiedAt && isNigerianMobile(user.backupNigerianPhone)),
+    );
+    if ((channel === 'whatsapp' || channel === 'sms') && !hasPhone) {
+      throw new BadRequestException('Add a Nigerian number before choosing WhatsApp or SMS.');
+    }
+    if (channel === 'email' && !realEmail(user.email)) {
+      throw new BadRequestException('Add an email before choosing email.');
+    }
     return this.prisma.user.update({
       where: { id: userId },
       data: { preferredChannel: channel, preferredChannelSetManually: true },

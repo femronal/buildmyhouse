@@ -123,14 +123,14 @@ describe('verification codes', () => {
     channels.sendEmailCode.mockResolvedValue(true);
   });
 
-  it('keeps enforcement off in Part A', () => {
-    expect(CHAT_CODE_ENFORCED).toBe(false);
+  it('enforces chat codes in Part B', () => {
+    expect(CHAT_CODE_ENFORCED).toBe(true);
   });
 
   it('defaults a Nigerian number to WhatsApp and hides full contacts', () => {
     const options = service.options(contacts, false);
     expect(options.defaultChannel).toBe('whatsapp');
-    expect(options.maskedPhone).toBe('2348****78');
+    expect(options.maskedPhone).toBe('******5678');
     expect(options.maskedEmail).toBe('j***@example.com');
     expect(JSON.stringify(options)).not.toContain('08012345678');
     expect(JSON.stringify(options)).not.toContain('james@example.com');

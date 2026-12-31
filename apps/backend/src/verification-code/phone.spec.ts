@@ -10,7 +10,7 @@ describe('phone helpers', () => {
   });
 
   it('masks contacts for previews', () => {
-    expect(maskPhone('08012345678')).toBe('2348****78');
+    expect(maskPhone('08012345678')).toBe('******5678');
     expect(maskEmail('james@example.com')).toBe('j***@example.com');
   });
 });

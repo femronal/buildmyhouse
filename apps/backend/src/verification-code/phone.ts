@@ -28,7 +28,7 @@ export function maskPhone(value?: string | null): string | null {
   if (!e164) return null;
   const digits = digitsOnly(e164);
   if (digits.length < 6) return '***';
-  return `${digits.slice(0, 4)}****${digits.slice(-2)}`;
+  return `******${digits.slice(-4)}`;
 }
 
 export function maskEmail(value?: string | null): string | null {

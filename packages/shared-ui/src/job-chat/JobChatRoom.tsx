@@ -225,7 +225,7 @@ const STARTER_STAGES: StageDraft[] = [
   { name: 'The work and handover', amount: '', duration: 'As agreed', doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
 ];
 
-export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify, onMoreWork, onBack, theme = 'light', initialAction, onInitialActionHandled }: {
+export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify, onMoreWork, onBack, onContactPreference, onSessionExpired, sessionExpiredLine, theme = 'light', initialAction, onInitialActionHandled }: {
   jobId: string;
   client: JobChatClient;
   projectPath?: (projectId: string, contractorId?: string | null) => string;
@@ -233,6 +233,9 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   onVerify?: () => void;
   onMoreWork?: () => void;
   onBack?: () => void;
+  onContactPreference?: () => void;
+  onSessionExpired?: () => void;
+  sessionExpiredLine?: string;
   theme?: ChatTheme;
   initialAction?: { open?: string | null; cardId?: string | null };
   onInitialActionHandled?: () => void;
@@ -286,7 +289,11 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   };
 
   useEffect(() => {
-    load().catch((err) => setError(err.message || 'Could not open the job chat.'));
+    load().catch((err) => {
+      const message = err.message || 'Could not open the job chat.';
+      setError(message);
+      if (/401|expired|Unauthorized|Invalid/i.test(message)) onSessionExpired?.();
+    });
   }, [jobId]);
 
   useEffect(() => {
@@ -452,7 +459,7 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
           </Pressable>
         ) : null}
         <Text style={styles.title}>Could not open this job chat</Text>
-        <Text style={styles.body}>{error}</Text>
+        <Text style={styles.body}>{/401|expired|Unauthorized|Invalid/i.test(error) ? (sessionExpiredLine || 'Open your chat link again to get a new code.') : error}</Text>
       </View>
     );
   }
@@ -618,6 +625,11 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
           </Pressable>
         ) : null}
         <Text style={styles.headerTitle} numberOfLines={1}>{headerTitle}</Text>
+        {onContactPreference ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="How we contact you" onPress={onContactPreference} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
+            <Text style={styles.body}>Contact</Text>
+          </Pressable>
+        ) : null}
       </View>
       <Pressable style={styles.job} onPress={() => setJobOpen((open) => !open)}>
         <View style={{ flex: 1 }}>

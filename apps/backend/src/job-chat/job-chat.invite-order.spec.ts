@@ -199,7 +199,7 @@ describe('job chat invite order', () => {
     expect(email.send).not.toHaveBeenCalledWith(expect.objectContaining({ to: 'taiwo@example.com' }));
   });
 
-  it('keeps invite-order behaviour while chat codes are not enforced', () => {
-    expect(CHAT_CODE_ENFORCED).toBe(false);
+  it('keeps invite-order behaviour after chat codes are enforced', () => {
+    expect(CHAT_CODE_ENFORCED).toBe(true);
   });
 });

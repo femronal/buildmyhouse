@@ -5,6 +5,8 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { API_BASE_URL } from '@/lib/api';
 import { getAuthToken, storeAuthToken } from '@/lib/auth';
 import { jobChatDeviceSecret, rememberJobChatDevice } from '@/lib/job-invite-device';
+import { VerificationCodeStep } from '@buildmyhouse/shared-ui';
+import { sendSignInVerification, signInVerificationOptions, signInVerificationStatus, verifySignIn } from '@/lib/chat-code';
 
 export default function JobChatSignInScreen() {
   const params = useLocalSearchParams<{ token?: string }>();
@@ -14,6 +16,8 @@ export default function JobChatSignInScreen() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
   const [resent, setResent] = useState(false);
+  const [needCode, setNeedCode] = useState(false);
+  const [deviceSecret, setDeviceSecret] = useState('');
 
   useEffect(() => {
     if (!token || once.current) return;
@@ -23,12 +27,17 @@ export default function JobChatSignInScreen() {
       try {
         const existing = await getAuthToken();
         const deviceSecret = await jobChatDeviceSecret(`signin.${token.slice(0, 12)}`);
+        setDeviceSecret(deviceSecret);
         const response = await fetch(`${API_BASE_URL}/job-chats/sign-in/${token}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ deviceSecret }),
         });
         const body = await response.json().catch(() => ({}));
+        if (body?.needsVerification) {
+          if (!cancelled) setNeedCode(true);
+          return;
+        }
         if (!response.ok) {
           if (existing) {
             router.replace('/(tabs)/chats' as never);
@@ -59,7 +68,20 @@ export default function JobChatSignInScreen() {
       <Head>
         <meta name="referrer" content="no-referrer" />
       </Head>
-      {busy ? (
+      {needCode ? (
+        <VerificationCodeStep
+          submitLabel="Open chat"
+          loadOptions={() => signInVerificationOptions(token, deviceSecret)}
+          send={(channel, phone, enteredName) => sendSignInVerification(token, deviceSecret, channel, phone, enteredName)}
+          status={(challengeId) => signInVerificationStatus(token, deviceSecret, challengeId)}
+          verify={(challengeId, code) => verifySignIn(token, deviceSecret, challengeId, code)}
+          onVerified={async (result: any) => {
+            await storeAuthToken(result.token);
+            if (result.jobChatId) await rememberJobChatDevice(result.jobChatId, deviceSecret);
+            router.replace(`/job-chats/${result.jobChatId}` as never);
+          }}
+        />
+      ) : busy ? (
         <>
           <ActivityIndicator style={{ marginTop: 80 }} color="#111" />
           <Text style={{ fontSize: 16, color: '#525252' }}>Opening your chat</Text>

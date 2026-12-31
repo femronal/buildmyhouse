@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Linking, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { storedJobChatLink } from '@/lib/job-invite-device';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { api } from '@/lib/api';
@@ -48,6 +50,10 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
   const params = useLocalSearchParams<{ open?: string; cardId?: string; from?: string }>();
   const fromHome = firstParam(params.from) === 'home';
   const open = knownOpenAction(params.open);
+  const [inviteToken, setInviteToken] = useState('');
+  useEffect(() => {
+    void storedJobChatLink(jobId).then((token) => setInviteToken(token || ''));
+  }, [jobId]);
   return (
     <SharedRoom
       jobId={jobId}
@@ -55,6 +61,19 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
       projectPath={(id) => `https://gc.buildmyhouse.app/contractor/chat?projectId=${id}`}
       onUpload={upload}
       onBack={() => leaveScreen(router, fromHome ? '/contractor/gc-dashboard' : '/job-chats')}
+      onContactPreference={() => router.push('/contact-preference' as never)}
+      sessionExpiredLine={inviteToken ? 'Enter a new code to open your chat' : 'Open your chat link again to get a new code.'}
+      onSessionExpired={() => {
+        void storedJobChatLink(jobId).then((token) => {
+          if (!token) return;
+          const key = `bmh.codeAgain.${jobId}`;
+          if (typeof sessionStorage !== 'undefined') {
+            if (sessionStorage.getItem(key)) return;
+            sessionStorage.setItem(key, '1');
+          }
+          router.replace(`/j/${token}` as never);
+        });
+      }}
       onVerify={() => {
         if (Platform.OS === 'web') window.location.assign('/contractor/verification');
         else Linking.openURL('https://gc.buildmyhouse.app/contractor/verification');

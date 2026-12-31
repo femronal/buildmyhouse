@@ -52,6 +52,7 @@ const menuItems: MenuItem[] = [
   { icon: Briefcase, label: "Manage My Listings", route: "manage-listings" },
   { icon: User, label: "Personal Information", route: "/personal-information" },
   { icon: Bell, label: "Notification Settings", route: "/notification-settings" },
+  { icon: Smartphone, label: "How we contact you", route: "/contact-preference" },
   { icon: CreditCard, label: "Billing & Payments", route: "/billing-payments" },
   { icon: Shield, label: "Privacy & Security", route: "/privacy-security" },
   { icon: FileText, label: "Terms & Conditions", route: "/terms-conditions" },

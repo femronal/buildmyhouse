@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, TouchableOpacity, Image, TextInput, Switch, Alert, Modal, ActivityIndicator, Platform, Share, Linking, BackHandler } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, Image, TextInput, Switch, Alert, Modal, ActivityIndicator, Platform, Share, Linking, BackHandler, Pressable } from "react-native";
 import { useRouter, useNavigation, useLocalSearchParams } from "expo-router";
 import { ArrowLeft, User, Settings, Shield, FileText, HelpCircle, LogOut, ChevronRight, Building2, Award, Mail, Phone, MapPin, Calendar, Banknote, CheckCircle, Edit2, Plus, Trash2, Smartphone, Wrench, Star, UserPlus, Briefcase, Tag, MessageCircle, Camera, Hourglass } from "lucide-react-native";
 import { GC_WHATSAPP_URL } from "@/lib/whatsapp-support";
@@ -737,6 +737,7 @@ export default function GCProfileScreen() {
                 { key: 'professional' as const, label: 'My work', icon: Briefcase, onPress: () => openSection('professional') },
                 { key: 'listings' as const, label: 'My listings', icon: Tag, onPress: () => router.push('/contractor/listings' as any) },
                 { key: 'settings' as const, label: 'Settings', icon: Settings, onPress: () => openSection('settings') },
+                { key: 'contact' as const, label: 'How we contact you', icon: Phone, onPress: () => router.push('/contact-preference' as any) },
               ].map((row) => (
                 <TouchableOpacity
                   key={row.key}
@@ -1093,6 +1094,9 @@ export default function GCProfileScreen() {
         {activeSection === 'settings' && (
           <View className="mb-6">
             <View className="bg-[#1E3A5F] rounded-2xl p-5 border border-blue-900 mb-4">
+              <Pressable onPress={() => router.push('/contact-preference' as any)} style={{ minHeight: 48, justifyContent: 'center', marginBottom: 12 }}>
+                <Text className="text-white" style={{ fontFamily: 'Poppins_600SemiBold' }}>How we contact you</Text>
+              </Pressable>
               <Text className="text-white text-lg mb-4" style={{ fontFamily: 'Poppins_700Bold' }}>Notifications</Text>
               <View className="space-y-3">
                 <View className="flex-row items-center justify-between py-3 border-b border-blue-900">

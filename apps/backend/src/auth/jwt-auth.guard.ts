@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { JwtAuthService, JWTPayload } from './jwt-auth.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { deviceSessionStillOpen } from '../verification-code/chat-code';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -30,7 +31,7 @@ export class JwtAuthGuard implements CanActivate {
         const device = await this.prisma.jobInviteDevice.findUnique({ where: { sessionId: payload.sid } });
         const access = device ? null : await this.prisma.projectAccessDevice.findUnique({ where: { sessionId: payload.sid } });
         const session = device || access;
-        if (!session || session.revokedAt || session.userId !== payload.sub) throw new UnauthorizedException('Invalid or expired token');
+        if (!deviceSessionStillOpen(session, payload.sub)) throw new UnauthorizedException('Invalid or expired token');
       }
 
       request.user = {

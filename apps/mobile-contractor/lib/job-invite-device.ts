@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const TOKEN_PREFIX = 'bmh.jobInvite.device.';
 const JOB_PREFIX = 'bmh.jobInvite.job.';
+const LINK_PREFIX = 'bmh.jobInvite.link.';
 
 function randomSecret() {
   const bytes = new Uint8Array(32);
@@ -41,6 +42,20 @@ export async function storedJobChatDeviceSecret(jobChatId: string) {
   try {
     const existing = await AsyncStorage.getItem(`${JOB_PREFIX}${jobChatId}`);
     return existing && existing.length >= 32 ? existing : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function rememberJobChatLink(jobChatId: string, token: string) {
+  if (!jobChatId || !token) return;
+  await AsyncStorage.setItem(`${LINK_PREFIX}${jobChatId}`, token);
+}
+
+export async function storedJobChatLink(jobChatId: string) {
+  try {
+    const existing = await AsyncStorage.getItem(`${LINK_PREFIX}${jobChatId}`);
+    return existing || null;
   } catch {
     return null;
   }

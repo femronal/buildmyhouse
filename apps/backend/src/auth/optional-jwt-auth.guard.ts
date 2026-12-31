@@ -25,6 +25,7 @@ export class OptionalJwtAuthGuard implements CanActivate {
         email: payload.email,
         role: payload.role,
         aav: payload.aav,
+        sid: payload.sid,
       };
     } catch {
       // Invalid/expired token → proceed anonymously; protected actions still

@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { chatBackHref } from '@/lib/home-chips';
+import { storedJobChatLink } from '@/lib/job-invite-device';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { api } from '@/lib/api';
@@ -56,6 +58,10 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
   const router = useRouter();
   const params = useLocalSearchParams<{ from?: string }>();
   const from = typeof params.from === 'string' ? params.from : '';
+  const [inviteToken, setInviteToken] = useState('');
+  useEffect(() => {
+    void storedJobChatLink(jobId).then((token) => setInviteToken(token || ''));
+  }, [jobId]);
   return (
     <SharedRoom
       jobId={jobId}
@@ -65,6 +71,19 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
         : `https://buildmyhouse.app/chat?projectId=${id}`}
       onUpload={upload}
       onBack={() => leaveScreen(router, chatBackHref(from, '/(tabs)/chats'))}
+      onContactPreference={() => router.push('/contact-preference' as never)}
+      sessionExpiredLine={inviteToken ? 'Enter a new code to open your chat' : 'Open your chat link again to get a new code.'}
+      onSessionExpired={() => {
+        void storedJobChatLink(jobId).then((token) => {
+          if (!token) return;
+          const key = `bmh.codeAgain.${jobId}`;
+          if (typeof sessionStorage !== 'undefined') {
+            if (sessionStorage.getItem(key)) return;
+            sessionStorage.setItem(key, '1');
+          }
+          router.replace(`/j/${token}` as never);
+        });
+      }}
       theme="light"
     />
   );

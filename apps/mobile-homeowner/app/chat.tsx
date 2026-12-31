@@ -1,4 +1,4 @@
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -265,6 +265,9 @@ export default function ChatScreenPage() {
           right={(
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <TalkIconButton onPress={() => router.push(talkToBuildMyHouseHref(projectId || '', selected?.id) as any)} />
+              <Pressable accessibilityRole="button" accessibilityLabel="How we contact you" onPress={() => router.push('/contact-preference' as never)} style={{ minHeight: 36, justifyContent: 'center' }}>
+                <Text style={{ fontFamily: 'Poppins_600SemiBold', fontSize: 13 }}>Contact</Text>
+              </Pressable>
               {selected?.dashboardReady ? (
                 <DashboardIconButton
                   progress={(project as any)?.progress}

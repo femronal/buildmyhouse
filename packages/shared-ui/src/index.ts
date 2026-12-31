@@ -1,5 +1,13 @@
 // Export shared UI components
 export { default as ImageCarousel } from './components/ImageCarousel';
+export { default as VerificationCodeStep } from './components/VerificationCodeStep';
+export {
+  keepCodeDigits,
+  isNigerianLocalNumber,
+  sendButtonLabel,
+  destinationLine,
+  codeScreenLine,
+} from './components/verification-code';
 export { default as JobChatRoom } from './job-chat/JobChatRoom';
 export type { JobChatClient } from './job-chat/JobChatRoom';
 export { GroupChatRoom } from './job-chat/group-chat-room';
