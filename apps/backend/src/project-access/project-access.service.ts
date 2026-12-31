@@ -18,6 +18,9 @@ import {
 } from './project-access.constants';
 import { CreateManagedProjectDto, ManagedProjectPhaseDto } from './dto/project-access.dto';
 import { feesOnContractorAmount, stageDepositAmounts } from '../contractors/quote-scope';
+import { VerificationCodeService, CodeChannel } from '../verification-code/verification-code.service';
+import { CHAT_CODE_ENFORCED, DEVICE_CODE_TTL_MS } from '../verification-code/chat-code';
+import { isNigerianMobile, maskEmail, maskPhone, realEmail, toE164 } from '../verification-code/phone';
 
 type ScopeStage = {
   name: string;
@@ -51,6 +54,7 @@ export class ProjectAccessService implements OnModuleInit {
   constructor(
     private readonly jwtAuthService: JwtAuthService,
     private readonly emailService: EmailService,
+    private readonly codes?: VerificationCodeService,
   ) {}
 
   async onModuleInit() {
@@ -566,6 +570,17 @@ export class ProjectAccessService implements OnModuleInit {
     });
     if (!project) throw new NotFoundException('Project not found');
 
+    if (CHAT_CODE_ENFORCED) {
+      return {
+        role: link.role,
+        contactName: link.contactName,
+        project: { name: project.name },
+        maskedEmail: maskEmail(link.contactEmail),
+        maskedPhone: maskPhone(link.contactPhone),
+        requiresVerification: !(link.emailVerifiedAt || link.phoneVerifiedAt),
+      };
+    }
+
     return {
       role: link.role,
       contactEmail: link.contactEmail,
@@ -608,7 +623,7 @@ export class ProjectAccessService implements OnModuleInit {
 
     await this.emailService.send({
       to: normalizedEmail,
-      subject: `${code} — your BuildMyHouse project access code`,
+      subject: 'Your BuildMyHouse code',
       html: `
         <div style="font-family:Arial,sans-serif;line-height:1.6;color:#111;">
           <p>Hello${link.contactName ? ` ${link.contactName}` : ''},</p>
@@ -733,6 +748,9 @@ export class ProjectAccessService implements OnModuleInit {
     phone?: string;
   }) {
     const link = await this.findActiveLink(params.accessToken);
+    if (CHAT_CODE_ENFORCED && !(link.emailVerifiedAt || link.phoneVerifiedAt)) {
+      throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this project.' });
+    }
     const normalizedEmail = this.normalizeEmail(params.email);
     if (normalizedEmail !== link.contactEmail) {
       throw new ForbiddenException('Email must match the address on your project link.');
@@ -837,5 +855,117 @@ export class ProjectAccessService implements OnModuleInit {
       `,
       text: `Open your BuildMyHouse project: ${params.accessUrl}`,
     });
+  }
+
+  async accessVerificationOptions(rawToken: string, deviceSecret: string) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    const link = await this.findActiveLink(rawToken);
+    const device = await this.prisma.projectAccessDevice.findFirst({
+      where: { linkId: link.id, secretHash: this.hashToken(deviceSecret), revokedAt: null },
+    });
+    const verified = Boolean(device?.codeVerifiedAt && device.codeExpiresAt && device.codeExpiresAt > new Date());
+    return this.codes.options({
+      phone: isNigerianMobile(link.contactPhone) ? toE164(link.contactPhone) : null,
+      email: realEmail(link.contactEmail),
+      userId: link.participantUserId,
+      preferredChannel: link.participantUser?.preferredChannel || null,
+      backupPhone: null,
+    }, verified);
+  }
+
+  async sendAccessVerification(rawToken: string, deviceSecret: string, channel: CodeChannel, ip: string | null, newPhone?: string) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
+    const link = await this.findActiveLink(rawToken);
+    return this.codes.send({
+      linkKind: 'project_access',
+      linkId: link.id,
+      deviceSecretHash: this.hashToken(deviceSecret),
+      contacts: {
+        phone: isNigerianMobile(link.contactPhone) ? toE164(link.contactPhone) : null,
+        email: realEmail(link.contactEmail),
+        userId: link.participantUserId,
+        preferredChannel: null,
+        backupPhone: null,
+      },
+      channel,
+      ip,
+      newPhone,
+    });
+  }
+
+  async accessVerificationStatus(rawToken: string, deviceSecret: string, challengeId: string) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    await this.findActiveLink(rawToken);
+    return this.codes.status(challengeId, this.hashToken(deviceSecret));
+  }
+
+  async verifyAccessAndEnter(rawToken: string, deviceSecret: string, challengeId: string, code: string, acceptTerms?: boolean) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    if (!acceptTerms) throw new BadRequestException('Please accept the BuildMyHouse tracking terms to continue.');
+    const link = await this.findActiveLink(rawToken);
+    const verified = await this.codes.verify({
+      challengeId,
+      deviceSecretHash: this.hashToken(deviceSecret),
+      code,
+      linkKind: 'project_access',
+      linkId: link.id,
+    });
+    const now = new Date();
+    const termsField = link.role === 'homeowner' ? { homeownerTermsAcceptedAt: now } : { gcTermsAcceptedAt: now };
+    await this.prisma.projectAccessLink.update({
+      where: { id: link.id },
+      data: {
+        emailVerifiedAt: verified.channel === 'email' ? now : link.emailVerifiedAt,
+        phoneVerifiedAt: verified.channel === 'email' ? link.phoneVerifiedAt : now,
+        termsAcceptedAt: now,
+        lastAccessedAt: now,
+      },
+    });
+    await this.prisma.user.update({
+      where: { id: link.participantUserId },
+      data: { profileSetupCompleted: true, managedParticipant: true, ...termsField },
+    });
+    const secretHash = this.hashToken(deviceSecret);
+    let device = await this.prisma.projectAccessDevice.findFirst({ where: { linkId: link.id, secretHash, revokedAt: null } });
+    if (!device) {
+      device = await this.prisma.projectAccessDevice.create({
+        data: {
+          linkId: link.id,
+          userId: link.participantUserId,
+          secretHash,
+          sessionId: randomBytes(32).toString('hex'),
+          codeVerifiedAt: now,
+          codeExpiresAt: new Date(Date.now() + DEVICE_CODE_TTL_MS),
+        },
+      });
+    } else if (!device.codeVerifiedAt) {
+      device = await this.prisma.projectAccessDevice.update({
+        where: { id: device.id },
+        data: { codeVerifiedAt: now, codeExpiresAt: new Date(Date.now() + DEVICE_CODE_TTL_MS) },
+      });
+    }
+    const token = await this.jwtAuthService.generateToken(
+      link.participantUser.id,
+      link.participantUser.email,
+      link.participantUser.role,
+      '30d',
+      undefined,
+      device.sessionId,
+    );
+    return {
+      token,
+      user: {
+        id: link.participantUser.id,
+        email: link.participantUser.email,
+        fullName: link.participantUser.fullName,
+        role: link.participantUser.role,
+        verified: link.participantUser.verified,
+        managedParticipant: true,
+        profileSetupCompleted: true,
+      },
+      projectId: link.projectId,
+      redirectPath: buildPostAccessRedirect(link.role, link.projectId),
+    };
   }
 }

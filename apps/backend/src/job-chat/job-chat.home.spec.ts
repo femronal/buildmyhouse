@@ -1,5 +1,6 @@
 import { JobChatService } from './job-chat.service';
 import { CONTACT_BLOCKED_LINE } from './job-chat.policy';
+import { CHAT_CODE_ENFORCED } from '../verification-code/chat-code';
 
 describe('signed-in home job chat', () => {
   const prisma: any = {
@@ -138,5 +139,9 @@ describe('signed-in home job chat', () => {
       where: { id: 'job-home' },
       data: expect.objectContaining({ city: 'Lekki', state: 'Lagos' }),
     });
+  });
+
+  it('leaves signed-in Home starts unchanged while chat codes are not enforced', () => {
+    expect(CHAT_CODE_ENFORCED).toBe(false);
   });
 });

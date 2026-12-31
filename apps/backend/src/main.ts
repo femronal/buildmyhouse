@@ -33,12 +33,15 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false, // We add custom body parser to support Stripe webhook raw body
   });
+  // Trust only the ECS load balancer hop so client IP is not taken from a browser-supplied header.
+  app.set('trust proxy', 1);
 
   // Raw body for Stripe + Paystack webhook signature verification (before JSON parser)
   const webhookPaths = new Set([
     '/api/payments/webhooks/stripe',
     '/api/payments/webhooks/resend',
     '/api/payments/paystack/webhook',
+    '/api/webhooks/termii',
   ]);
   app.use(
     express.json({

@@ -223,6 +223,12 @@ model User {
   email                        String    @unique
   password                     String // Hashed password
   phone                        String?
+  verifiedPhone                String?
+  phoneVerifiedAt              DateTime?
+  backupNigerianPhone          String?
+  backupNigerianPhoneVerifiedAt DateTime?
+  preferredChannel             String?
+  preferredChannelSetManually  Boolean   @default(false)
   address                      String?
   city                         String?
   state                        String?
@@ -1765,6 +1771,7 @@ model ProjectAccessLink {
   participantUserId     String
   tokenHash             String            @unique
   emailVerifiedAt       DateTime?
+  phoneVerifiedAt       DateTime?
   verificationCodeHash  String?
   verificationExpiresAt DateTime?
   termsAcceptedAt       DateTime?
@@ -1777,6 +1784,7 @@ model ProjectAccessLink {
   project         Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   participantUser User    @relation("ProjectAccessParticipant", fields: [participantUserId], references: [id], onDelete: Cascade)
   claimedUser     User?   @relation("ProjectAccessClaimed", fields: [claimedUserId], references: [id], onDelete: SetNull)
+  devices         ProjectAccessDevice[]
 
   @@index([projectId, role])
   @@index([contactEmail])
@@ -5900,6 +5908,7 @@ model ProjectContractor {
   role                 String
   name                 String
   email                String
+  phone                String?
   conversationId       String    @unique
   status               String    @default("invited")
   isPrimary            Boolean   @default(false)
@@ -6032,6 +6041,8 @@ model JobInviteDevice {
   sessionId     String    @unique
   createdAt     DateTime  @default(now())
   revokedAt     DateTime?
+  codeVerifiedAt DateTime?
+  codeExpiresAt DateTime?
 
   invitation JobInvitation? @relation(fields: [invitationId], references: [id], onDelete: Cascade)
   jobChat    JobChat        @relation(fields: [jobChatId], references: [id], onDelete: Cascade)
@@ -6058,4 +6069,104 @@ model JobSignInToken {
 
   @@index([jobChatId, email])
   @@map("job_sign_in_tokens")
+}
+
+model VerificationChallenge {
+  id                 String    @id @default(uuid())
+  linkKind           String
+  linkId             String
+  userId             String?
+  deviceSecretHash   String
+  purpose            String    @default("sign_in")
+  channel            String
+  phoneE164          String?
+  email              String?
+  pendingPhone       String?
+  codeHash           String
+  codeCipher         String
+  attempts           Int       @default(0)
+  expiresAt          DateTime
+  consumedAt         DateTime?
+  cancelledAt        DateTime?
+  lockedAt           DateTime?
+  deliveredAt        DateTime?
+  smsFallbackDueAt   DateTime?
+  smsFallbackSentAt  DateTime?
+  providerMessageId  String?
+  ip                 String?
+  createdAt          DateTime  @default(now())
+
+  sends VerificationSend[]
+
+  @@index([linkKind, linkId, createdAt])
+  @@index([phoneE164, createdAt])
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
+  @@index([smsFallbackDueAt])
+  @@map("verification_challenges")
+}
+
+model VerificationSend {
+  id                 String    @id @default(uuid())
+  challengeId        String
+  channel            String
+  providerMessageId  String?
+  status             String
+  error              String?
+  deliveredAt        DateTime?
+  createdAt          DateTime  @default(now())
+
+  challenge VerificationChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@index([providerMessageId])
+  @@index([challengeId])
+  @@map("verification_sends")
+}
+
+model VerificationAttempt {
+  id          String   @id @default(uuid())
+  linkKind    String
+  linkId      String
+  challengeId String
+  createdAt   DateTime @default(now())
+
+  @@index([linkKind, linkId, createdAt])
+  @@map("verification_attempts")
+}
+
+model WhatsAppRecipient {
+  phoneE164  String   @id
+  lastSentAt DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([lastSentAt])
+  @@map("whatsapp_recipients")
+}
+
+model ChannelUsageCounter {
+  id      String @id @default(uuid())
+  kind    String
+  dayKey  String
+  count   Int    @default(0)
+  spendNgn Float @default(0)
+
+  @@unique([kind, dayKey])
+  @@map("channel_usage_counters")
+}
+
+model ProjectAccessDevice {
+  id             String    @id @default(uuid())
+  linkId         String
+  userId         String
+  secretHash     String
+  sessionId      String    @unique
+  codeVerifiedAt DateTime?
+  codeExpiresAt  DateTime?
+  createdAt      DateTime  @default(now())
+  revokedAt      DateTime?
+
+  link ProjectAccessLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([linkId, secretHash])
+  @@map("project_access_devices")
 }

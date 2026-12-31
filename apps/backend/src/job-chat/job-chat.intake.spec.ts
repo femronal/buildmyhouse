@@ -1,5 +1,6 @@
 import { JobChatService } from './job-chat.service';
 import { CONTACT_BLOCKED_LINE, detectContact } from './job-chat.policy';
+import { CHAT_CODE_ENFORCED } from '../verification-code/chat-code';
 
 describe('job chat intake', () => {
   const prisma: any = {
@@ -346,5 +347,37 @@ describe('job chat intake', () => {
     expect(detectContact('call me on 08031234567')).toBe('phone');
     expect(detectContact('write james@example.com')).toBe('email');
     expect(CONTACT_BLOCKED_LINE).toContain('cannot be sent in a job chat yet');
+  });
+
+  it('keeps the current invite claim path while chat codes are not enforced', async () => {
+    expect(CHAT_CODE_ENFORCED).toBe(false);
+    const token = 'd'.repeat(64);
+    prisma.jobInvitation.findUnique.mockResolvedValue({
+      id: 'inv-keep',
+      jobChatId: 'job-1',
+      role: 'provider',
+      email: 'tunde@example.com',
+      name: 'Tunde',
+      revokedAt: null,
+      declinedAt: null,
+      consumedAt: null,
+      claimedAt: null,
+      emailLinkOnly: false,
+      expiresAt: new Date(Date.now() + 86400000),
+      tokenHash: require('crypto').createHash('sha256').update(token).digest('hex'),
+      jobChat: { id: 'job-1', serviceCategory: 'Plumbing', city: 'Abuja', state: 'FCT', homeownerUserId: 'home-1', activeProviderUserId: null, projectContractorId: null },
+    });
+    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.user.create.mockResolvedValue({ id: 'artisan-keep', email: 'tunde@example.com', role: 'general_contractor' });
+    prisma.contractor.create.mockResolvedValue({ id: 'con-keep' });
+    prisma.jobInvitation.updateMany.mockResolvedValue({ count: 1 });
+    prisma.jobParticipant.count.mockResolvedValue(0);
+    prisma.jobParticipant.create.mockResolvedValue({});
+    prisma.jobInviteDevice.findFirst.mockResolvedValue(null);
+    prisma.jobInviteDevice.create.mockResolvedValue({ sessionId: 'sess-keep' });
+    jwt.generateToken.mockResolvedValue('keep-token');
+
+    const result = await service.claimInvitation(token, 'e'.repeat(64));
+    expect(result).toMatchObject({ token: 'keep-token', jobChatId: 'job-1' });
   });
 });

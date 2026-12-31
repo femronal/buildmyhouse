@@ -28,7 +28,9 @@ export class JwtAuthGuard implements CanActivate {
       // Attach user payload to request for use in controllers / session guards
       if (payload.sid) {
         const device = await this.prisma.jobInviteDevice.findUnique({ where: { sessionId: payload.sid } });
-        if (!device || device.revokedAt || device.userId !== payload.sub) throw new UnauthorizedException('Invalid or expired token');
+        const access = device ? null : await this.prisma.projectAccessDevice.findUnique({ where: { sessionId: payload.sid } });
+        const session = device || access;
+        if (!session || session.revokedAt || session.userId !== payload.sub) throw new UnauthorizedException('Invalid or expired token');
       }
 
       request.user = {

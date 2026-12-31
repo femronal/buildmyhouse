@@ -188,6 +188,38 @@ export class AuthController {
     return this.authService.updateCurrentUser(userId, updateMeDto);
   }
 
+  @Get('me/channels')
+  @UseGuards(JwtAuthGuard)
+  getChannels(@Request() req: any) {
+    const userId = req.user?.sub;
+    if (!userId) throw new UnauthorizedException('User ID not found in token');
+    return this.authService.getChannelPreference(userId);
+  }
+
+  @Patch('me/channels')
+  @UseGuards(JwtAuthGuard)
+  setChannels(@Request() req: any, @Body() body: { channel: string }) {
+    const userId = req.user?.sub;
+    if (!userId) throw new UnauthorizedException('User ID not found in token');
+    return this.authService.setChannelPreference(userId, body.channel);
+  }
+
+  @Post('me/backup-phone/send')
+  @UseGuards(JwtAuthGuard)
+  sendBackupPhone(@Request() req: any, @Body() body: { phone: string; deviceSecret: string }) {
+    const userId = req.user?.sub;
+    if (!userId) throw new UnauthorizedException('User ID not found in token');
+    return this.authService.sendBackupPhoneCode(userId, body.phone, body.deviceSecret, req.ip || null);
+  }
+
+  @Post('me/backup-phone/verify')
+  @UseGuards(JwtAuthGuard)
+  verifyBackupPhone(@Request() req: any, @Body() body: { challengeId: string; code: string; deviceSecret: string }) {
+    const userId = req.user?.sub;
+    if (!userId) throw new UnauthorizedException('User ID not found in token');
+    return this.authService.verifyBackupPhone(userId, body.challengeId, body.code, body.deviceSecret);
+  }
+
   @Patch('me/password')
   @UseGuards(JwtAuthGuard)
   changePassword(@Request() req: any, @Body() dto: ChangePasswordDto) {

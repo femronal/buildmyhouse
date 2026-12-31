@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { clientIp } from '../verification-code/client-ip';
+import { CodeChannel } from '../verification-code/verification-code.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard, Roles } from '../auth/rbac.guard';
 import {
@@ -50,6 +52,33 @@ export class ProjectAccessController {
   @Get('link/:token/preview')
   getPreview(@Param('token') token: string) {
     return this.projectAccessService.getAccessPreview(token);
+  }
+
+  @Post('link/:token/verification/options')
+  accessOptions(@Param('token') token: string, @Body() body: { deviceSecret: string }) {
+    return this.projectAccessService.accessVerificationOptions(token, body.deviceSecret);
+  }
+
+  @Post('link/:token/verification/send')
+  sendAccessCode(
+    @Param('token') token: string,
+    @Body() body: { deviceSecret: string; channel: CodeChannel; phone?: string },
+    @Req() req: { ip?: string },
+  ) {
+    return this.projectAccessService.sendAccessVerification(token, body.deviceSecret, body.channel, clientIp(req), body.phone);
+  }
+
+  @Get('link/:token/verification/status')
+  accessStatus(@Param('token') token: string, @Query('deviceSecret') deviceSecret: string, @Query('challengeId') challengeId: string) {
+    return this.projectAccessService.accessVerificationStatus(token, deviceSecret, challengeId);
+  }
+
+  @Post('link/:token/verification/verify')
+  verifyAccess(
+    @Param('token') token: string,
+    @Body() body: { deviceSecret: string; challengeId: string; code: string; acceptTerms?: boolean },
+  ) {
+    return this.projectAccessService.verifyAccessAndEnter(token, body.deviceSecret, body.challengeId, body.code, body.acceptTerms);
   }
 
   @Post('link/:token/request-code')

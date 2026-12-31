@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { clientIp } from '../verification-code/client-ip';
+import { CodeChannel } from '../verification-code/verification-code.service';
 import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
@@ -25,6 +27,64 @@ export class JobChatController {
   @Post('invitations/:token/verify')
   verify(@Param('token') token: string, @Body() body: { email: string; code: string }) {
     return this.jobs.verifyCode(token, body.email, body.code);
+  }
+
+  @Post('invitations/:token/verification/options')
+  @Throttle({ short: { limit: 20, ttl: 60000 } })
+  verificationOptions(@Param('token') token: string, @Body() body: { deviceSecret: string }) {
+    return this.jobs.verificationOptions(token, body.deviceSecret);
+  }
+
+  @Post('invitations/:token/verification/send')
+  @Throttle({ short: { limit: 8, ttl: 60000 } })
+  sendVerification(
+    @Param('token') token: string,
+    @Body() body: { deviceSecret: string; channel: CodeChannel; phone?: string },
+    @Req() req: { ip?: string },
+  ) {
+    return this.jobs.sendVerification(token, body.deviceSecret, body.channel, clientIp(req), body.phone);
+  }
+
+  @Get('invitations/:token/verification/status')
+  verificationStatus(
+    @Param('token') token: string,
+    @Query('deviceSecret') deviceSecret: string,
+    @Query('challengeId') challengeId: string,
+  ) {
+    return this.jobs.verificationStatus(token, deviceSecret, challengeId);
+  }
+
+  @Post('invitations/:token/verification/verify')
+  @Throttle({ short: { limit: 10, ttl: 60000 } })
+  @UseGuards(OptionalJwtAuthGuard)
+  verifyInvitation(
+    @Param('token') token: string,
+    @Body() body: { deviceSecret: string; challengeId: string; code: string },
+    @Req() req: { user?: { sub: string } },
+  ) {
+    return this.jobs.verifyAndEnter(token, body.deviceSecret, body.challengeId, body.code, req.user?.sub);
+  }
+
+  @Post('sign-in/:token/verification/options')
+  signInOptions(@Param('token') token: string, @Body() body: { deviceSecret: string }) {
+    return this.jobs.signInVerificationOptions(token, body.deviceSecret);
+  }
+
+  @Post('sign-in/:token/verification/send')
+  sendSignInVerification(
+    @Param('token') token: string,
+    @Body() body: { deviceSecret: string; channel: CodeChannel; phone?: string },
+    @Req() req: { ip?: string },
+  ) {
+    return this.jobs.sendSignInVerification(token, body.deviceSecret, body.channel, clientIp(req), body.phone);
+  }
+
+  @Post('sign-in/:token/verification/verify')
+  verifySignIn(
+    @Param('token') token: string,
+    @Body() body: { deviceSecret: string; challengeId: string; code: string },
+  ) {
+    return this.jobs.verifySignInAndEnter(token, body.deviceSecret, body.challengeId, body.code);
   }
 
   @Post('invitations/:token/claim')

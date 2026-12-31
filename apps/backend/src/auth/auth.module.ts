@@ -14,6 +14,7 @@ import { S3UploadService } from '../upload/s3-upload.service';
 import { ImageCompressionService } from '../upload/image-compression.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AdminAccessModule } from '../admin-access/admin-access.module';
+import { VerificationCodeModule } from '../verification-code/verification-code.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { AdminAccessModule } from '../admin-access/admin-access.module';
     PrismaModule,
     forwardRef(() => WebSocketModule),
     forwardRef(() => AdminAccessModule),
+    VerificationCodeModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => {

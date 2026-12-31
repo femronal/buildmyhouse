@@ -7,6 +7,9 @@ import { JwtAuthService } from '../auth/jwt-auth.service';
 import { EmailService } from '../email/email.service';
 import { OpenAIService } from '../openai/openai.service';
 import { WebSocketService } from '../websocket/websocket.service';
+import { VerificationCodeService, CodeChannel } from '../verification-code/verification-code.service';
+import { CHAT_CODE_ENFORCED, DEVICE_CODE_TTL_MS } from '../verification-code/chat-code';
+import { contactsForJobInvite } from './job-chat.contacts';
 import {
   CONTRACTOR_EMAIL_CODE,
   CONTRACTOR_EMAIL_LINE,
@@ -111,6 +114,7 @@ export class JobChatService {
     private readonly email: EmailService,
     private readonly ws: WebSocketService,
     private readonly openai: OpenAIService,
+    private readonly codes?: VerificationCodeService,
   ) {}
 
   async create(adminId: string, input: {
@@ -445,12 +449,25 @@ export class JobChatService {
       await this.prisma.user.update({ where: { id: user.id }, data: { phone: input.homeownerPhone } });
     }
     await this.ensureParticipant(job.id, user.id, 'homeowner', false);
+    await this.prisma.jobChat.update({ where: { id: job.id }, data: { homeownerUserId: user.id } });
+    await this.seedStartMessages(job.conversationId, user.id, input.firstMessage, card, nudge);
+    if (CHAT_CODE_ENFORCED) {
+      await this.prisma.jobInvitation.update({
+        where: { tokenHash: homeownerInvite.hash },
+        data: { email },
+      });
+      return {
+        id: job.id,
+        reference: job.reference,
+        needsVerification: true,
+        inviteToken: homeownerInvite.token,
+        token: null as string | null,
+      };
+    }
     await this.prisma.jobInvitation.update({
       where: { tokenHash: homeownerInvite.hash },
       data: { consumedAt: now, email },
     });
-    await this.prisma.jobChat.update({ where: { id: job.id }, data: { homeownerUserId: user.id } });
-    await this.seedStartMessages(job.conversationId, user.id, input.firstMessage, card, nudge);
     await this.prisma.jobChatEvent.create({
       data: { jobChatId: job.id, type: 'participant_joined', actorId: user.id, payload: { role: 'homeowner' } },
     });
@@ -884,10 +901,112 @@ export class JobChatService {
     return { jobChatId: job.id, role: member.role, needsAccept };
   }
 
-  async claimInvitation(token: string, deviceSecret: string, signedInUserId?: string) {
+  async verificationOptions(token: string, deviceSecret: string) {
+    this.requireCodes();
     if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
     const invite = await this.invite(token);
-    if (invite.emailLinkOnly) throw new ForbiddenException('Open this chat from the email we sent you.');
+    const contacts = await contactsForJobInvite(this.prisma, invite);
+    const device = await this.findDevice(invite.id, invite.jobChatId, sha256(deviceSecret));
+    const verified = Boolean(device?.codeVerifiedAt && device.codeExpiresAt && device.codeExpiresAt > new Date());
+    return { ...this.codes!.options(contacts, verified), role: invite.role, jobChatId: invite.jobChatId };
+  }
+
+  async sendVerification(token: string, deviceSecret: string, channel: CodeChannel, ip: string | null, newPhone?: string) {
+    this.requireCodes();
+    if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
+    const invite = await this.invite(token);
+    const contacts = await contactsForJobInvite(this.prisma, invite);
+    return this.codes!.send({
+      linkKind: 'job_invitation',
+      linkId: invite.id,
+      deviceSecretHash: sha256(deviceSecret),
+      contacts,
+      channel,
+      ip,
+      newPhone,
+    });
+  }
+
+  async verificationStatus(token: string, deviceSecret: string, challengeId: string) {
+    this.requireCodes();
+    await this.invite(token);
+    return this.codes!.status(challengeId, sha256(deviceSecret));
+  }
+
+  async verifyAndEnter(token: string, deviceSecret: string, challengeId: string, code: string, signedInUserId?: string) {
+    this.requireCodes();
+    const invite = await this.invite(token);
+    const verified = await this.codes!.verify({
+      challengeId,
+      deviceSecretHash: sha256(deviceSecret),
+      code,
+      linkKind: 'job_invitation',
+      linkId: invite.id,
+    });
+    if (verified.pendingPhone && verified.userId) {
+      // Phone is saved only after the code is correct, inside VerificationCodeService.
+    }
+    const entered = await this.claimInvitation(token, deviceSecret, signedInUserId, true);
+    await this.markDeviceVerified(invite.id, invite.jobChatId, sha256(deviceSecret));
+    return entered;
+  }
+
+  async signInVerificationOptions(signToken: string, deviceSecret: string) {
+    this.requireCodes();
+    const invite = await this.inviteFromSignIn(signToken);
+    const contacts = await contactsForJobInvite(this.prisma, invite);
+    return { ...this.codes!.options(contacts, false), role: invite.role, jobChatId: invite.jobChatId };
+  }
+
+  async sendSignInVerification(signToken: string, deviceSecret: string, channel: CodeChannel, ip: string | null, newPhone?: string) {
+    this.requireCodes();
+    if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
+    const row = await this.loadSignIn(signToken);
+    const invite = await this.inviteFromSignIn(signToken);
+    const contacts = await contactsForJobInvite(this.prisma, invite);
+    return this.codes!.send({
+      linkKind: 'job_sign_in',
+      linkId: row.id,
+      deviceSecretHash: sha256(deviceSecret),
+      contacts,
+      channel,
+      ip,
+      newPhone,
+    });
+  }
+
+  async verifySignInAndEnter(signToken: string, deviceSecret: string, challengeId: string, code: string) {
+    this.requireCodes();
+    const row = await this.loadSignIn(signToken);
+    await this.codes!.verify({
+      challengeId,
+      deviceSecretHash: sha256(deviceSecret),
+      code,
+      linkKind: 'job_sign_in',
+      linkId: row.id,
+    });
+    const entered = await this.consumeSignIn(signToken, deviceSecret, true);
+    const invite = row.invitationId
+      ? await this.prisma.jobInvitation.findUnique({ where: { id: row.invitationId } })
+      : null;
+    if (invite) await this.markDeviceVerified(invite.id, invite.jobChatId, sha256(deviceSecret));
+    return entered;
+  }
+
+  async claimInvitation(token: string, deviceSecret: string, signedInUserId?: string, codePassed = false) {
+    if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
+    const invite = await this.invite(token);
+    if (invite.emailLinkOnly && !codePassed) throw new ForbiddenException('Open this chat from the email we sent you.');
+    if (CHAT_CODE_ENFORCED && !codePassed) {
+      const secretHash = sha256(deviceSecret);
+      const device = await this.findDevice(invite.id, invite.jobChatId, secretHash);
+      const deviceOk = Boolean(device?.codeVerifiedAt && device.codeExpiresAt && device.codeExpiresAt > new Date());
+      if (deviceOk) return this.reopenWithDevice(invite, device!.userId, deviceSecret);
+      const intended = invite.role === 'homeowner' ? invite.jobChat.homeownerUserId : invite.jobChat.activeProviderUserId;
+      if (!(signedInUserId && intended && intended === signedInUserId)) {
+        throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this chat.' });
+      }
+    }
     const secretHash = sha256(deviceSecret);
     if (invite.consumedAt || invite.claimedAt) {
       const device = await this.findDevice(invite.id, invite.jobChatId, secretHash);
@@ -962,6 +1081,9 @@ export class JobChatService {
     const invite = await this.invite(token);
     const device = await this.findDevice(invite.id, invite.jobChatId, sha256(deviceSecret));
     if (!device) throw new ForbiddenException('This chat link is already open on another phone. Ask BuildMyHouse for a new link.');
+    if (CHAT_CODE_ENFORCED && !(device.codeVerifiedAt && device.codeExpiresAt && device.codeExpiresAt > new Date())) {
+      throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this chat.' });
+    }
     return this.reopenWithDevice(invite, device.userId, deviceSecret);
   }
 
@@ -994,13 +1116,16 @@ export class JobChatService {
     return { ok: true };
   }
 
-  async consumeSignIn(signToken: string, deviceSecret: string) {
+  async consumeSignIn(signToken: string, deviceSecret: string, codePassed = false) {
     if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
     const hash = sha256(signToken);
     const row = await this.prisma.jobSignInToken.findUnique({ where: { tokenHash: hash } });
     if (!row) throw new NotFoundException('This sign-in link is no longer valid');
     this.assertHash(row.tokenHash, hash);
     if (row.consumedAt || row.expiresAt < new Date()) throw new ForbiddenException('This sign-in link is no longer valid');
+    if (CHAT_CODE_ENFORCED && !codePassed) {
+      return { needsVerification: true, signIn: true };
+    }
     const taken = await this.prisma.jobSignInToken.updateMany({
       where: { id: row.id, consumedAt: null },
       data: { consumedAt: new Date() },
@@ -1107,6 +1232,38 @@ export class JobChatService {
     });
   }
 
+  private async markDeviceVerified(invitationId: string, jobChatId: string, secretHash: string) {
+    const device = await this.findDevice(invitationId, jobChatId, secretHash);
+    if (!device) return;
+    if (device.codeVerifiedAt && device.codeExpiresAt) return;
+    await this.prisma.jobInviteDevice.update({
+      where: { id: device.id },
+      data: { codeVerifiedAt: new Date(), codeExpiresAt: new Date(Date.now() + DEVICE_CODE_TTL_MS) },
+    });
+  }
+
+  private requireCodes() {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+  }
+
+  private async loadSignIn(signToken: string) {
+    const hash = sha256(signToken);
+    const row = await this.prisma.jobSignInToken.findUnique({ where: { tokenHash: hash } });
+    if (!row) throw new NotFoundException('This sign-in link is no longer valid');
+    this.assertHash(row.tokenHash, hash);
+    if (row.expiresAt < new Date()) throw new ForbiddenException('This sign-in link is no longer valid');
+    return row;
+  }
+
+  private async inviteFromSignIn(signToken: string) {
+    const row = await this.loadSignIn(signToken);
+    const invite = row.invitationId
+      ? await this.prisma.jobInvitation.findUnique({ where: { id: row.invitationId }, include: { jobChat: true } })
+      : await this.prisma.jobInvitation.findFirst({ where: { jobChatId: row.jobChatId, email: row.email, revokedAt: null }, include: { jobChat: true }, orderBy: { createdAt: 'desc' } });
+    if (!invite || invite.revokedAt) throw new ForbiddenException('This link has expired. Ask BuildMyHouse for a new link.');
+    return invite;
+  }
+
   private async sendSignInEmail(jobChatId: string, email: string, role: 'homeowner' | 'provider', invitationHash?: string, invitationId?: string) {
     if (!email || email.endsWith('@participants.buildmyhouse.invalid')) return;
     const token = randomBytes(32).toString('hex');
@@ -1170,6 +1327,14 @@ export class JobChatService {
   async declineToken(token: string, reason?: string, deviceSecret?: string, userId?: string) {
     const invite = await this.invite(token);
     if (invite.role !== 'provider') throw new BadRequestException('Only the invited artisan can decline.');
+    if (CHAT_CODE_ENFORCED) {
+      const device = deviceSecret ? await this.findDevice(invite.id, invite.jobChatId, sha256(deviceSecret)) : null;
+      const verified = Boolean(device?.codeVerifiedAt && device.codeExpiresAt && device.codeExpiresAt > new Date());
+      const signedIn = Boolean(userId && (invite.claimedUserId === userId || invite.jobChat.activeProviderUserId === userId));
+      if (!verified && !signedIn) {
+        throw new ForbiddenException({ statusCode: 403, code: 'CODE_REQUIRED', message: 'Enter the code we send you to open this chat.' });
+      }
+    }
     if (invite.consumedAt || invite.claimedAt) {
       const device = deviceSecret ? await this.findDevice(invite.id, invite.jobChatId, sha256(deviceSecret)) : null;
       const signedIn = userId && (invite.claimedUserId === userId || invite.jobChat.activeProviderUserId === userId);

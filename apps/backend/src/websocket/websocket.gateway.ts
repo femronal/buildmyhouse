@@ -66,7 +66,9 @@ export class WebSocketGateway
       const payload = await this.jwtAuthService.verifyToken(token);
       if (payload.sid) {
         const device = await this.prisma.jobInviteDevice.findUnique({ where: { sessionId: payload.sid } });
-        if (!device || device.revokedAt || device.userId !== payload.sub) {
+        const access = device ? null : await this.prisma.projectAccessDevice.findUnique({ where: { sessionId: payload.sid } });
+        const session = device || access;
+        if (!session || session.revokedAt || session.userId !== payload.sub) {
           client.disconnect();
           return;
         }

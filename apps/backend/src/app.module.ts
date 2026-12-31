@@ -42,6 +42,8 @@ import { JobChatModule } from './job-chat/job-chat.module';
 import { ProjectChatModule } from './project-chat/project-chat.module';
 import { InboxModule } from './inbox/inbox.module';
 import { NextStepModule } from './next-step/next-step.module';
+import { MessagingChannelsModule } from './messaging-channels/messaging-channels.module';
+import { VerificationCodeModule } from './verification-code/verification-code.module';
 
 @Module({
   imports: [
@@ -95,6 +97,8 @@ import { NextStepModule } from './next-step/next-step.module';
     ProjectChatModule,
     InboxModule,
     NextStepModule,
+    MessagingChannelsModule,
+    VerificationCodeModule,
   ],
   controllers: [],
   providers: [

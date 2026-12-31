@@ -33,6 +33,9 @@ import {
   stageIsEmpty,
 } from './scope-lock';
 import { JobChatService } from '../job-chat/job-chat.service';
+import { VerificationCodeService, CodeChannel } from '../verification-code/verification-code.service';
+import { CHAT_CODE_ENFORCED } from '../verification-code/chat-code';
+import { isNigerianMobile, realEmail, toE164 } from '../verification-code/phone';
 
 const INVITE_DAYS = 7;
 export const TALK_EMPTY_STATE =
@@ -47,6 +50,7 @@ export class ProjectChatService {
     private readonly openai: OpenAIService,
     private readonly ws: WebSocketService,
     private readonly jobs: JobChatService,
+    private readonly codes?: VerificationCodeService,
   ) {}
 
   async listContractorChats(userId: string, role: string, projectId: string) {
@@ -762,7 +766,57 @@ export class ProjectChatService {
     return { ok: true };
   }
 
+  async inviteVerificationOptions(token: string) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    const row = await this.invite(token);
+    return this.codes.options(await this.contactsForContractor(row), false);
+  }
+
+  async sendInviteVerification(token: string, deviceSecret: string, channel: CodeChannel, ip: string | null, newPhone?: string) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    if (!deviceSecret || deviceSecret.length < 32) throw new BadRequestException('Open this link in Chrome or Safari.');
+    const row = await this.invite(token);
+    return this.codes.send({
+      linkKind: 'project_invite',
+      linkId: row.id,
+      deviceSecretHash: sha256(deviceSecret),
+      contacts: await this.contactsForContractor(row),
+      channel,
+      ip,
+      newPhone,
+    });
+  }
+
+  async inviteVerificationStatus(token: string, deviceSecret: string, challengeId: string) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    await this.invite(token);
+    return this.codes.status(challengeId, sha256(deviceSecret));
+  }
+
+  async verifyInviteAndEnter(token: string, deviceSecret: string, challengeId: string, code: string) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    const row = await this.invite(token);
+    await this.codes.verify({
+      challengeId,
+      deviceSecretHash: sha256(deviceSecret),
+      code,
+      linkKind: 'project_invite',
+      linkId: row.id,
+    });
+    const fresh = await this.prisma.projectContractor.findUnique({ where: { id: row.id } });
+    if (!fresh) throw new NotFoundException('This link is not valid.');
+    return this.finishContractorJoin(fresh);
+  }
+
   async consumeInviteSignIn(signToken: string) {
+    if (CHAT_CODE_ENFORCED) {
+      const hash = sha256(signToken);
+      const stored = await this.prisma.projectSignInToken.findUnique({ where: { tokenHash: hash } });
+      if (!stored || stored.consumedAt || stored.expiresAt < new Date()) {
+        throw new ForbiddenException('This sign-in link is no longer valid');
+      }
+      return { needsVerification: true, signIn: true };
+    }
     const hash = sha256(signToken);
     const stored = await this.prisma.projectSignInToken.findUnique({ where: { tokenHash: hash } });
     if (!stored || stored.consumedAt || stored.expiresAt < new Date()) {
@@ -1418,6 +1472,49 @@ export class ProjectChatService {
       throw new NotFoundException('This link is not valid.');
     }
     return row;
+  }
+
+  private async contactsForContractor(row: { id: string; email: string; phone?: string | null; contractorUserId: string | null }) {
+    const user = row.contractorUserId ? await this.prisma.user.findUnique({ where: { id: row.contractorUserId } }) : null;
+    const phone = [user?.verifiedPhone, row.phone, user?.phone].map((value) => (isNigerianMobile(value) ? toE164(value) : null)).find(Boolean) || null;
+    return {
+      phone,
+      email: realEmail(row.email) || realEmail(user?.email),
+      userId: user?.id || null,
+      preferredChannel: user?.preferredChannel || null,
+      backupPhone: user?.backupNigerianPhoneVerifiedAt ? toE164(user.backupNigerianPhone) : null,
+    };
+  }
+
+  private async finishContractorJoin(row: { id: string; isPrimary: boolean; name: string; email: string; phone?: string | null; role: string; projectId: string; conversationId: string; contractorUserId: string | null; status: string; scopeStatus: string | null }) {
+    const email = realEmail(row.email) || `managed.${row.id}@participants.buildmyhouse.invalid`;
+    const existing = realEmail(row.email) ? await this.prisma.user.findUnique({ where: { email } }) : (row.contractorUserId ? await this.prisma.user.findUnique({ where: { id: row.contractorUserId } }) : null);
+    if (existing && existing.role !== 'admin' && !accountRoleFits('provider', existing.role)) {
+      throw new ForbiddenException('This email already belongs to a different kind of BuildMyHouse account. It was not changed.');
+    }
+    const user = existing || await this.createContractorUser(row.name, email, row.role);
+    if (row.phone && isNigerianMobile(row.phone)) {
+      await this.prisma.user.update({ where: { id: user.id }, data: { phone: toE164(row.phone) } });
+    }
+    await this.prisma.projectContractor.update({
+      where: { id: row.id },
+      data: { contractorUserId: user.id, status: 'joined', inviteConsumedAt: new Date() },
+    });
+    await this.prisma.conversation.update({
+      where: { id: row.conversationId },
+      data: { participants: { connect: { id: user.id } } },
+    });
+    const project = await this.loadProject(row.projectId);
+    const job = await this.ensureJobChatForContractor(project, { ...row, contractorUserId: user.id, status: 'joined' }, false);
+    if (job?.id) await this.jobs.attachJoinedProvider(job.id, user.id);
+    const accessToken = await this.jwt.generateToken(user.id, user.email, user.role, '30d');
+    return {
+      token: accessToken,
+      projectId: row.projectId,
+      contractorId: row.id,
+      conversationId: row.conversationId,
+      jobChatId: job?.id || null,
+    };
   }
 
   private async createContractorUser(name: string, email: string, specialty: string) {

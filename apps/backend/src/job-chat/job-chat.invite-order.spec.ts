@@ -1,5 +1,6 @@
 import { JobChatService } from './job-chat.service';
 import { currentProviderInvite, participantFor } from './job-chat.invite';
+import { CHAT_CODE_ENFORCED } from '../verification-code/chat-code';
 
 describe('job chat invite order', () => {
   const prisma: any = {
@@ -196,5 +197,9 @@ describe('job chat invite order', () => {
     }));
     expect(email.send).toHaveBeenCalledWith(expect.objectContaining({ to: 'godson@example.com' }));
     expect(email.send).not.toHaveBeenCalledWith(expect.objectContaining({ to: 'taiwo@example.com' }));
+  });
+
+  it('keeps invite-order behaviour while chat codes are not enforced', () => {
+    expect(CHAT_CODE_ENFORCED).toBe(false);
   });
 });

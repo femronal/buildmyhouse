@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { clientIp } from '../verification-code/client-ip';
+import { CodeChannel } from '../verification-code/verification-code.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ProjectChatService } from './project-chat.service';
 import { NextStepService } from '../next-step/next-step.service';
@@ -23,6 +25,33 @@ export class ProjectChatController {
   @Post('project-invites/:token/verify')
   verify(@Param('token') token: string, @Body() body: { email: string; code: string }) {
     return this.chats.verifyInviteCode(token, body.email, body.code);
+  }
+
+  @Post('project-invites/:token/verification/options')
+  inviteOptions(@Param('token') token: string) {
+    return this.chats.inviteVerificationOptions(token);
+  }
+
+  @Post('project-invites/:token/verification/send')
+  sendInviteCode(
+    @Param('token') token: string,
+    @Body() body: { deviceSecret: string; channel: CodeChannel; phone?: string },
+    @Req() req: { ip?: string },
+  ) {
+    return this.chats.sendInviteVerification(token, body.deviceSecret, body.channel, clientIp(req), body.phone);
+  }
+
+  @Get('project-invites/:token/verification/status')
+  inviteStatus(@Param('token') token: string, @Query('deviceSecret') deviceSecret: string, @Query('challengeId') challengeId: string) {
+    return this.chats.inviteVerificationStatus(token, deviceSecret, challengeId);
+  }
+
+  @Post('project-invites/:token/verification/verify')
+  verifyInvite(
+    @Param('token') token: string,
+    @Body() body: { deviceSecret: string; challengeId: string; code: string },
+  ) {
+    return this.chats.verifyInviteAndEnter(token, body.deviceSecret, body.challengeId, body.code);
   }
 
   @Post('project-invites/:token/sign-in')

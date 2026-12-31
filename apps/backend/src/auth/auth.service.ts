@@ -28,6 +28,9 @@ import { AdminAccessPermissionsService } from '../admin-access/admin-access-perm
 import { resolveClaimSignup, ResolvedClaimSignup } from './claim-signup';
 import { claimAlertTitle } from '../common/late-claim-notice';
 import { loadBusinessEmails } from '../users/homeowner-audience';
+import { VerificationCodeService } from '../verification-code/verification-code.service';
+import { isNigerianMobile, realEmail, toE164 } from '../verification-code/phone';
+import { createHash as sha256Hex } from 'crypto';
 
 @Injectable()
 export class AuthService {
@@ -55,6 +58,7 @@ export class AuthService {
     @Optional()
     @Inject(forwardRef(() => AdminAccessPermissionsService))
     private readonly adminAccessPermissions?: AdminAccessPermissionsService,
+    @Optional() private readonly codes?: VerificationCodeService,
   ) {}
 
   async register(registerDto: RegisterDto) {
@@ -462,6 +466,11 @@ export class AuthService {
         listingManagementIntroSeenAt: true,
         inviteClientPromptSeenAt: true,
         phone: true,
+        verifiedPhone: true,
+        phoneVerifiedAt: true,
+        backupNigerianPhone: true,
+        preferredChannel: true,
+        preferredChannelSetManually: true,
         address: true,
         city: true,
         state: true,
@@ -555,6 +564,12 @@ export class AuthService {
     }
     if (typeof updateMeDto.phone === 'string') {
       data.phone = updateMeDto.phone.trim();
+      const next = data.phone.replace(/\D/g, '');
+      const previous = String(currentUser.phone || '').replace(/\D/g, '');
+      if (next !== previous) {
+        data.verifiedPhone = null;
+        data.phoneVerifiedAt = null;
+      }
     }
     if (typeof updateMeDto.address === 'string') {
       const value = updateMeDto.address.trim();
@@ -1103,6 +1118,69 @@ export class AuthService {
     return this.jwtService.signAsync(payload, {
       secret,
       expiresIn: '7d',
+    });
+  }
+
+  async getChannelPreference(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        preferredChannel: true,
+        preferredChannelSetManually: true,
+        verifiedPhone: true,
+        phone: true,
+        email: true,
+        backupNigerianPhone: true,
+        backupNigerianPhoneVerifiedAt: true,
+      },
+    });
+    if (!user) throw new UnauthorizedException('User not found');
+    return user;
+  }
+
+  async setChannelPreference(userId: string, channel: string) {
+    if (!['whatsapp', 'sms', 'email'].includes(channel)) {
+      throw new BadRequestException('Choose WhatsApp, SMS or email.');
+    }
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { preferredChannel: channel, preferredChannelSetManually: true },
+      select: { preferredChannel: true, preferredChannelSetManually: true },
+    });
+  }
+
+  async sendBackupPhoneCode(userId: string, phone: string, deviceSecret: string, ip: string | null) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    const e164 = toE164(phone);
+    if (!e164 || !isNigerianMobile(e164)) throw new BadRequestException('Use a Nigerian number that starts with 07, 08 or 09.');
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new UnauthorizedException('User not found');
+    return this.codes.send({
+      linkKind: 'backup_phone',
+      linkId: userId,
+      deviceSecretHash: sha256Hex('sha256').update(deviceSecret || userId).digest('hex'),
+      contacts: {
+        phone: e164,
+        email: realEmail(user.email),
+        userId,
+        preferredChannel: user.preferredChannel,
+        backupPhone: null,
+      },
+      channel: 'whatsapp',
+      ip,
+      newPhone: e164,
+      purpose: 'backup_phone',
+    });
+  }
+
+  async verifyBackupPhone(userId: string, challengeId: string, code: string, deviceSecret: string) {
+    if (!this.codes) throw new BadRequestException('Verification is not available.');
+    return this.codes.verify({
+      challengeId,
+      deviceSecretHash: sha256Hex('sha256').update(deviceSecret || userId).digest('hex'),
+      code,
+      linkKind: 'backup_phone',
+      linkId: userId,
     });
   }
 }
