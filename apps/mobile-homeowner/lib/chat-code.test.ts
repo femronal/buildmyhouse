@@ -72,6 +72,9 @@ describe('homeowner chat codes', () => {
     expect(page).toContain('reminderPreview');
     expect(page).toContain('openReminderLink');
     expect(page).not.toContain('storeAuthToken(preview');
+    expect(read('../cloudfront/viewer-redirects.js')).toContain("var reminderPrefix = '/r/'");
+    expect(read('../cloudfront/viewer-redirects.js')).toContain("var signInPrefix = '/s/'");
+    expect(read('../app/+html.tsx')).toContain('(j|s|r)');
   });
 
   it('lets the person change how we contact them from profile and chat', () => {

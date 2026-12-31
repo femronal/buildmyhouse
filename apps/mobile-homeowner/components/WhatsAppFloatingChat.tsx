@@ -26,6 +26,8 @@ export default function WhatsAppFloatingChat() {
   const shouldHide =
     /(^|\/)chat(\/|$)/.test(currentPath) ||
     /(^|\/)j(\/|$)/.test(currentPath) ||
+    /(^|\/)s(\/|$)/.test(currentPath) ||
+    /(^|\/)r(\/|$)/.test(currentPath) ||
     currentPath.startsWith('/job-chats') ||
     /(^|\/)dashboard(\/|$)/.test(currentPath) ||
     /(^|\/)stage-detail(\/|$)/.test(currentPath) ||

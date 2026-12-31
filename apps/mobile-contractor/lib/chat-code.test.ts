@@ -50,6 +50,8 @@ describe('contractor chat codes', () => {
     expect(page).toContain('no-referrer');
     expect(page).toContain('reminderPreview');
     expect(page).toContain('openReminderLink');
+    expect(read('../cloudfront/viewer-redirects.js')).toContain("['/r/', '[token].html']");
+    expect(read('../app/+html.tsx')).toContain('(j|s|p|r)');
   });
 
   it('lets the person change how we contact them from profile and chat', () => {

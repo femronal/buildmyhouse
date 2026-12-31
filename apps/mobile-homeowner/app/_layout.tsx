@@ -62,7 +62,7 @@ export default function RootLayout() {
       skipInitialMetaPageView.current = false;
       return;
     }
-    if (typeof pathname === 'string' && (pathname === '/j' || pathname.startsWith('/j/'))) return;
+    if (typeof pathname === 'string' && (pathname === '/j' || pathname.startsWith('/j/') || pathname === '/s' || pathname.startsWith('/s/') || pathname === '/r' || pathname.startsWith('/r/'))) return;
     trackMetaPageView();
   }, [pathname]);
 
@@ -95,7 +95,7 @@ export default function RootLayout() {
   const blockRenderUntilFonts = Platform.OS !== 'web';
 
   const defaultSeo = getDefaultSeoForPath(pathname);
-  const jobInvite = typeof pathname === 'string' && (pathname === '/j' || pathname.startsWith('/j/'));
+  const jobInvite = typeof pathname === 'string' && (pathname === '/j' || pathname.startsWith('/j/') || pathname === '/s' || pathname.startsWith('/s/') || pathname === '/r' || pathname.startsWith('/r/'));
   useWebSeo({
     ...defaultSeo,
     fallback: true,
@@ -219,6 +219,7 @@ export default function RootLayout() {
           <Stack.Screen name="chat" options={{ headerShown: false }} />
           <Stack.Screen name="access/[token]" options={{ headerShown: false }} />
           <Stack.Screen name="j/[token]" options={{ headerShown: false }} />
+          <Stack.Screen name="s/[token]" options={{ headerShown: false }} />
           <Stack.Screen name="r/[token]" options={{ headerShown: false }} />
           <Stack.Screen name="job-chats" options={{ headerShown: false }} />
           <Stack.Screen name="job-chats/[id]" options={{ headerShown: false }} />

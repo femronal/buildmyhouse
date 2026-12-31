@@ -246,6 +246,20 @@ if (fs.existsSync(jobInvitePath)) {
   console.log('[gc-seo] patched /j/[token]');
 }
 
+for (const route of ['s/[token].html', 'p/[token].html', 'r/[token].html']) {
+  const filePath = path.join(distDir, route);
+  if (!fs.existsSync(filePath)) continue;
+  let html = fs.readFileSync(filePath, 'utf8');
+  html = html.replace(/<title>[^<]*<\/title>/i, '<title>Open your chat</title>');
+  if (!html.includes('name="robots"')) {
+    html = html.replace('</head>', '<meta name="robots" content="noindex,nofollow" /></head>');
+  } else {
+    html = html.replace(/<meta[^>]*name="robots"[^>]*>/i, '<meta name="robots" content="noindex,nofollow" />');
+  }
+  fs.writeFileSync(filePath, html, 'utf8');
+  console.log(`[gc-seo] patched /${route.replace('.html', '')}`);
+}
+
 for (const fileName of ['robots.txt', 'sitemap.xml', 'gc-pillar-contractor-nigeria.jpg']) {
   const source = path.join(publicDir, fileName);
   if (!fs.existsSync(source)) continue;

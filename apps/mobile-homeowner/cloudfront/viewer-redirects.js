@@ -174,6 +174,34 @@ function handler(event) {
     }
   }
 
+  // Sign-in links: /s/<token> → s/[token].html
+  var signInPrefix = '/s/';
+  if (uri.indexOf(signInPrefix) === 0) {
+    var signInToken = uri.slice(signInPrefix.length);
+    if (
+      signInToken &&
+      signInToken.indexOf('/') === -1 &&
+      signInToken !== '[token]'
+    ) {
+      request.uri = signInPrefix + '[token].html';
+      return request;
+    }
+  }
+
+  // Reminder links: /r/<token> → r/[token].html
+  var reminderPrefix = '/r/';
+  if (uri.indexOf(reminderPrefix) === 0) {
+    var reminderToken = uri.slice(reminderPrefix.length);
+    if (
+      reminderToken &&
+      reminderToken.indexOf('/') === -1 &&
+      reminderToken !== '[token]'
+    ) {
+      request.uri = reminderPrefix + '[token].html';
+      return request;
+    }
+  }
+
   // Signed-in job chat: /job-chats/<id> → job-chats/[id].html
   var jobChatPrefix = '/job-chats/';
   if (uri.indexOf(jobChatPrefix) === 0) {

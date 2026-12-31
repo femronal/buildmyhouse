@@ -15,7 +15,7 @@ export default function Root({ children }: RootProps) {
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `if(/^\\/(j|s|p)\\//.test(location.pathname)){var m=document.createElement('meta');m.name='referrer';m.content='no-referrer';document.head.appendChild(m);}`,
+            __html: `if(/^\\/(j|s|p|r)\\//.test(location.pathname)){var m=document.createElement('meta');m.name='referrer';m.content='no-referrer';document.head.appendChild(m);}`,
           }}
         />
         <meta

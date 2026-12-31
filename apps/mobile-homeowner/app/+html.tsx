@@ -26,12 +26,12 @@ export default function Root({ children }: RootProps) {
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `if(/^\\/(j|s)\\//.test(location.pathname)){var m=document.createElement('meta');m.name='referrer';m.content='no-referrer';document.head.appendChild(m);}`,
+            __html: `if(/^\\/(j|s|r)\\//.test(location.pathname)){var m=document.createElement('meta');m.name='referrer';m.content='no-referrer';document.head.appendChild(m);}`,
           }}
         />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(w,d,s,l,i){if(/^\\/(j|s)\\//.test(w.location.pathname))return;w[l]=w[l]||[];w[l].push({'gtm.start':
+            __html: `(function(w,d,s,l,i){if(/^\\/(j|s|r)\\//.test(w.location.pathname))return;w[l]=w[l]||[];w[l].push({'gtm.start':
 new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
 j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
@@ -60,7 +60,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         <meta name="gridinsoft-key" content="0odn3rvfg0t3cobujji6a08cqmgh9fbc1cjp2fmd02cjvds8wl8q4do2rnk0x4jl" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `if(!/^\\/(j|s)\\//.test(window.location.pathname)){!function(f,b,e,v,n,t,s)
+            __html: `if(!/^\\/(j|s|r)\\//.test(window.location.pathname)){!function(f,b,e,v,n,t,s)
 {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
 n.callMethod.apply(n,arguments):n.queue.push(arguments)};
 if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';

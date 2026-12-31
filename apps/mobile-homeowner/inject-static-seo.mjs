@@ -837,11 +837,9 @@ function stripJobLinkTrackers(html) {
   return next;
 }
 
-function patchJobChatInviteHtml(html) {
-  const title = 'Your artisan is ready to chat';
-  const description = 'Talk about the job first. You only pay when you agree on a price.';
+function patchPrivateChatHtml(html, title, description, pathPrefix) {
   const image = `${WEB_URL}/og/og-homeowner-1200x630.jpg`;
-  const url = `${WEB_URL}/j/`;
+  const url = `${WEB_URL}${pathPrefix}`;
   let next = html;
   next = upsertTitle(next, title);
   next = upsertMeta(next, 'name', 'description', description);
@@ -862,8 +860,23 @@ function patchJobChatInviteHtml(html) {
   return stripJobLinkTrackers(next);
 }
 
+function patchJobChatInviteHtml(html) {
+  return patchPrivateChatHtml(
+    html,
+    'Your artisan is ready to chat',
+    'Talk about the job first. You only pay when you agree on a price.',
+    '/j/',
+  );
+}
+
 function patchHtmlForRoute(html, route, dynamicSeoPages = SEO_PAGES) {
   if (route === '/j/[token]') return patchJobChatInviteHtml(html);
+  if (route === '/s/[token]') {
+    return patchPrivateChatHtml(html, 'Open your chat', 'Enter the code we send you to open this chat.', '/s/');
+  }
+  if (route === '/r/[token]') {
+    return patchPrivateChatHtml(html, 'Open your chat', 'Enter the code we send you to open this chat.', '/r/');
+  }
   const redirectTarget = REDIRECTS[route];
   if (redirectTarget) {
     writeRedirectHtml(route, redirectTarget);
