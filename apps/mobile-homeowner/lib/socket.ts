@@ -7,14 +7,20 @@ const SOCKET_URL = (() => {
 })();
 
 let socket: Socket | null = null;
+let socketToken = '';
+const reconnectHandlers = new Set<() => void>();
 
 /**
  * Initialize WebSocket connection with JWT authentication
  */
 export const initSocket = (token: string): Socket => {
-  if (socket?.connected) {
-    return socket;
+  if (socket && socketToken === token) return socket;
+  if (socket) {
+    socket.removeAllListeners();
+    socket.disconnect();
+    socket = null;
   }
+  socketToken = token;
 
   socket = io(SOCKET_URL, {
     auth: {
@@ -23,11 +29,12 @@ export const initSocket = (token: string): Socket => {
     transports: ['websocket'],
     reconnection: true,
     reconnectionDelay: 1000,
-    reconnectionAttempts: 5,
+    reconnectionAttempts: Infinity,
   });
 
   socket.on('connect', () => {
     if (__DEV__) console.log('✅ WebSocket connected');
+    reconnectHandlers.forEach((handler) => handler());
   });
 
   socket.on('disconnect', () => {
@@ -59,7 +66,19 @@ export const disconnectSocket = (): void => {
   if (socket) {
     socket.disconnect();
     socket = null;
+    socketToken = '';
   }
+};
+
+export const subscribeSocketReconnect = (handler: () => void) => {
+  reconnectHandlers.add(handler);
+  return () => reconnectHandlers.delete(handler);
+};
+
+export const emitChatPresence = (payload: { conversationId: string; tabId: string; visible: boolean }) => {
+  if (!socket?.connected) return false;
+  socket.emit('chat:presence', payload);
+  return true;
 };
 
 /**

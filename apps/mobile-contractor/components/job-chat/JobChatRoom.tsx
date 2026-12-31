@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { leaveScreen } from '@/lib/leave-screen';
 import { firstParam, knownOpenAction } from '@/lib/gc-home-links';
 import SharedRoom, { type JobChatClient } from '@buildmyhouse/shared-ui/src/job-chat/JobChatRoom';
+import { chatPresenceAdapters } from '@/lib/chat-presence';
 
 async function upload(kind: 'image' | 'video' | 'file') {
   if (kind === 'file') {
@@ -87,6 +88,7 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
       onInitialActionHandled={() => {
         router.setParams({ open: '', cardId: '' } as any);
       }}
+      presence={chatPresenceAdapters()}
     />
   );
 }

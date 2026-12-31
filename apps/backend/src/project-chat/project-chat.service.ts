@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
@@ -6,6 +6,7 @@ import { JwtAuthService } from '../auth/jwt-auth.service';
 import { EmailService } from '../email/email.service';
 import { OpenAIService } from '../openai/openai.service';
 import { WebSocketService } from '../websocket/websocket.service';
+import { ChatRemindersService } from '../chat-reminders/chat-reminders.service';
 import {
   AgreementInput,
   CONTACT_BLOCKED_LINE,
@@ -51,6 +52,7 @@ export class ProjectChatService {
     private readonly ws: WebSocketService,
     private readonly jobs: JobChatService,
     private readonly codes?: VerificationCodeService,
+    @Optional() private readonly reminders?: ChatRemindersService,
   ) {}
 
   async listContractorChats(userId: string, role: string, projectId: string) {
@@ -306,6 +308,7 @@ export class ProjectChatService {
     }
     const line = `${person?.fullName || 'A contractor'} was removed by BuildMyHouse.`;
     await this.system(groupId, adminId, line, { kind: 'group_removed', userId, reason: reason || null });
+    void this.reminders?.cancelUser(userId, groupId);
     return this.openGroup(adminId, role, projectId, groupId);
   }
 
@@ -427,6 +430,7 @@ export class ProjectChatService {
     });
     await this.prisma.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
     this.ws.emitNewMessage(conversationId, message);
+    void this.reminders?.noteMessage({ conversationId, senderId: userId, messageId: message.id, type: message.type, visibility: 'all' });
     return message;
   }
 
@@ -466,6 +470,15 @@ export class ProjectChatService {
       { kind: rewritingAgreed ? 'scope_rewritten' : 'scope_proposed', version: updated.scopeVersion },
     );
     await this.postScopeCard(updated, userId);
+    if (this.reminders) {
+      const project = await this.loadProject(row.projectId);
+      void this.reminders.noteAction({
+        conversationId: row.conversationId,
+        recipient: { userId: project.homeownerId },
+        item: { type: 'quote', id: updated.id, version: updated.scopeVersion },
+        category: row.role,
+      });
+    }
     return this.scopeView(updated, true);
   }
 
@@ -548,6 +561,13 @@ export class ProjectChatService {
       });
       await this.writeScopeStages(updated);
       await this.system(row.conversationId, userId, 'Both people approved this scope. The dashboard is ready.', { kind: 'scope_accepted' });
+      void this.reminders?.cancelItem(row.conversationId, 'quote', row.id);
+      void this.reminders?.noteAction({
+        conversationId: row.conversationId,
+        recipient: { userId: project.homeownerId },
+        item: { type: 'fund', id: row.id },
+        category: row.role,
+      });
     }
     const fresh = await this.requireContractorRow(contractorId);
     return this.scopeView(fresh, row.contractorUserId === userId);
@@ -973,6 +993,7 @@ export class ProjectChatService {
     await this.prisma.projectAdminThread.update({ where: { id: opened.id }, data: { updatedAt: new Date() } });
     this.ws.emitNewMessage(opened.conversationId, message);
     if (role !== 'admin') await this.notifyTalkAdmins(userId, opened.projectName, text);
+    void this.reminders?.noteMessage({ conversationId: opened.conversationId, senderId: userId, messageId: message.id, type: message.type, visibility: 'all' });
     return message;
   }
 
@@ -1013,6 +1034,7 @@ export class ProjectChatService {
     await this.prisma.generalAdminThread.update({ where: { id: opened.id }, data: { updatedAt: new Date() } });
     this.ws.emitNewMessage(opened.conversationId, message);
     if (role !== 'admin') await this.notifyTalkAdmins(userId, 'General', text);
+    void this.reminders?.noteMessage({ conversationId: opened.conversationId, senderId: userId, messageId: message.id, type: message.type, visibility: 'all' });
     return message;
   }
 

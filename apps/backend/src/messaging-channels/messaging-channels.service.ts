@@ -42,11 +42,11 @@ export class MessagingChannelsService {
     return result;
   }
 
-  async sendWhatsAppReminder(phoneE164: string, data: Record<string, string>): Promise<ChannelSendResult> {
+  async sendWhatsAppReminder(phoneE164: string, data: Record<string, string>, kind: 'reply' | 'action' | 'combined' = 'reply'): Promise<ChannelSendResult> {
     if (!isNigerianMobile(phoneE164)) return { ok: false, error: 'not_nigerian' };
     const reserved = await this.reserveWhatsAppRecipient(phoneE164, true);
     if (!reserved.ok) return reserved;
-    const result = await this.termii.sendWhatsAppReminder(phoneE164, data);
+    const result = await this.termii.sendWhatsAppReminder(phoneE164, data, kind);
     if (!result.ok && result.limitHit) this.logger.warn('whatsapp_limit');
     return result;
   }
@@ -68,8 +68,8 @@ export class MessagingChannelsService {
     });
   }
 
-  async sendReminderEmail(to: string, subject: string, text: string): Promise<boolean> {
-    return this.email.send({ to, subject, text, html: `<p>${text}</p>` });
+  async sendReminderEmail(to: string, subject: string, text: string, html?: string): Promise<boolean> {
+    return this.email.send({ to, subject, text, html: html || `<p>${text}</p>` });
   }
 
   async fetchStatus(messageId: string): Promise<string | null> {

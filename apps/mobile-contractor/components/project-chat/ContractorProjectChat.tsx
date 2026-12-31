@@ -38,6 +38,8 @@ import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 import { StageItemModal } from '@/components/stage-forms/StageItemModal';
 import ContractorGroupChat from '@/components/project-chat/ContractorGroupChat';
+import { useChatPresence } from '@buildmyhouse/shared-ui/src/job-chat/useChatPresence';
+import { chatPresenceAdapters } from '@/lib/chat-presence';
 import { leaveScreen } from '@/lib/leave-screen';
 import { api } from '@/lib/api';
 import { projectService } from '@/services/projectService';
@@ -116,6 +118,7 @@ export default function ContractorProjectChat({ projectId }: { projectId: string
   });
 
   const conversationId = opened?.conversationId || ownChat?.conversationId;
+  useChatPresence(conversationId, Boolean(conversationId && opened && !groupId), chatPresenceAdapters());
   const messages: Message[] = useMemo(() => opened?.messages || [], [opened?.messages]);
   const homeownerName = (project as any)?.homeowner?.fullName || 'Homeowner';
   const picture = getBackendAssetUrl((project as any)?.homeowner?.pictureUrl);

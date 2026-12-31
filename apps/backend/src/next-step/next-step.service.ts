@@ -300,11 +300,13 @@ export class NextStepService {
     const today = startOfLagosDay();
     const sent = await this.prisma.nextStepCard.count({ where: { userId, pushSent: true, updatedAt: { gte: today } } });
     if (sent >= 2) return;
+    const skipEmail = card.cardKey === 'quote_sent' || card.cardKey === 'fund_next_stage';
     await this.ws.sendNotification(userId, {
       type: `next_step_${card.cardKey}`,
       title: card.title,
       message: card.body,
       data: { cardId },
+      skipEmail,
     }).catch(() => undefined);
     await this.prisma.nextStepCard.update({ where: { id: cardId }, data: { pushSent: true } });
   }

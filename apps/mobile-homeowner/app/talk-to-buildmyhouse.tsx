@@ -22,6 +22,8 @@ import { projectChatHref } from '@/lib/project-open';
 import { leaveScreen } from '@/lib/leave-screen';
 import { chatBackHref } from '@/lib/home-chips';
 import { useAllProjects } from '@/hooks';
+import { useChatPresence } from '@buildmyhouse/shared-ui/src/job-chat/useChatPresence';
+import { chatPresenceAdapters } from '@/lib/chat-presence';
 
 export default function TalkToBuildMyHouseScreen() {
   const router = useRouter();
@@ -56,6 +58,7 @@ export default function TalkToBuildMyHouseScreen() {
   });
 
   const talkMessageCount = talkQuery.data?.messages?.length || 0;
+  useChatPresence(talkQuery.data?.conversationId, Boolean(talkQuery.data?.conversationId), chatPresenceAdapters());
 
   useEffect(() => {
     const mark = general ? projectChatService.markGeneralTalkRead() : projectChatService.markTalkRead(projectId);

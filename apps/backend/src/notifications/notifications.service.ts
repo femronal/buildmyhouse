@@ -12,7 +12,7 @@ export class NotificationsService {
     private readonly emailService: EmailService,
   ) {}
 
-  async createForUser(userId: string, dto: CreateNotificationDto) {
+  async createForUser(userId: string, dto: CreateNotificationDto, options?: { skipEmail?: boolean }) {
     const notification = await this.prisma.notification.create({
       data: {
         userId,
@@ -25,7 +25,7 @@ export class NotificationsService {
 
     // Fire-and-forget delivery channels; DB persistence is the source of truth.
     void this.dispatchPush(userId, dto);
-    void this.dispatchEmail(userId, dto);
+    if (!options?.skipEmail) void this.dispatchEmail(userId, dto);
 
     return notification;
   }

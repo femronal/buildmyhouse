@@ -28,6 +28,8 @@ import { prepareImageForUpload } from "@/lib/image-upload";
 import { friendlyUploadError } from "@/lib/upload-rules";
 import { projectChatService } from "@/services/projectChatService";
 import ContractorProjectChat from "@/components/project-chat/ContractorProjectChat";
+import { useChatPresence } from "@buildmyhouse/shared-ui/src/job-chat/useChatPresence";
+import { chatPresenceAdapters } from "@/lib/chat-presence";
 
 function getExtensionFromName(name?: string | null) {
   if (!name) return '';
@@ -103,6 +105,7 @@ function ContractorChatInbox() {
     enabled: !!currentUser?.id && (!!ownChat?.conversationId || (!!userId && userId !== currentUser.id)),
   });
   const chatParticipant = conversation?.participants?.find((p) => p.id === userId);
+  useChatPresence(conversation?.id, Boolean(conversation?.id), chatPresenceAdapters());
   const displayName = chatParticipant?.fullName || userName || 'User';
 
   // Fetch project details if projectId is provided

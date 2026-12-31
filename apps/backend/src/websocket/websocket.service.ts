@@ -65,9 +65,11 @@ export class WebSocketService {
     title: string;
     message: string;
     data?: any;
+    skipEmail?: boolean;
   }) {
-    await this.notificationsService.createForUser(userId, notification);
-    this.gateway.emitUserNotification(userId, notification);
+    const { skipEmail, ...stored } = notification;
+    await this.notificationsService.createForUser(userId, stored, { skipEmail });
+    this.gateway.emitUserNotification(userId, stored);
   }
 
   async sendNotificationToUsers(userIds: string[], notification: {

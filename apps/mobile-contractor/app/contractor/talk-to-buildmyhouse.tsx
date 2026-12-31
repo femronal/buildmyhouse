@@ -1,6 +1,8 @@
 import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
+import { useChatPresence } from '@buildmyhouse/shared-ui/src/job-chat/useChatPresence';
+import { chatPresenceAdapters } from '@/lib/chat-presence';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -37,6 +39,7 @@ export default function ContractorTalkScreen() {
     enabled: !!projectId,
     refetchInterval: 4000,
   });
+  useChatPresence(data?.conversationId, Boolean(data?.conversationId), chatPresenceAdapters());
   const { data: disputes = [] } = useQuery({
     queryKey: ['stage-disputes', projectId],
     queryFn: () => projectChatService.stageDisputes(projectId),

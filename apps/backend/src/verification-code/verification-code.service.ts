@@ -16,7 +16,7 @@ import {
 } from './chat-code';
 import { isNigerianMobile, maskEmail, maskPhone, realEmail, toE164 } from './phone';
 
-export type LinkKind = 'job_invitation' | 'job_sign_in' | 'project_invite' | 'project_access' | 'start' | 'profile_phone' | 'backup_phone';
+export type LinkKind = 'job_invitation' | 'job_sign_in' | 'project_invite' | 'project_access' | 'start' | 'profile_phone' | 'backup_phone' | 'reminder';
 export type CodeChannel = 'whatsapp' | 'sms' | 'email';
 
 export type ContactSnapshot = {
@@ -285,7 +285,23 @@ export class VerificationCodeService {
     const status = String(payload.status || '');
     if (!messageId) return { ok: true };
     const send = await this.prisma.verificationSend.findFirst({ where: { providerMessageId: messageId } });
-    if (!send) return { ok: true };
+    if (!send) {
+      if (this.prisma.chatReminderSend?.findFirst) {
+        const reminderSend = await this.prisma.chatReminderSend.findFirst({ where: { providerMessageId: messageId } });
+        if (reminderSend) {
+          const deliveredReminder = /delivered/i.test(status);
+          const failedReminder = /fail|reject|expired|dnd/i.test(status);
+          if (deliveredReminder) {
+            await this.prisma.chatReminderSend.update({ where: { id: reminderSend.id }, data: { status: 'delivered', fallbackDueAt: null } });
+          } else if (failedReminder && reminderSend.status !== 'delivered' && reminderSend.channel === 'whatsapp') {
+            await this.prisma.chatReminderSend.update({ where: { id: reminderSend.id }, data: { status: 'failed', fallbackDueAt: new Date() } });
+          } else if (reminderSend.status !== 'delivered') {
+            await this.prisma.chatReminderSend.update({ where: { id: reminderSend.id }, data: { status: status || reminderSend.status } });
+          }
+        }
+      }
+      return { ok: true };
+    }
     const delivered = /delivered/i.test(status);
     const failed = /fail|reject|expired|dnd/i.test(status);
     if (delivered) {

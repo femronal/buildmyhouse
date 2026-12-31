@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, ForbiddenException, BadRequestException,
 import { PrismaClient } from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
 import { WebSocketService } from '../websocket/websocket.service';
+import { ChatRemindersService } from '../chat-reminders/chat-reminders.service';
 import { StripeService } from '../payments/services/stripe.service';
 import { PaymentsService } from '../payments/services/payments.service';
 import { CreateProjectDto } from './dto/create-project.dto';
@@ -134,6 +135,7 @@ export class ProjectsService {
     @Optional() private readonly referrals?: ReferralsService,
     @Optional() private readonly openai?: OpenAIService,
     @Optional() private readonly funding?: FundingService,
+    @Optional() private readonly reminders?: ChatRemindersService,
   ) {}
 
   private async referralCreateFields(
@@ -1364,6 +1366,14 @@ export class ProjectsService {
       return { outcome: 'ready_for_contractor' as const, message: 'This stage is funded. Your contractor can start it.', stageStart: null };
     }
     const amountDue = Number(stage.depositDue ?? stage.estimatedCost) || 0;
+    if (scope.conversationId && project.homeownerId) {
+      void this.reminders?.noteAction({
+        conversationId: scope.conversationId,
+        recipient: { userId: project.homeownerId },
+        item: { type: 'fund', id: stage.id },
+        category: scope.role,
+      });
+    }
     return {
       outcome: 'waiting_for_confirmation' as const,
       message: `Send the amount for ${stage.name} to the payment account, then email the receipt. BuildMyHouse opens the stage after the payment is confirmed.`,
@@ -1396,6 +1406,7 @@ export class ProjectsService {
         },
       });
     }
+    if (scope.conversationId) void this.reminders?.cancelItem(scope.conversationId, 'fund', stage.id);
     return { stageStart: { stageId: stage.id, stageName: stage.name, amountDue: due, funded: true } };
   }
 
@@ -1532,7 +1543,22 @@ export class ProjectsService {
         title: 'Fund the next stage',
         message: `${gcFirst} wants to start ${stageName} on "${project.name}". Send ${amountLabel} for this stage to the payment account, then email the receipt.`,
         data: { projectId, stageId, ctaLabel: 'Open project' },
+        skipEmail: true,
       });
+      const contractorRow = extraScope || (this.prisma.projectContractor?.findFirst
+        ? await this.prisma.projectContractor.findFirst({
+          where: { projectId, contractorUserId: project.generalContractorId || undefined },
+        })
+        : null);
+      if (contractorRow?.conversationId) {
+        void this.reminders?.noteAction({
+          conversationId: contractorRow.conversationId,
+          recipient: { userId: project.homeownerId },
+          item: { type: 'fund', id: stageId },
+          senderName: project.generalContractor?.fullName,
+          category: contractorRow.role,
+        });
+      }
       const adminProjectUrl = `${resolveAdminAppBaseUrl(this.configService, {
         env: this.configService.get<string>('NODE_ENV') || process.env.NODE_ENV,
         warn: (message) => this.logger.warn(message),
@@ -1631,6 +1657,12 @@ export class ProjectsService {
       }
     }
     await this.notifyIfStageJustFunded(projectId);
+    const fundedChat = requested?.projectContractorId && this.prisma.projectContractor?.findUnique
+      ? await this.prisma.projectContractor.findUnique({ where: { id: requested.projectContractorId } })
+      : this.prisma.projectContractor?.findFirst
+        ? await this.prisma.projectContractor.findFirst({ where: { projectId, contractorUserId: project.generalContractorId || undefined } })
+        : null;
+    if (fundedChat?.conversationId) void this.reminders?.cancelItem(fundedChat.conversationId, 'fund', stageId);
     const fresh = await this.prisma.project.findUnique({
       where: { id: projectId },
       include: {
@@ -2476,6 +2508,21 @@ export class ProjectsService {
       message,
       data: { projectId, stageId, ctaUrl: stageUrl, ctaLabel: 'Review evidence' },
     });
+    const reviewChat = stage.projectContractorId && this.prisma.projectContractor?.findUnique
+      ? await this.prisma.projectContractor.findUnique({ where: { id: stage.projectContractorId } })
+      : this.prisma.projectContractor?.findFirst
+        ? await this.prisma.projectContractor.findFirst({
+          where: { projectId, contractorUserId: stage.project.generalContractorId || undefined },
+        })
+        : null;
+    if (reviewChat?.conversationId) {
+      void this.reminders?.noteAction({
+        conversationId: reviewChat.conversationId,
+        recipient: { userId: stage.project.homeownerId },
+        item: { type: 'review', id: stageId },
+        category: reviewChat.role,
+      });
+    }
     return updated;
   }
 
@@ -2555,6 +2602,14 @@ export class ProjectsService {
       wasProjectComplete,
     });
     if (isLastStage) await this.evaluatePartnerCommission(params.projectId);
+    const approvedChat = stage.projectContractorId && this.prisma.projectContractor?.findUnique
+      ? await this.prisma.projectContractor.findUnique({ where: { id: stage.projectContractorId } })
+      : this.prisma.projectContractor?.findFirst
+        ? await this.prisma.projectContractor.findFirst({
+          where: { projectId: params.projectId, contractorUserId: stage.project.generalContractorId || undefined },
+        })
+        : null;
+    if (approvedChat?.conversationId) void this.reminders?.cancelItem(approvedChat.conversationId, 'review', params.stageId);
 
     const homeownerFirst = String(stage.project.homeowner?.fullName || 'The homeowner').trim().split(' ')[0];
     const approvalMessage = `${homeownerFirst} approved ${stage.name}`;
@@ -2753,7 +2808,7 @@ export class ProjectsService {
       );
     }
     const email = String(params.email || '').trim();
-    if (!email) return;
+    if (!email || params.type === 'stage_pending_approval') return;
     try {
       await this.emailService.sendNotificationEmail({
         to: email,

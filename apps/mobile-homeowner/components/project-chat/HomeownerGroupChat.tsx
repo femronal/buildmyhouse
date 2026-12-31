@@ -13,6 +13,8 @@ import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 import { projectChatHref, projectGroupChatHref, talkToBuildMyHouseHref } from '@/lib/project-open';
 import { leaveScreen } from '@/lib/leave-screen';
+import { useChatPresence } from '@buildmyhouse/shared-ui/src/job-chat/useChatPresence';
+import { chatPresenceAdapters } from '@/lib/chat-presence';
 
 export default function HomeownerGroupChat({
   projectId,
@@ -50,6 +52,7 @@ export default function HomeownerGroupChat({
   });
 
   const conversationId = opened?.conversationId || groupId;
+  useChatPresence(opened?.conversationId, Boolean(opened?.conversationId), chatPresenceAdapters());
   const switcherChats = useMemo(() => ([
     ...(listed?.chats || []).map((chat: any) => ({
       id: chat.id,

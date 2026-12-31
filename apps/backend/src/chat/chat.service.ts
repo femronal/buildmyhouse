@@ -1,6 +1,7 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { WebSocketService } from '../websocket/websocket.service';
+import { ChatRemindersService } from '../chat-reminders/chat-reminders.service';
 import { canUseConversation } from './conversation-access';
 import {
   CONTACT_BLOCKED_LINE,
@@ -25,7 +26,10 @@ import {
 export class ChatService {
   private prisma = new PrismaClient();
 
-  constructor(private readonly wsService: WebSocketService) {}
+  constructor(
+    private readonly wsService: WebSocketService,
+    @Optional() private readonly reminders?: ChatRemindersService,
+  ) {}
 
   /**
    * Send a message and emit real-time update
@@ -149,10 +153,18 @@ export class ChatService {
             projectId: conversation.projectId,
             groupId: conversation.kind === 'group' ? conversation.id : undefined,
           },
+          skipEmail: true,
         });
       });
     }
 
+    void this.reminders?.noteMessage({
+      conversationId,
+      senderId,
+      messageId: message.id,
+      type: message.type,
+      visibility: message.visibility,
+    });
     return outgoing;
   }
 

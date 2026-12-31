@@ -229,6 +229,9 @@ model User {
   backupNigerianPhoneVerifiedAt DateTime?
   preferredChannel             String?
   preferredChannelSetManually  Boolean   @default(false)
+  remindersPaused              Boolean   @default(false)
+  remindersPausedByAdminId     String?
+  remindersPausedAt            DateTime?
   address                      String?
   city                         String?
   state                        String?
@@ -6169,4 +6172,105 @@ model ProjectAccessDevice {
 
   @@index([linkId, secretHash])
   @@map("project_access_devices")
+}
+
+model ChatPresence {
+  id             String   @id @default(uuid())
+  userId         String
+  conversationId String
+  lastSeenAt     DateTime
+  activeUntil    DateTime
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, conversationId])
+  @@index([conversationId, activeUntil])
+  @@map("chat_presence")
+}
+
+model ChatPresenceTab {
+  id             String   @id @default(uuid())
+  userId         String
+  conversationId String
+  tabId          String
+  socketId       String?
+  visible        Boolean  @default(false)
+  lastHeartbeatAt DateTime
+  leftAt         DateTime?
+
+  @@unique([userId, conversationId, tabId])
+  @@index([socketId])
+  @@map("chat_presence_tabs")
+}
+
+model ChatReminder {
+  id              String    @id @default(uuid())
+  userId          String?
+  invitationId    String?
+  conversationId  String
+  startedAt       DateTime
+  status          String    @default("active")
+  nextNumber      Int       @default(1)
+  sentCount       Int       @default(0)
+  due1At          DateTime
+  due2At          DateTime
+  due3At          DateTime
+  nextDueAt       DateTime
+  leaseUntil      DateTime?
+  pendingItems    Json
+  lastSenderName  String?
+  category        String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  sends ChatReminderSend[]
+
+  @@index([status, nextDueAt])
+  @@index([userId, conversationId, status])
+  @@index([invitationId, conversationId, status])
+  @@map("chat_reminders")
+}
+
+model ChatReminderSend {
+  id                 String    @id @default(uuid())
+  reminderIds        Json
+  userId             String?
+  channel            String
+  templateKind       String
+  providerMessageId  String?
+  status             String
+  reason             String?
+  uniqueKey          String    @unique
+  fallbackDueAt      DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  reminder ChatReminder? @relation(fields: [reminderId], references: [id], onDelete: SetNull)
+  reminderId String?
+
+  @@index([providerMessageId])
+  @@index([userId, createdAt])
+  @@index([fallbackDueAt])
+  @@map("chat_reminder_sends")
+}
+
+model ReminderLink {
+  id              String    @id @default(uuid())
+  tokenHash       String    @unique
+  userId          String?
+  invitationId    String?
+  conversationIds Json
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  deviceSecretHash String?
+  codeVerifiedAt  DateTime?
+  codeExpiresAt   DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([userId])
+  @@map("reminder_links")
+}
+
+model ChatReminderMeta {
+  id        String   @id
+  startedAt DateTime
 }

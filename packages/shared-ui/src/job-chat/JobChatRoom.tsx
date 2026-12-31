@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import PinDrop from './PinDrop';
 import { NextStepCard, ShowMeHowSheet, type ChatTheme } from './chat-chrome';
+import { useChatPresence, type PresenceAdapters } from './useChatPresence';
 
 export type JobChatClient = {
   get: (path: string) => Promise<any>;
@@ -80,6 +81,7 @@ type Thread = {
   ended?: boolean;
   line?: string;
   id: string;
+  conversationId?: string;
   title?: string;
   serviceCategory?: string;
   area?: string;
@@ -225,7 +227,7 @@ const STARTER_STAGES: StageDraft[] = [
   { name: 'The work and handover', amount: '', duration: 'As agreed', doneWhen: 'The agreed work is finished and the homeowner has checked it.' },
 ];
 
-export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify, onMoreWork, onBack, onContactPreference, onSessionExpired, sessionExpiredLine, theme = 'light', initialAction, onInitialActionHandled }: {
+export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVerify, onMoreWork, onBack, onContactPreference, onSessionExpired, sessionExpiredLine, theme = 'light', initialAction, onInitialActionHandled, presence }: {
   jobId: string;
   client: JobChatClient;
   projectPath?: (projectId: string, contractorId?: string | null) => string;
@@ -239,10 +241,12 @@ export default function JobChatRoom({ jobId, client, projectPath, onUpload, onVe
   theme?: ChatTheme;
   initialAction?: { open?: string | null; cardId?: string | null };
   onInitialActionHandled?: () => void;
+  presence?: PresenceAdapters | null;
 }) {
   const styles = useMemo(() => roomStyles(theme), [theme]);
   const scrollRef = useRef<ScrollView>(null);
   const [thread, setThread] = useState<Thread | null>(null);
+  useChatPresence(thread?.conversationId, Boolean(thread?.conversationId && thread.viewerRole !== 'admin'), presence);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
   const [blocked, setBlocked] = useState('');

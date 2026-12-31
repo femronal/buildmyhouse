@@ -39,6 +39,8 @@ import { leaveScreen } from '@/lib/leave-screen';
 import { api } from '@/lib/api';
 import { chatBackHref } from '@/lib/home-chips';
 import HomeownerGroupChat from '@/components/project-chat/HomeownerGroupChat';
+import { useChatPresence } from '@buildmyhouse/shared-ui/src/job-chat/useChatPresence';
+import { chatPresenceAdapters } from '@/lib/chat-presence';
 
 export default function ChatScreenPage() {
   const router = useRouter();
@@ -93,6 +95,7 @@ export default function ChatScreenPage() {
   });
 
   const conversationId = opened?.conversationId || selected?.conversationId;
+  useChatPresence(conversationId, Boolean(conversationId && opened && !groupId), chatPresenceAdapters());
   const messages: Message[] = opened?.messages || [];
   const name = selected?.name || (project as any)?.generalContractor?.fullName || 'Contractor';
   const picture = getBackendAssetUrl(selected?.pictureUrl || (selected?.isPrimary ? (project as any)?.generalContractor?.pictureUrl : undefined));

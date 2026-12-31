@@ -44,6 +44,7 @@ import { InboxModule } from './inbox/inbox.module';
 import { NextStepModule } from './next-step/next-step.module';
 import { MessagingChannelsModule } from './messaging-channels/messaging-channels.module';
 import { VerificationCodeModule } from './verification-code/verification-code.module';
+import { ChatRemindersModule } from './chat-reminders/chat-reminders.module';
 
 @Module({
   imports: [
@@ -99,6 +100,7 @@ import { VerificationCodeModule } from './verification-code/verification-code.mo
     NextStepModule,
     MessagingChannelsModule,
     VerificationCodeModule,
+    ChatRemindersModule,
   ],
   controllers: [],
   providers: [

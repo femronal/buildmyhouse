@@ -11,6 +11,8 @@ import { getBackendAssetUrl } from '@/lib/image';
 import { friendlyUploadError } from '@/lib/upload-rules';
 import { pickProjectChatAttachment } from '@/lib/project-chat-attach';
 import { leaveScreen } from '@/lib/leave-screen';
+import { useChatPresence } from '@buildmyhouse/shared-ui/src/job-chat/useChatPresence';
+import { chatPresenceAdapters } from '@/lib/chat-presence';
 
 const THEME = 'dark' as const;
 
@@ -48,6 +50,7 @@ export default function ContractorGroupChat({
   });
 
   const conversationId = opened?.conversationId || groupId;
+  useChatPresence(opened?.conversationId, Boolean(opened?.conversationId && !opened?.removed), chatPresenceAdapters());
   const ownChat = (listed?.chats || [])[0];
   const homeownerName = (project as any)?.homeowner?.fullName || 'Homeowner';
   const switcherChats = useMemo(() => ([

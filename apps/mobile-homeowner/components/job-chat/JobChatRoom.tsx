@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { prepareImageForUpload } from '@/lib/image-upload';
 import { leaveScreen } from '@/lib/leave-screen';
 import SharedRoom, { type JobChatClient } from '@buildmyhouse/shared-ui/src/job-chat/JobChatRoom';
+import { chatPresenceAdapters } from '@/lib/chat-presence';
 
 async function upload(kind: 'image' | 'video' | 'file') {
   if (kind === 'file') {
@@ -85,6 +86,7 @@ export default function JobChatRoom({ jobId }: { jobId: string }) {
         });
       }}
       theme="light"
+      presence={chatPresenceAdapters()}
     />
   );
 }

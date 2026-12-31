@@ -8,13 +8,14 @@ import {
   ConnectedSocket,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { Logger, UnauthorizedException } from '@nestjs/common';
+import { Logger, Optional, UnauthorizedException } from '@nestjs/common';
 import { JwtAuthService, JWTPayload } from '../auth/jwt-auth.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { canUseConversation } from '../chat/conversation-access';
 import { groupContactsOpen, isActiveGroupMember } from '../chat/group-chat';
 import { blocksSplitNumbers, contactAction, detectContact } from '../job-chat/job-chat.policy';
 import { deviceSessionStillOpen } from '../verification-code/chat-code';
+import { ChatPresenceService } from '../chat-reminders/chat-presence.service';
 
 const isProduction = process.env.NODE_ENV === 'production';
 const websocketAllowedOrigins = (process.env.ALLOWED_ORIGINS || '')
@@ -46,6 +47,7 @@ export class WebSocketGateway
   constructor(
     private readonly jwtAuthService: JwtAuthService,
     private readonly prisma: PrismaService,
+    @Optional() private readonly presence?: ChatPresenceService,
   ) {}
 
   async handleConnection(client: Socket) {
@@ -119,6 +121,29 @@ export class WebSocketGateway
     // Clean up maps
     this.socketUserMap.delete(client.id);
     this.socketPayloadMap.delete(client.id);
+    void this.presence?.leaveSocket(client.id).catch(() => undefined);
+  }
+
+  @SubscribeMessage('chat:presence')
+  async handleChatPresence(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { conversationId: string; tabId: string; visible: boolean },
+  ) {
+    const userId = (client as any).userId as string | undefined;
+    if (!userId || !this.presence) return { event: 'error', message: 'Not authenticated' };
+    try {
+      await this.presence.heartbeat({
+        userId,
+        role: (client as any).userPayload?.role,
+        conversationId: data.conversationId,
+        tabId: data.tabId,
+        visible: Boolean(data.visible),
+        socketId: client.id,
+      });
+      return { event: 'chat:presence', ok: true };
+    } catch (error) {
+      return { event: 'error', message: error instanceof Error ? error.message : 'This chat is not yours.' };
+    }
   }
 
   // Join project room for real-time updates

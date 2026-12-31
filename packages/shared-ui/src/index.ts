@@ -10,6 +10,8 @@ export {
 } from './components/verification-code';
 export { default as JobChatRoom } from './job-chat/JobChatRoom';
 export type { JobChatClient } from './job-chat/JobChatRoom';
+export { useChatPresence } from './job-chat/useChatPresence';
+export type { PresenceAdapters } from './job-chat/useChatPresence';
 export { GroupChatRoom } from './job-chat/group-chat-room';
 export type { GroupChatMessage, GroupMember, GroupSwitcherChat } from './job-chat/group-chat-room';
 export {

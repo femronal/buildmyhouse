@@ -65,6 +65,15 @@ describe('homeowner chat codes', () => {
     expect(read('../app/email-login.tsx')).toContain('/access/${accessToken}');
   });
 
+  it('opens a reminder link only after the code step on a new device', () => {
+    const page = read('../app/r/[token].tsx');
+    expect(page).toContain('VerificationCodeStep');
+    expect(page).toContain('no-referrer');
+    expect(page).toContain('reminderPreview');
+    expect(page).toContain('openReminderLink');
+    expect(page).not.toContain('storeAuthToken(preview');
+  });
+
   it('lets the person change how we contact them from profile and chat', () => {
     expect(read('../app/profile.tsx')).toContain('How we contact you');
     expect(read('../app/contact-preference.tsx')).toContain('/auth/me/channels');

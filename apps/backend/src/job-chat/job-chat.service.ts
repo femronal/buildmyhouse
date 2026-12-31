@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import * as bcrypt from 'bcryptjs';
@@ -10,6 +10,7 @@ import { WebSocketService } from '../websocket/websocket.service';
 import { VerificationCodeService, CodeChannel } from '../verification-code/verification-code.service';
 import { CHAT_CODE_ENFORCED, DEVICE_CODE_TTL_MS } from '../verification-code/chat-code';
 import { contactsForJobInvite } from './job-chat.contacts';
+import { ChatRemindersService } from '../chat-reminders/chat-reminders.service';
 import {
   CONTRACTOR_EMAIL_CODE,
   CONTRACTOR_EMAIL_LINE,
@@ -115,6 +116,7 @@ export class JobChatService {
     private readonly ws: WebSocketService,
     private readonly openai: OpenAIService,
     private readonly codes?: VerificationCodeService,
+    @Optional() private readonly reminders?: ChatRemindersService,
   ) {}
 
   async create(adminId: string, input: {
@@ -221,6 +223,8 @@ export class JobChatService {
         link: providerLink,
       });
     }
+    void this.reminders?.queueLatestInvite(job.id, 'homeowner');
+    if (providerInvite) void this.reminders?.queueLatestInvite(job.id, 'provider');
     return {
       id: job.id,
       reference: job.reference,
@@ -325,6 +329,7 @@ export class JobChatService {
       photoCount: 0,
       link: providerLink,
     });
+    void this.reminders?.queueLatestInvite(job.id, 'provider');
     return { id: job.id, providerLink, status: job.status };
   }
 
@@ -1494,6 +1499,7 @@ export class JobChatService {
       link,
     });
     await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'reassignment_started', actorId: adminId, payload: { providerUserId: input.providerUserId || null } } });
+    void this.reminders?.queueLatestInvite(jobId, 'provider');
     return { providerLink: link, providerWhatsapp: this.whatsappTo(phone, `${job.title} in ${job.city}. ${link}`) };
   }
 
@@ -1583,6 +1589,9 @@ export class JobChatService {
     if (type === 'text' || type === 'image' || type === 'file') {
       await this.notice(job, 'message', 'New message in your job chat', `${job.title}: you have a new message.`, userId);
     }
+    if ((type || 'text') !== 'system' && (type || 'text') !== 'card') {
+      void this.reminders?.noteMessage({ conversationId: job.conversationId, senderId: userId, messageId: message.id, type: message.type, visibility: 'all' });
+    }
     return { ok: true, messageId: message.id, suggestDecline: viewer.role === 'provider' && type === 'text' && suggestsDecline(content) };
   }
 
@@ -1652,6 +1661,15 @@ export class JobChatService {
     await this.prisma.jobChat.update({ where: { id: jobId }, data: { status: 'awaiting_approval', inspectionChoice: normalized.inspectionChoice, inspectionFee: normalized.inspectionFee } });
     await this.system(jobId, job.conversationId, userId, 'An agreement draft is ready to check.', 'system', { kind: `agreement_v${agreement.version}` });
     await this.notice(job, 'agreement', 'An agreement is ready', `${job.title}: an agreement is ready to check.`);
+    if (job.homeownerUserId) {
+      void this.reminders?.noteAction({
+        conversationId: job.conversationId,
+        recipient: { userId: job.homeownerUserId },
+        item: { type: 'quote', id: agreement.id, version: agreement.version },
+        senderName: 'Someone',
+        category: job.serviceCategory,
+      });
+    }
     return agreement;
   }
 
@@ -1847,6 +1865,15 @@ export class JobChatService {
       });
       await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'agreement_accepted', actorId: userId, payload: { version: agreement.version } } });
       await this.notice(job, 'agreement_accepted', 'The agreement is accepted', `${job.title}: both people accepted the agreement.`);
+      if (job.homeownerUserId) {
+        void this.reminders?.noteAction({
+          conversationId: job.conversationId,
+          recipient: { userId: job.homeownerUserId },
+          item: { type: 'fund', id: agreement.id, version: agreement.version },
+          category: job.serviceCategory,
+        });
+      }
+      void this.reminders?.cancelItem(job.conversationId, 'quote', agreement.id);
     }
     return { ok: true, bothApproved: both };
   }
@@ -2064,6 +2091,7 @@ export class JobChatService {
       return project.id;
     });
     if (projectId) await this.copyJobChatIntoProject(job, projectId);
+    void this.reminders?.cancelItem(job.conversationId, 'fund', (await this.acceptedAgreement(jobId).catch(() => null))?.id || jobId);
     await this.notice(job, 'payment', 'A payment was confirmed', `${job.title}: the first stage payment was confirmed.`);
     await this.notice(job, 'project', 'The project is open', `${job.title} is now a BuildMyHouse project.`);
     return { projectId, duplicate: false };
@@ -2073,6 +2101,7 @@ export class JobChatService {
     const job = await this.load(jobId);
     await this.prisma.jobChat.update({ where: { id: jobId }, data: { status: 'closed', closedAt: new Date() } });
     await this.system(jobId, job.conversationId, adminId, 'This job chat is closed.');
+    void this.reminders?.cancelConversation(job.conversationId);
     return { ok: true };
   }
 
@@ -2141,6 +2170,7 @@ export class JobChatService {
     await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'invitation_reissued', actorId: adminId || null, payload: { role } } });
     const link = this.link(issued.token, role);
     await this.mail(email, 'Your BuildMyHouse job chat', `Open this link and enter the code we send you:\n\n${link}\n\nThis link is only for you. Please do not forward it.`);
+    void this.reminders?.queueLatestInvite(jobId, role);
     return { link, whatsapp: this.whatsapp(`${job.title}: ${link}`) };
   }
 
@@ -2210,6 +2240,7 @@ export class JobChatService {
     const fee = inspectionOffer(distance, job.inspectionFee ?? null);
     return {
       id: job.id,
+      conversationId: job.conversationId,
       reference: job.reference,
       title: job.title,
       serviceCategory: job.serviceCategory,
@@ -2408,6 +2439,7 @@ export class JobChatService {
     await this.system(job.id, job.conversationId, sender, REPLACEMENT_LINE, 'system', { kind: 'finding_replacement' });
     await this.prisma.jobChatEvent.create({ data: { jobChatId: job.id, type: 'provider_left', actorId: userId, payload: { reason } } });
     await this.notice(job, 'replacement', 'Finding another artisan', REPLACEMENT_LINE, userId);
+    void this.reminders?.cancelUser(userId, job.conversationId);
   }
 
   private async ensureParticipant(jobId: string, userId: string, role: string, pendingProvider: boolean) {
@@ -2663,6 +2695,7 @@ export class JobChatService {
         createdAt: new Date(firstAt.getTime() - 1000),
       },
     });
+    void this.reminders?.cancelConversation(job.conversationId);
   }
 
   private async paymentAccount() {
@@ -2692,6 +2725,7 @@ export class JobChatService {
         title: 'New message',
         message: 'You have a new message in your job chat.',
         data: { jobChatId: job.id },
+        skipEmail: true,
       }).catch(() => undefined);
     }
   }
@@ -2836,13 +2870,15 @@ export class JobChatService {
     const participants = job.participants || (await this.prisma.jobParticipant.findMany({ where: { jobChatId: job.id } }));
     for (const participant of participants) {
       if (participant.leftAt || participant.userId === exceptUserId) continue;
+      const covered = ['message', 'agreement', 'agreement_accepted', 'reminder'].includes(type);
       const user = await this.prisma.user.findUnique({ where: { id: participant.userId }, select: { email: true } });
-      await this.mail(user?.email, subject, text);
+      if (!covered) await this.mail(user?.email, subject, text);
       await this.ws.sendNotification(participant.userId, {
         type: `job_chat_${type}`,
         title: subject,
         message: text,
         data: { jobChatId: job.id },
+        skipEmail: covered,
       }).catch(() => undefined);
     }
   }
@@ -2888,7 +2924,7 @@ export class JobChatService {
 
   async remind(adminId: string, jobId: string) {
     const job = await this.load(jobId);
-    await this.notice(job, 'reminder', 'A job chat is waiting', `${job.title} is waiting for a reply.`);
+    await this.reminders?.manual(jobId);
     await this.prisma.jobChatEvent.create({ data: { jobChatId: jobId, type: 'reminder_sent', actorId: adminId } });
     return { ok: true };
   }

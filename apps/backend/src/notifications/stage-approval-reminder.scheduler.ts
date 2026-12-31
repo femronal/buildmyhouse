@@ -58,17 +58,6 @@ export class StageApprovalReminderScheduler {
             data: { projectId: stage.projectId, stageId: stage.id, ctaUrl: stageUrl, ctaLabel: 'Review evidence' },
           },
         });
-        const email = String(homeowner.email || '').trim();
-        if (email) {
-          await this.emailService.sendNotificationEmail({
-            to: email,
-            recipientName: homeowner.fullName || undefined,
-            notificationType: 'stage_approval_reminder',
-            title: 'Review stage evidence',
-            message: REMINDER_COPY,
-            data: { projectId: stage.projectId, stageId: stage.id, ctaUrl: stageUrl, ctaLabel: 'Review evidence' },
-          });
-        }
         await this.prisma.stage.update({
           where: { id: stage.id },
           data: {

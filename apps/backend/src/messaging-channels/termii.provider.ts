@@ -24,8 +24,8 @@ export class TermiiProvider implements MessageChannelProvider {
     return this.configured() && Boolean(this.senderId());
   }
 
-  reminderReady(): boolean {
-    return this.configured() && Boolean(this.deviceId() && this.reminderTemplateId());
+  reminderReady(kind: 'reply' | 'action' | 'combined' = 'reply'): boolean {
+    return this.configured() && Boolean(this.deviceId() && this.reminderTemplateId(kind));
   }
 
   async sendWhatsAppCode(phoneE164: string, code: string): Promise<ChannelSendResult> {
@@ -49,13 +49,13 @@ export class TermiiProvider implements MessageChannelProvider {
     });
   }
 
-  async sendWhatsAppReminder(phoneE164: string, data: Record<string, string>): Promise<ChannelSendResult> {
-    if (!this.reminderReady()) return { ok: false, error: 'reminder_unconfigured' };
+  async sendWhatsAppReminder(phoneE164: string, data: Record<string, string>, kind: 'reply' | 'action' | 'combined' = 'reply'): Promise<ChannelSendResult> {
+    if (!this.reminderReady(kind)) return { ok: false, error: 'reminder_unconfigured' };
     return this.post('/api/send/template', {
       api_key: this.apiKey(),
       phone_number: termiiDestination(phoneE164),
       device_id: this.deviceId(),
-      template_id: this.reminderTemplateId(),
+      template_id: this.reminderTemplateId(kind),
       data,
     });
   }
@@ -134,8 +134,13 @@ export class TermiiProvider implements MessageChannelProvider {
     return String(process.env.TERMII_WHATSAPP_AUTH_TEMPLATE_ID || '').trim();
   }
 
-  private reminderTemplateId(): string {
-    return String(process.env.TERMII_WHATSAPP_REMINDER_TEMPLATE_ID || '').trim();
+  private reminderTemplateId(kind: 'reply' | 'action' | 'combined' = 'reply'): string {
+    const named = kind === 'action'
+      ? process.env.TERMII_WHATSAPP_ACTION_TEMPLATE_ID
+      : kind === 'combined'
+        ? process.env.TERMII_WHATSAPP_COMBINED_TEMPLATE_ID
+        : process.env.TERMII_WHATSAPP_REPLY_TEMPLATE_ID;
+    return String(named || process.env.TERMII_WHATSAPP_REMINDER_TEMPLATE_ID || '').trim();
   }
 
   private senderId(): string {
