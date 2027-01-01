@@ -77,7 +77,7 @@ describe('contractor project chat cards', () => {
     expect(room).toContain('bank_blocked');
     expect(invite).toContain('Open this link and enter the code we send you');
     expect(invite).toContain('VerificationCodeStep');
-    expect(read('app/j/[token].tsx')).toContain('Opening your chat');
+    expect(read('app/j/[token].tsx')).toContain('ArtisanJobEntry');
     expect(read('app/j/[token].tsx')).toContain('/reopen');
     expect(read('app/j/[token].tsx')).not.toContain('/claim');
     expect(read('app/s/[token].tsx')).toContain('/job-chats/sign-in/');

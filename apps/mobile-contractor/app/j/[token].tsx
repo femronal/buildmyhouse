@@ -6,6 +6,7 @@ import { api, API_BASE_URL } from '@/lib/api';
 import { getAuthToken, storeAuthToken } from '@/lib/auth';
 import { jobInviteDeviceSecret, rememberJobChatDevice, rememberJobChatLink, storedJobChatDeviceSecret } from '@/lib/job-invite-device';
 import JobChatRoom from '@/components/job-chat/JobChatRoom';
+import ArtisanJobEntry from '@/components/job-chat/ArtisanJobEntry';
 import { VerificationCodeStep } from '@buildmyhouse/shared-ui';
 import {
   isCodeRequired,
@@ -48,6 +49,7 @@ export default function JobChatLinkScreen() {
   const [signedIn, setSignedIn] = useState(false);
   const [needCode, setNeedCode] = useState(false);
   const [deviceSecret, setDeviceSecret] = useState('');
+  const [started, setStarted] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -110,14 +112,15 @@ export default function JobChatLinkScreen() {
   };
 
   useEffect(() => {
-    if (!token || !preview || jobId || !sessionChecked || claimOnce.current || askSwitch) return;
+    if (!token || !preview || jobId || !sessionChecked || askSwitch) return;
+    if (signedIn && !jobId) setAskSwitch(true);
+  }, [token, preview, jobId, sessionChecked, signedIn, askSwitch]);
+
+  useEffect(() => {
+    if (!token || !preview || jobId || !sessionChecked || !started || claimOnce.current || askSwitch) return;
     if (preview.role === 'homeowner' && Platform.OS === 'web' && typeof window !== 'undefined') {
       const host = window.location.host;
       if (!(host.includes('localhost') || host === 'buildmyhouse.app' || host === 'www.buildmyhouse.app')) return;
-    }
-    if (signedIn && !jobId) {
-      setAskSwitch(true);
-      return;
     }
     claimOnce.current = true;
     let cancelled = false;
@@ -162,18 +165,20 @@ export default function JobChatLinkScreen() {
     return () => {
       cancelled = true;
     };
-  }, [token, preview, jobId, sessionChecked, signedIn, askSwitch]);
+  }, [token, preview, jobId, sessionChecked, started, askSwitch]);
 
   const decline = async (chosen?: string) => {
     setBusy(true);
     try {
       const deviceSecret = await jobInviteDeviceSecret(token);
       const auth = await getAuthToken();
-      await fetch(`${API_BASE_URL}/job-chats/invitations/${token}/decline`, {
+      const response = await fetch(`${API_BASE_URL}/job-chats/invitations/${token}/decline`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
         body: JSON.stringify({ reason: chosen || reason, deviceSecret }),
       });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.message || 'Could not decline.');
       setNeedsAccept(false);
       setJobId('');
       setDeclineOpen(false);
@@ -205,7 +210,20 @@ export default function JobChatLinkScreen() {
 
   if (jobId && !needsAccept) return <JobChatRoom jobId={jobId} />;
 
-  const opening = !sessionChecked || (!preview && !error) || (preview && !jobId && !error && !askSwitch && !needCode && (busy || !claimOnce.current));
+  const declined = error === 'Thanks. We will find someone else for this one.';
+  const showLanding = Boolean(preview && sessionChecked && !jobId && !askSwitch && !needCode && !needsAccept && !started && !declineOpen && !declined && preview.role === 'provider');
+  const opening = !sessionChecked || (!preview && !error) || (started && preview && !jobId && !error && !askSwitch && !needCode && (busy || !claimOnce.current));
+
+  if (showLanding && preview) {
+    return (
+      <>
+        <Head>
+          <meta name="referrer" content="no-referrer" />
+        </Head>
+        <ArtisanJobEntry preview={preview} busy={busy} error="" onSubmit={() => setStarted(true)} onDecline={() => setDeclineOpen(true)} />
+      </>
+    );
+  }
 
   return (
     <View style={styles.page}>
@@ -231,10 +249,30 @@ export default function JobChatLinkScreen() {
         <>
           <Text style={styles.title}>This browser is signed in to another account</Text>
           <Text style={styles.body}>Open this chat only if it is yours.</Text>
-          <Pressable style={styles.primary} onPress={() => { setSignedIn(false); setAskSwitch(false); claimOnce.current = false; }}>
+          <Pressable style={styles.primary} onPress={() => { setSignedIn(false); setAskSwitch(false); claimOnce.current = false; setStarted(true); }}>
             <Text style={styles.primaryText}>Open this chat</Text>
           </Pressable>
         </>
+      ) : null}
+      {declineOpen && preview && !needsAccept ? (
+        <ScrollView contentContainerStyle={{ gap: 8, paddingBottom: 24 }}>
+          <Text style={styles.section}>Why can't you take it?</Text>
+          <Text style={styles.body}>One tap. The homeowner won't see your reason.</Text>
+          {[
+            ['busy', "I'm busy today", 'Keep sending me jobs'],
+            ['too_far', 'Too far for me', "We'll send closer jobs"],
+            ['wrong_work', 'Not my kind of work', 'Helps us match you better'],
+            ['other', 'Something else', 'Add a short note'],
+          ].map(([id, label, hint]) => (
+            <Pressable key={id} style={[styles.card, reason === id && { borderColor: '#C6F432' }]} onPress={() => setReason(id)}>
+              <Text style={styles.cardTitle}>{label}</Text>
+              <Text style={styles.muted}>{hint}</Text>
+            </Pressable>
+          ))}
+          {error && error !== 'Thanks. We will find someone else for this one.' ? <Text style={styles.error}>{error}</Text> : null}
+          <Pressable style={styles.primary} onPress={() => decline(reason)} disabled={busy}><Text style={styles.primaryText}>Decline job</Text></Pressable>
+          <Pressable style={styles.quietButton} onPress={() => { setDeclineOpen(false); setError(''); }} disabled={busy}><Text style={styles.quietText}>Back</Text></Pressable>
+        </ScrollView>
       ) : null}
       {needsAccept && preview ? (
         <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 24 }}>
@@ -306,7 +344,7 @@ export default function JobChatLinkScreen() {
           }}
         />
       ) : null}
-      {preview && !jobId && error && !askSwitch && !needCode ? (
+      {preview && !jobId && error && !askSwitch && !needCode && !declineOpen ? (
         <>
           <Text style={styles.title}>{error === OPEN_LINE ? 'This chat is already open' : 'This chat did not open'}</Text>
           <Text style={styles.body}>{error}</Text>

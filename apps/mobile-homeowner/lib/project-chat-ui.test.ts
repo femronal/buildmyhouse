@@ -188,7 +188,7 @@ describe('project chat as the first screen', () => {
   it('opens a job chat link after a code on a new browser', () => {
     const invite = read('app/j/[token].tsx');
     const signIn = read('app/s/[token].tsx');
-    expect(invite).toContain('Opening your chat');
+    expect(invite).toContain('HomeownerJobEntry');
     expect(invite).toContain('/reopen');
     expect(invite).toContain('VerificationCodeStep');
     expect(invite).not.toContain('/claim');

@@ -7,6 +7,7 @@ import { getAuthToken, storeAuthToken, touchAuthActivity } from '@/lib/auth';
 import { jobInviteDeviceSecret, rememberJobChatDevice, rememberJobChatLink, storedJobChatDeviceSecret } from '@/lib/job-invite-device';
 import { clearStartDraft } from '@/lib/start-project/store';
 import { VerificationCodeStep } from '@buildmyhouse/shared-ui';
+import HomeownerJobEntry from '@/components/job-chat/HomeownerJobEntry';
 import {
   isCodeRequired,
   jobVerificationOptions,
@@ -78,6 +79,7 @@ export default function JobChatLinkScreen() {
   const [signedIn, setSignedIn] = useState(false);
   const [needCode, setNeedCode] = useState(false);
   const [deviceSecret, setDeviceSecret] = useState('');
+  const [started, setStarted] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -154,14 +156,15 @@ export default function JobChatLinkScreen() {
   };
 
   useEffect(() => {
-    if (!token || !preview || jobId || !sessionChecked || claimOnce.current || askSwitch) return;
+    if (!token || !preview || jobId || !sessionChecked || askSwitch) return;
+    if (signedIn && !jobId) setAskSwitch(true);
+  }, [token, preview, jobId, sessionChecked, signedIn, askSwitch]);
+
+  useEffect(() => {
+    if (!token || !preview || jobId || !sessionChecked || !started || claimOnce.current || askSwitch) return;
     if (preview.role === 'provider' && Platform.OS === 'web' && typeof window !== 'undefined') {
       const host = window.location.host;
       if (!(host.includes('localhost') || host.startsWith('gc.'))) return;
-    }
-    if (signedIn && !jobId) {
-      setAskSwitch(true);
-      return;
     }
     claimOnce.current = true;
     let cancelled = false;
@@ -206,7 +209,7 @@ export default function JobChatLinkScreen() {
     return () => {
       cancelled = true;
     };
-  }, [token, preview, jobId, sessionChecked, signedIn, askSwitch]);
+  }, [token, preview, jobId, sessionChecked, started, askSwitch]);
 
   const decline = async (chosen?: string) => {
     setBusy(true);
@@ -249,7 +252,19 @@ export default function JobChatLinkScreen() {
 
   if (jobId && !needsAccept) return <DeferredJobChat jobId={jobId} />;
 
-  const opening = !sessionChecked || (!preview && !error) || (preview && !jobId && !error && !askSwitch && !needCode && (busy || !claimOnce.current));
+  const showLanding = Boolean(preview && sessionChecked && !jobId && !askSwitch && !needCode && !needsAccept && !started && preview.role === 'homeowner');
+  const opening = !sessionChecked || (!preview && !error) || (started && preview && !jobId && !error && !askSwitch && !needCode && (busy || !claimOnce.current));
+
+  if (showLanding && preview) {
+    return (
+      <>
+        <Head>
+          <meta name="referrer" content="no-referrer" />
+        </Head>
+        <HomeownerJobEntry preview={preview} busy={busy} error="" onSubmit={() => setStarted(true)} />
+      </>
+    );
+  }
 
   return (
     <View style={styles.page}>
@@ -281,7 +296,7 @@ export default function JobChatLinkScreen() {
         <>
           <Text style={styles.title}>This browser is signed in to another account</Text>
           <Text style={styles.body}>Open this chat only if it is yours. Your current login will stay until this chat opens.</Text>
-          <Pressable style={styles.primary} onPress={() => { setSignedIn(false); setAskSwitch(false); claimOnce.current = false; }}>
+          <Pressable style={styles.primary} onPress={() => { setSignedIn(false); setAskSwitch(false); claimOnce.current = false; setStarted(true); }}>
             <Text style={styles.primaryText}>Open this chat</Text>
           </Pressable>
         </>

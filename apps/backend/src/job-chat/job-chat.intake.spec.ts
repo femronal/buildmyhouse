@@ -428,4 +428,46 @@ describe('job chat intake', () => {
     const result = await service.claimInvitation(token, 'e'.repeat(64), undefined, true);
     expect(result).toMatchObject({ token: 'keep-token', jobChatId: 'job-1' });
   });
+
+  it('lets an artisan decline an unclaimed job link without a code', async () => {
+    const token = 'f'.repeat(64);
+    prisma.jobInvitation.findUnique.mockResolvedValue({
+      id: 'inv-decline',
+      jobChatId: 'job-1',
+      role: 'provider',
+      email: 'tunde@example.com',
+      name: 'Tunde',
+      revokedAt: null,
+      declinedAt: null,
+      consumedAt: null,
+      claimedAt: null,
+      claimedUserId: null,
+      emailLinkOnly: false,
+      expiresAt: new Date(Date.now() + 86400000),
+      tokenHash: require('crypto').createHash('sha256').update(token).digest('hex'),
+      jobChat: { id: 'job-1', conversationId: 'conv-1', title: 'Tap repair', activeProviderUserId: null, createdByAdminId: null },
+    });
+    prisma.jobChat.findUnique.mockResolvedValue({
+      id: 'job-1',
+      conversationId: 'conv-1',
+      title: 'Tap repair',
+      fundingDeclaredAt: null,
+      projectId: null,
+      activeProviderUserId: null,
+      createdByAdminId: null,
+      participants: [],
+      invitations: [],
+      agreements: [],
+      flags: [],
+      events: [],
+    });
+    prisma.jobParticipant.updateMany = jest.fn().mockResolvedValue({ count: 0 });
+    prisma.jobChatEvent.findFirst = jest.fn().mockResolvedValue(null);
+    prisma.jobParticipant.findMany = jest.fn().mockResolvedValue([]);
+
+    await expect(service.declineToken(token, 'busy', 'e'.repeat(64))).resolves.toEqual({ ok: true });
+    expect(prisma.jobInvitation.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ declinedAt: expect.any(Date) }),
+    }));
+  });
 });

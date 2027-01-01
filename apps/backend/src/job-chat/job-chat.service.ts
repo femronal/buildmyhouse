@@ -1368,7 +1368,7 @@ export class JobChatService {
   async declineToken(token: string, reason?: string, deviceSecret?: string, userId?: string) {
     const invite = await this.invite(token);
     if (invite.role !== 'provider') throw new BadRequestException('Only the invited artisan can decline.');
-    if (CHAT_CODE_ENFORCED) {
+    if (CHAT_CODE_ENFORCED && (invite.consumedAt || invite.claimedAt)) {
       const device = deviceSecret ? await this.findDevice(invite.id, invite.jobChatId, sha256(deviceSecret)) : null;
       const verified = Boolean(device?.codeVerifiedAt && device.codeExpiresAt && device.codeExpiresAt > new Date());
       const signedIn = Boolean(userId && (invite.claimedUserId === userId || invite.jobChat.activeProviderUserId === userId));
