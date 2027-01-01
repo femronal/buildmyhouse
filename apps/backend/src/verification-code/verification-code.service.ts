@@ -87,6 +87,8 @@ export class VerificationCodeService {
     ip: string | null;
     newPhone?: string | null;
     purpose?: string;
+    source?: 'person' | 'admin';
+    adminId?: string | null;
   }) {
     const purpose = input.purpose || 'sign_in';
     await this.assertLinkNotLocked(input.linkKind, input.linkId);
@@ -159,18 +161,18 @@ export class VerificationCodeService {
       data: { codeHash, codeCipher: this.encryptCode(code) },
     });
 
-    const sent = await this.deliver(challenge.id, channel, destinationPhone, destinationEmail, code);
+    const sent = await this.deliver(challenge.id, channel, destinationPhone, destinationEmail, code, input.source || 'person', input.adminId || null);
     if (!sent.ok && channel === 'whatsapp') {
       const fallback = await this.fallbackSms(challenge.id, true);
       if (!fallback.ok && destinationEmail) {
-        await this.deliver(challenge.id, 'email', destinationPhone, destinationEmail, code);
+        await this.deliver(challenge.id, 'email', destinationPhone, destinationEmail, code, 'fallback');
         await this.prisma.verificationChallenge.update({ where: { id: challenge.id }, data: { channel: 'email', smsFallbackDueAt: null } });
         return this.sendResult(challenge.id, 'email', destinationPhone, destinationEmail);
       }
       if (fallback.ok) return this.sendResult(challenge.id, 'sms', destinationPhone, destinationEmail);
     }
     if (!sent.ok && channel !== 'email' && destinationEmail) {
-      await this.deliver(challenge.id, 'email', destinationPhone, destinationEmail, code);
+      await this.deliver(challenge.id, 'email', destinationPhone, destinationEmail, code, 'fallback');
       await this.prisma.verificationChallenge.update({ where: { id: challenge.id }, data: { channel: 'email' } });
       return this.sendResult(challenge.id, 'email', destinationPhone, destinationEmail);
     }
@@ -346,6 +348,17 @@ export class VerificationCodeService {
     }
   }
 
+  async cancelOutstanding(where: { userId?: string | null; linkKind?: string; linkIds?: string[] }) {
+    const filters: Array<Record<string, unknown>> = [];
+    if (where.userId) filters.push({ userId: where.userId });
+    if (where.linkKind && where.linkIds?.length) filters.push({ linkKind: where.linkKind, linkId: { in: where.linkIds } });
+    if (!filters.length) return;
+    await this.prisma.verificationChallenge.updateMany({
+      where: { OR: filters, consumedAt: null, cancelledAt: null },
+      data: { cancelledAt: new Date() },
+    });
+  }
+
   hashCode(challengeId: string, code: string): string {
     return createHmac('sha256', this.secret()).update(`${challengeId}:${code}`).digest('hex');
   }
@@ -358,7 +371,7 @@ export class VerificationCodeService {
     return createHmac('sha256', jwt).update('buildmyhouse-verification-code').digest('hex');
   }
 
-  private async deliver(challengeId: string, channel: CodeChannel, phone: string | null, email: string | null, code: string) {
+  private async deliver(challengeId: string, channel: CodeChannel, phone: string | null, email: string | null, code: string, source: 'person' | 'admin' | 'fallback' = 'person', adminId: string | null = null) {
     let result: { ok: boolean; messageId?: string; error?: string } = { ok: false };
     if (channel === 'whatsapp' && phone) result = await this.channels.sendWhatsAppCode(phone, code);
     else if (channel === 'sms' && phone) {
@@ -373,6 +386,8 @@ export class VerificationCodeService {
         providerMessageId: result.messageId || null,
         status: result.ok ? 'sent' : 'failed',
         error: result.ok ? null : String(result.error || 'send_failed').replace(/\d{6}/g, '******').slice(0, 180),
+        source,
+        adminId,
       },
     });
     if (result.ok) {
@@ -402,7 +417,7 @@ export class VerificationCodeService {
     if (!challenge.phoneE164) return { ok: false };
     const code = this.decryptCode(challenge.codeCipher);
     if (!code) return { ok: false };
-    return this.deliver(challengeId, 'sms', challenge.phoneE164, challenge.email, code);
+    return this.deliver(challengeId, 'sms', challenge.phoneE164, challenge.email, code, 'fallback');
   }
 
   private encryptCode(code: string): string {

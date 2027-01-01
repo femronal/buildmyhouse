@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { AlertTriangle, Check, ChevronDown, Copy, FolderOpen, Phone, Search } from 'lucide-react';
 import { api } from '@/lib/api';
+import { JobChatAdminExtras } from '@/components/chat/ChatAdminPanels';
 
 type Message = {
   id: string;
@@ -430,6 +431,8 @@ export default function JobChatDetailPage() {
                 <PersonCard name="None assigned" role="Artisan" badge="Open" badgeTone="amber" busy={busy} disabled={detail.status === 'closed'} onInvite={detail.status === 'closed' ? undefined : () => setFinder(true)} />
               )}
             </section>
+
+            <JobChatAdminExtras jobId={detail.id} />
 
             <section className="rounded-2xl border border-neutral-200 bg-white p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">Job summary</p>

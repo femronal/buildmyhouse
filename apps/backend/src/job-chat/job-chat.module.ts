@@ -9,9 +9,10 @@ import { JobChatController } from './job-chat.controller';
 import { JobChatService } from './job-chat.service';
 import { NextStepModule } from '../next-step/next-step.module';
 import { VerificationCodeModule } from '../verification-code/verification-code.module';
+import { ChatRemindersModule } from '../chat-reminders/chat-reminders.module';
 
 @Module({
-  imports: [AuthModule, EmailModule, WebSocketModule, AdminAccessModule, OpenAIModule, NextStepModule, VerificationCodeModule],
+  imports: [AuthModule, EmailModule, WebSocketModule, AdminAccessModule, OpenAIModule, NextStepModule, VerificationCodeModule, ChatRemindersModule],
   controllers: [JobChatController, JobChatAdminController],
   providers: [JobChatService],
   exports: [JobChatService],

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Link2, Mail, RefreshCw, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
+import { AccessVerificationExtras } from '@/components/chat/ChatAdminPanels';
 
 type AccessLink = {
   id: string;
@@ -150,6 +151,8 @@ export function ProjectAccessLinksPanel({ projectId, projectName, hasGc = true }
           {!linksQuery.isLoading && !hasLinks && !generateMutation.isPending && (
             <p className="text-sm text-gray-500">No tracking links yet. Generate links to email participants.</p>
           )}
+
+          <AccessVerificationExtras projectId={projectId} />
 
           {links.map((link) => {
             const label = link.role === 'homeowner' ? 'Homeowner' : 'General contractor';

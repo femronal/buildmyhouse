@@ -4,9 +4,10 @@ import { EmailModule } from '../email/email.module';
 import { ProjectAccessController } from './project-access.controller';
 import { ProjectAccessService } from './project-access.service';
 import { VerificationCodeModule } from '../verification-code/verification-code.module';
+import { ChatRemindersModule } from '../chat-reminders/chat-reminders.module';
 
 @Module({
-  imports: [AuthModule, EmailModule, VerificationCodeModule],
+  imports: [AuthModule, EmailModule, VerificationCodeModule, ChatRemindersModule],
   controllers: [ProjectAccessController],
   providers: [ProjectAccessService],
   exports: [ProjectAccessService],

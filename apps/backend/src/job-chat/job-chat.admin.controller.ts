@@ -1,10 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles, RolesGuard } from '../auth/rbac.guard';
 import { PermissionsGuard } from '../hr/permissions/permissions.guard';
 import { RequirePermissions } from '../hr/permissions/require-permissions.decorator';
 import { JobChatService } from './job-chat.service';
 import { NextStepService } from '../next-step/next-step.service';
+import { ChatAdminService } from '../chat-reminders/chat-admin.service';
+import { CodeChannel } from '../verification-code/verification-code.service';
 
 @Controller('admin/job-chats')
 @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
@@ -13,6 +15,7 @@ export class JobChatAdminController {
   constructor(
     private readonly jobs: JobChatService,
     private readonly nextStep: NextStepService,
+    private readonly chatAdmin: ChatAdminService,
   ) {}
 
   @Get()
@@ -93,6 +96,47 @@ export class JobChatAdminController {
   @RequirePermissions('projects.edit')
   remind(@Req() req: { user: { sub: string } }, @Param('id') id: string) {
     return this.jobs.remind(req.user.sub, id);
+  }
+
+  @Get(':id/verification')
+  @RequirePermissions('projects.view')
+  verificationStatus(@Param('id') id: string) {
+    return this.chatAdmin.jobVerification(id);
+  }
+
+  @Post(':id/verification/send')
+  @RequirePermissions('projects.edit')
+  sendCode(
+    @Req() req: { user: { sub: string } },
+    @Param('id') id: string,
+    @Body() body: { invitationId?: string; userId?: string; channel: CodeChannel },
+  ) {
+    return this.chatAdmin.sendJobCode(req.user.sub, id, body);
+  }
+
+  @Post(':id/verification/phone')
+  @RequirePermissions('projects.edit')
+  setPhone(
+    @Req() req: { user: { sub: string } },
+    @Param('id') id: string,
+    @Body() body: { invitationId?: string; userId?: string; phone: string; backup?: boolean },
+  ) {
+    return this.chatAdmin.setJobPhone(req.user.sub, id, body);
+  }
+
+  @Get(':id/reminders')
+  @RequirePermissions('projects.view')
+  reminders(@Param('id') id: string) {
+    return this.chatAdmin.jobReminders(id);
+  }
+
+  @Patch(':id/reminders/pause')
+  @RequirePermissions('projects.edit')
+  pause(
+    @Req() req: { user: { sub: string } },
+    @Body() body: { userId: string; paused: boolean },
+  ) {
+    return this.chatAdmin.pausePerson(req.user.sub, body.userId, Boolean(body.paused));
   }
 
   @Post(':id/verification')

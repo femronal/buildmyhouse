@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ChevronRight, Plus, Save, Trash2 } from 'lucide-react';
 import { ProjectAccessLinksPanel } from '@/components/ProjectAccessLinksPanel';
+import { ProjectReminderPanel } from '@/components/chat/ChatAdminPanels';
 import { ReferrerSelect } from '@/components/growth/ReferrerSelect';
 import { adminProjectService } from '@/services/adminProjectService';
 import { api } from '@/lib/api';
@@ -631,6 +632,7 @@ export default function AdminProjectDetailPage() {
           <p key={card.id} className="mt-1 text-xs text-emerald-900">{card.app} · {card.who} · {card.cardKey.replace(/_/g, ' ')} · {card.state} · {card.reason}</p>
         )) : <p className="mt-1 text-xs text-emerald-800">No cards recorded yet.</p>}
       </section>
+      <ProjectReminderPanel projectId={projectId} />
       {planProject.designId && planRequest ? (
         <div className="border rounded-xl p-4 space-y-3">
           <div className="font-semibold">Plan request · Step {planStep?.step || 1} of 6 {planStep?.state === 'late' ? '· Late' : ''}</div>

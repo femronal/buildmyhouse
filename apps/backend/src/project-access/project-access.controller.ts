@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { ChatAdminService } from '../chat-reminders/chat-admin.service';
 import { clientIp } from '../verification-code/client-ip';
 import { CodeChannel } from '../verification-code/verification-code.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -13,7 +14,10 @@ import { ProjectAccessService } from './project-access.service';
 
 @Controller('project-access')
 export class ProjectAccessController {
-  constructor(private readonly projectAccessService: ProjectAccessService) {}
+  constructor(
+    private readonly projectAccessService: ProjectAccessService,
+    private readonly chatAdmin: ChatAdminService,
+  ) {}
 
   @Get('templates')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -34,6 +38,35 @@ export class ProjectAccessController {
   @Roles('admin')
   getProjectLinks(@Param('projectId') projectId: string) {
     return this.projectAccessService.getProjectAccessLinks(projectId);
+  }
+
+  @Get('admin/projects/:projectId/verification')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  accessVerification(@Param('projectId') projectId: string) {
+    return this.chatAdmin.accessVerification(projectId);
+  }
+
+  @Post('admin/links/:linkId/verification/send')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  adminSendAccessCode(
+    @Req() req: { user: { sub: string } },
+    @Param('linkId') linkId: string,
+    @Body() body: { channel: CodeChannel },
+  ) {
+    return this.chatAdmin.sendAccessCode(req.user.sub, linkId, body.channel);
+  }
+
+  @Post('admin/links/:linkId/verification/phone')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  setAccessPhone(
+    @Req() req: { user: { sub: string } },
+    @Param('linkId') linkId: string,
+    @Body() body: { phone: string },
+  ) {
+    return this.chatAdmin.setAccessPhone(req.user.sub, linkId, body.phone);
   }
 
   @Post('admin/projects/:projectId/generate-links')

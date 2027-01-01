@@ -6116,6 +6116,8 @@ model VerificationSend {
   providerMessageId  String?
   status             String
   error              String?
+  source             String    @default("person")
+  adminId            String?
   deliveredAt        DateTime?
   createdAt          DateTime  @default(now())
 
