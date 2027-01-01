@@ -124,7 +124,7 @@ export default function RepairPricingPage() {
           </WebLandmark>
 
           <Text className="text-sm text-slate-500" style={{ fontFamily: 'Poppins_400Regular' }}>
-            Business hours: {AGENT_BUSINESS_HOURS_TEXT}. Phone: {BUILDMYHOUSE_CONTACT.phoneDisplay}.
+            Business hours: {AGENT_BUSINESS_HOURS_TEXT}. Chat with us on WhatsApp: {BUILDMYHOUSE_CONTACT.phoneDisplay}.
           </Text>
         </WebLandmark>
 

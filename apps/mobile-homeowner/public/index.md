@@ -31,7 +31,7 @@ Full guide: https://buildmyhouse.app/pricing/repairs
 
 ## Contact
 
-- Phone: +234 813 903 6559
+- Chat with us on WhatsApp: +234 706 993 8300
 - Address: 7 Ransome Kuti Rd, Akoka, Lagos 100001, Nigeria
 - Markdown alternate: https://buildmyhouse.app/index.md
 

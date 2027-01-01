@@ -29,6 +29,7 @@ import LogoTextWhite from '@/assets/images/logo-text-white.svg';
 import GcDashboardMockup from '@/components/landing/GcDashboardMockup';
 import { InstagramLogo, LinkedinLogo, XLogo, YoutubeLogo } from 'phosphor-react-native';
 import GcSeoJsonLd from '@/components/landing/GcSeoJsonLd';
+import { GC_WHATSAPP_URL } from '@/lib/whatsapp-support';
 import { LEGAL_OPERATOR_LINE } from '@buildmyhouse/shared-utils';
 import {
   GC_AUDIENCE_TABS,
@@ -719,9 +720,9 @@ export default function GcLandingPage() {
               <View className="flex-row flex-wrap gap-8 mt-10">
                 <View className="w-full md:w-[30%]">
                   <Text className="text-sm text-blue-100" style={{ fontFamily: 'Poppins_500Medium' }}>
-                    Talk to us
+                    Chat with us on WhatsApp
                   </Text>
-                  <Pressable onPress={() => Linking.openURL(`tel:${GC_CONTACT.phoneTel}`)} className="flex-row items-center gap-3 mt-2">
+                  <Pressable onPress={() => Linking.openURL(GC_WHATSAPP_URL)} className="flex-row items-center gap-3 mt-2">
                     <Phone size={20} color="#fff" strokeWidth={2} />
                     <Text className="text-xl md:text-2xl text-white tracking-tight" style={{ fontFamily: 'Poppins_500Medium' }}>
                       {GC_CONTACT.phoneDisplay}

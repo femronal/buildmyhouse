@@ -390,7 +390,7 @@ export default function BookRepairPage() {
         <WebLandmark tag="footer" className="border-t border-slate-100 py-8 px-5 md:px-8">
           <View className="max-w-3xl w-full self-center">
             <Text className="text-xs text-slate-500 text-center" style={{ fontFamily: 'Poppins_400Regular' }}>
-              {BUILDMYHOUSE_CONTACT.address} · {BUILDMYHOUSE_CONTACT.phoneDisplay}
+              {BUILDMYHOUSE_CONTACT.address} · Chat with us on WhatsApp: {BUILDMYHOUSE_CONTACT.phoneDisplay}
             </Text>
           </View>
         </WebLandmark>

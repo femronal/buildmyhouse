@@ -1,4 +1,5 @@
 import type { ImageSourcePropType } from 'react-native';
+import { BMH_PUBLIC_PHONE } from '@buildmyhouse/shared-utils';
 
 export const LANDING_INK = '#000000';
 export const LANDING_MUTED = '#4B5563';
@@ -682,8 +683,8 @@ export const FOR_CONTRACTOR_URL = 'https://gc.buildmyhouse.app/';
 
 export const BUILDMYHOUSE_CONTACT = {
   address: '7 Ransome Kuti Rd, Akoka, Lagos 100001, Lagos, Nigeria',
-  phoneDisplay: '+234 813 903 6559',
-  phoneTel: '+2348139036559',
+  phoneDisplay: BMH_PUBLIC_PHONE.display,
+  phoneTel: BMH_PUBLIC_PHONE.e164,
   mapsQuery: '7 Ransome Kuti Rd, Akoka, Lagos 100001, Lagos, Nigeria',
 } as const;
 

@@ -19,6 +19,7 @@ import {
 } from '../email/templates/job-chat-invite.template';
 import { parseFundingAccount, paymentReference } from '../funding/funding-invoice';
 import { resolveAdminAppBaseUrl } from '../common/admin-app-url';
+import { BMH_PUBLIC_PHONE } from '../common/public-phone';
 import {
   matchingCardCopy,
   photoNudgeCopy,
@@ -2792,7 +2793,7 @@ export class JobChatService {
 
   private whatsappTo(phone: string | null, text: string) {
     const digits = String(phone || '').replace(/\D/g, '');
-    const target = !digits ? '2348139036559' : digits.startsWith('0') ? `234${digits.slice(1)}` : digits;
+    const target = !digits ? BMH_PUBLIC_PHONE.waMe : digits.startsWith('0') ? `234${digits.slice(1)}` : digits;
     return `https://wa.me/${target}?text=${encodeURIComponent(text)}`;
   }
 

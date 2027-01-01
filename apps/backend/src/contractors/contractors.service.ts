@@ -14,6 +14,7 @@ import { ConfigService } from '@nestjs/config';
 import { EmailService } from '../email/email.service';
 import { FundingService } from '../funding/funding.service';
 import { FUND_INVOICE_LINE } from '../funding/funding-invoice';
+import { BMH_PUBLIC_PHONE } from '../common/public-phone';
 import PDFDocument = require('pdfkit');
 import { OpenAIService, RerankContractorInput } from '../openai/openai.service';
 import { effectiveRatingForRanking } from '../marketplace/constants/contractor-rating-policy';
@@ -266,7 +267,7 @@ export class ContractorsService {
       doc.text(
         'After payment, send the receipt together with this quote PDF to BuildMyHouse WhatsApp for approval to begin:',
       );
-      doc.font('Helvetica-Bold').text('+2348139036559');
+      doc.font('Helvetica-Bold').text(BMH_PUBLIC_PHONE.e164);
       doc.font('Helvetica');
 
       doc.end();

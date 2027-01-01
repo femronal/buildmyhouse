@@ -1,4 +1,5 @@
 import type { InternalLinkItem } from '@/components/seo/InternalLinksBlock';
+import { BMH_PUBLIC_PHONE } from '@buildmyhouse/shared-utils';
 
 export const DIASPORA_BUILD_ABROAD_PATH = '/diaspora/build-in-nigeria-from-abroad' as const;
 
@@ -177,7 +178,7 @@ export const diasporaBuildNigeriaFromAbroadPageContent = {
 <h2>Step 16: Start smaller before you commit to a full build</h2>
 <p>You do not have to begin by handing over a multimillion-naira construction project. A repair at your parents' home, a site inspection, a material-price check, or a construction payment schedule are all ways to learn the process.</p>
 <p>The point is a clearer next property decision, not pressure to start a larger project.</p>
-<p>BuildMyHouse Technologies · 7 Ransome Kuti Rd, Akoka, Lagos 100001 · +234 813 903 6559 · <a class="bmx-article-link" href="https://buildmyhouse.app">buildmyhouse.app</a></p>`,
+<p>BuildMyHouse Technologies · 7 Ransome Kuti Rd, Akoka, Lagos 100001 · Chat with us on WhatsApp: ${BMH_PUBLIC_PHONE.display} · <a class="bmx-article-link" href="https://buildmyhouse.app">buildmyhouse.app</a></p>`,
 
   checklist: {
     title: 'Your pre-construction checklist',

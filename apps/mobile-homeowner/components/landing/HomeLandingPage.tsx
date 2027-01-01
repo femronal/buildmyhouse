@@ -53,6 +53,7 @@ import {
 } from '@/lib/home-landing-content';
 import { trackWebEvent } from '@/lib/analytics';
 import { LEGAL_OPERATOR_LINE } from '@buildmyhouse/shared-utils';
+import { BUILDMYHOUSE_WHATSAPP_URL } from '@/lib/whatsapp-support';
 
 function WebWordSlider({
   words,
@@ -1016,9 +1017,9 @@ export default function HomeLandingPage() {
               <View className="flex-row flex-wrap gap-8 mt-10">
                 <View className="w-full md:w-[30%]">
                   <Text className="text-sm text-white/60" style={{ fontFamily: 'Poppins_500Medium' }}>
-                    Talk to Us
+                    Chat with us on WhatsApp
                   </Text>
-                  <Link href={`tel:${BUILDMYHOUSE_CONTACT.phoneTel}` as any} asChild>
+                  <Link href={BUILDMYHOUSE_WHATSAPP_URL as any} asChild>
                     <Pressable className="flex-row items-center gap-3 mt-2" accessibilityRole="link">
                       <Phone size={20} color="#ffffff" weight="regular" />
                       <Text className="text-xl md:text-2xl text-white tracking-tight" style={{ fontFamily: 'Poppins_500Medium' }}>

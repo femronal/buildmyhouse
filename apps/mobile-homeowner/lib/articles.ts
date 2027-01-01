@@ -7,6 +7,7 @@ import {
 } from '@/lib/article-content-normalize';
 import { inferArticlePillar } from '@/lib/article-pillars';
 import { buildVideoObjectNode } from '@/lib/seo-schema';
+import { BMH_PUBLIC_PHONE } from '@buildmyhouse/shared-utils';
 
 export type ArticleAudience = 'homeowner' | 'gc';
 
@@ -350,7 +351,31 @@ export const articles: Article[] = articleSeeds.map(({ blocks, ...rest }) => ({
   content: normalizeStoredArticleContent(blocks),
 }));
 
+const OLD_PUBLIC_PHONE_DIGITS = ['813', '903', '6559'].join('[\\s.-]*');
+const OLD_PUBLIC_PHONE = new RegExp(`(?:\\+?234|0)[\\s.-]*${OLD_PUBLIC_PHONE_DIGITS}`, 'g');
+const OLD_PUBLIC_PHONE_LABEL = new RegExp(`Phone:\\s*(?:\\+?234|0)[\\s.-]*${OLD_PUBLIC_PHONE_DIGITS}`, 'gi');
+
+function rewritePublicPhoneValue<T>(value: T): T {
+  if (typeof value === 'string') {
+    return value
+      .replace(OLD_PUBLIC_PHONE_LABEL, `Chat with us on WhatsApp: ${BMH_PUBLIC_PHONE.display}`)
+      .replace(OLD_PUBLIC_PHONE, BMH_PUBLIC_PHONE.e164) as T;
+  }
+  if (Array.isArray(value)) return value.map((item) => rewritePublicPhoneValue(item)) as T;
+  if (value && typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return value;
+    const next: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      next[key] = rewritePublicPhoneValue(child);
+    }
+    return next as T;
+  }
+  return value;
+}
+
 function normalizeRemoteArticle(input: RemoteArticle): Article {
+  input = rewritePublicPhoneValue(input);
   const slug = String(input.slug || '').trim();
   const seoTitle = String(input.seoTitle || '').trim();
   const subtitle = String(input.subtitle || '').trim();

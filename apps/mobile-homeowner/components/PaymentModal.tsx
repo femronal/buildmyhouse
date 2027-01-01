@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, Modal, TouchableOpacity, ScrollView, Linking } from 'react-native';
 import { Copy, X } from 'lucide-react-native';
 import { PaymentMethodLogo, type PaymentMethodKey } from '@/components/PaymentMethodLogo';
+import { BMH_PUBLIC_PHONE } from '@buildmyhouse/shared-utils';
 import { BUILDMYHOUSE_CONTACT } from '@/lib/home-landing-content';
 
 interface PaymentModalProps {
@@ -26,7 +27,7 @@ interface PaymentModalProps {
 const PAYMENT_STEPS = [
   'Check your quote. Your total is the price you agreed with your contractor, plus BuildMyHouse\'s contingency.',
   'Pay BuildMyHouse\'s verified account only. Never pay into your contractor\'s account.',
-  'Send your receipt and your signed quote to us on WhatsApp at +234 813 903 6559.',
+  `Send your receipt and your signed quote to us on WhatsApp at ${BMH_PUBLIC_PHONE.display}.`,
   'We confirm your payment and tell your contractor to start.',
   'At each stage, your contractor uploads photos of the work. You review them in the app.',
   'You approve, and we pay that stage. If something isn\'t right, raise it in the app and the payment waits until it\'s fixed.',
@@ -90,7 +91,7 @@ export default function PaymentModal({
 
   const openWhatsApp = () => {
     const text = encodeURIComponent(`Project: ${projectName}`);
-    const url = `https://wa.me/2348139036559?text=${text}`;
+    const url = `https://wa.me/${BMH_PUBLIC_PHONE.waMe}?text=${text}`;
     Linking.openURL(url).catch(() => undefined);
   };
 
@@ -248,7 +249,7 @@ export default function PaymentModal({
               </Text>
             </TouchableOpacity>
             <Text className="text-gray-500 text-xs text-center mb-2" style={{ fontFamily: 'Poppins_400Regular' }}>
-              {BUILDMYHOUSE_CONTACT.phoneDisplay}
+              Chat with us on WhatsApp: {BUILDMYHOUSE_CONTACT.phoneDisplay}
             </Text>
           </ScrollView>
         </View>

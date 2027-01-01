@@ -117,9 +117,30 @@ function rewriteCmsSnapshot(snapshot) {
   };
 }
 
+const OLD_PUBLIC_PHONE_DIGITS = ['813', '903', '6559'].join('[\\s.-]*');
+const OLD_PUBLIC_PHONE = new RegExp(`(?:\\+?234|0)[\\s.-]*${OLD_PUBLIC_PHONE_DIGITS}`, 'g');
+const OLD_PUBLIC_PHONE_LABEL = new RegExp(`Phone:\\s*(?:\\+?234|0)[\\s.-]*${OLD_PUBLIC_PHONE_DIGITS}`, 'gi');
+
+function rewritePublicPhoneValue(value) {
+  if (typeof value === 'string') {
+    return value
+      .replace(OLD_PUBLIC_PHONE_LABEL, 'Chat with us on WhatsApp: +234 706 993 8300')
+      .replace(OLD_PUBLIC_PHONE, '+2347069938300');
+  }
+  if (Array.isArray(value)) return value.map((item) => rewritePublicPhoneValue(item));
+  if (value && typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return value;
+    const next = {};
+    for (const [key, child] of Object.entries(value)) next[key] = rewritePublicPhoneValue(child);
+    return next;
+  }
+  return value;
+}
+
 let cmsSnapshot;
 try {
-  cmsSnapshot = await loadCmsSnapshot();
+  cmsSnapshot = rewritePublicPhoneValue(await loadCmsSnapshot());
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   console.error('[seo] Refusing to continue with an empty CMS snapshot.');

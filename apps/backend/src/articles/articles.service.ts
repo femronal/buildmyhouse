@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { isTipTapDoc, normalizeStoredArticleContent } from './article-content';
 import { UpsertArticleDto } from './dto/upsert-article.dto';
 import { ResourceSectionsService } from '../resource-sections/resource-sections.service';
+import { rewritePublicPhoneValue } from '../common/public-phone';
 
 @Injectable()
 export class ArticlesService {
@@ -139,7 +140,7 @@ export class ArticlesService {
       orderBy: [{ publishedAt: 'desc' }, { updatedAt: 'desc' }],
       select: this.articleSelectFields,
     });
-    return rows.map((r) => this.withNormalizedContent(r));
+    return rows.map((r) => rewritePublicPhoneValue(this.withNormalizedContent(r)));
   }
 
   async getPublishedBySlug(slug: string, audience?: string) {
@@ -156,7 +157,7 @@ export class ArticlesService {
       throw new NotFoundException('Article not found');
     }
 
-    return this.withNormalizedContent(article);
+    return rewritePublicPhoneValue(this.withNormalizedContent(article));
   }
 
   async listAdmin(audience?: string) {

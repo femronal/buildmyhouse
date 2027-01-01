@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { OpenAIService } from '../openai/openai.service';
+import { rewritePublicPhoneValue } from '../common/public-phone';
 import { UpsertServicePageDto } from './dto/upsert-service-page.dto';
 import { GenerateServicePageDto } from './dto/generate-service-page.dto';
 import {
@@ -82,7 +83,7 @@ export class ServicePagesService {
         },
         orderBy: [{ publishedAt: 'desc' }, { updatedAt: 'desc' }],
       })
-      .then((rows: any[]) => rows.map(mergeServicePageResponse));
+      .then((rows: any[]) => rows.map((row) => rewritePublicPhoneValue(mergeServicePageResponse(row))));
   }
 
   async getPublishedByPath(path: string) {
@@ -91,7 +92,7 @@ export class ServicePagesService {
       where: { canonicalPath, isPublished: true },
     });
     if (!row) throw new NotFoundException('Service page not found');
-    return mergeServicePageResponse(row);
+    return rewritePublicPhoneValue(mergeServicePageResponse(row));
   }
 
   async getPublishedByRegionSlug(region: string, slug: string) {
@@ -101,7 +102,7 @@ export class ServicePagesService {
       where: { region: normalizedRegion, slug: normalizedSlug, isPublished: true },
     });
     if (!row) throw new NotFoundException('Service page not found');
-    return mergeServicePageResponse(row);
+    return rewritePublicPhoneValue(mergeServicePageResponse(row));
   }
 
   listAdmin(region?: string) {

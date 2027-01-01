@@ -180,7 +180,7 @@ const CONTACT_FIELDS: OpportunityFieldDef[] = [
     key: 'contactPhone',
     label: 'Seller contact phone',
     kind: 'text',
-    placeholder: 'e.g. +2348139036559',
+    placeholder: 'e.g. +234 800 000 0000',
   },
 ];
 

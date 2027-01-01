@@ -77,7 +77,7 @@ export const AGENT_BUSINESS_HOURS_TEXT = BUILDMYHOUSE_OPENING_HOURS.map((slot) =
   return `${days}: ${slot.opens}–${slot.closes} WAT`;
 }).join('; ');
 
-export const AGENT_CONTACT_BLOCK = `Phone: ${BUILDMYHOUSE_CONTACT.phoneDisplay}
+export const AGENT_CONTACT_BLOCK = `Chat with us on WhatsApp: ${BUILDMYHOUSE_CONTACT.phoneDisplay}
 Address: ${BUILDMYHOUSE_CONTACT.address}
 Online booking: https://buildmyhouse.app/start
 Pricing: https://buildmyhouse.app/pricing/repairs`;

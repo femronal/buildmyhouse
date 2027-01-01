@@ -1,3 +1,5 @@
+import { BMH_PUBLIC_PHONE } from '@buildmyhouse/shared-utils';
+
 export const GC_BG = '#0A1628';
 export const GC_SURFACE = '#1E3A5F';
 export const GC_PRIMARY = '#3B82F6';
@@ -288,8 +290,8 @@ export const GC_WORKER_CATEGORIES = [
 
 export const GC_CONTACT = {
   address: '7 Ransome Kuti Rd, Akoka, Lagos 100001, Lagos, Nigeria',
-  phoneDisplay: '+234 813 903 6559',
-  phoneTel: '+2348139036559',
+  phoneDisplay: BMH_PUBLIC_PHONE.display,
+  phoneTel: BMH_PUBLIC_PHONE.e164,
   mapsQuery: '7 Ransome Kuti Rd, Akoka, Lagos 100001, Lagos, Nigeria',
   email: 'hello@buildmyhouse.app',
 } as const;

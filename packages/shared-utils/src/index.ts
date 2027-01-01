@@ -47,6 +47,8 @@ export {
 
 export { LEGAL_OPERATOR_LINE } from './legal-entity';
 
+export { BMH_PUBLIC_PHONE } from './public-phone';
+
 export { startFreshWebBuildWatch } from './fresh-web-build';
 
 export {

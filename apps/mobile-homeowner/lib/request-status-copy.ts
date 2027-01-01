@@ -1,3 +1,5 @@
+import { BMH_PUBLIC_PHONE } from '@buildmyhouse/shared-utils';
+
 // Money wording: check with BMH Compliance Watch
 export const REQUEST_STATUS_COPY = {
   estimateNote: 'This is only an estimate. The final price comes after inspection.',
@@ -41,5 +43,5 @@ export const REQUEST_STATUS_COPY = {
   // Femi to confirm before shipping
   declinedAfter:
     "This contractor can't take your project. The inspection fee is not refunded, but you keep the inspection findings. BuildMyHouse can connect you with another verified contractor for the same plan.",
-  whatsappHelp: 'https://wa.me/2348139036559',
+  whatsappHelp: `https://wa.me/${BMH_PUBLIC_PHONE.waMe}`,
 };
